@@ -10,9 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +30,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,10 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.repository.SettingsRepository
 import com.example.ui.screens.AjustesScreen
@@ -131,6 +125,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+object BottomNavMetrics {
+    val NavBarCapsuleHeight = 64.dp
+    val NavBarBottomSpacing = 10.dp
+    val NavBarTotalOffset = NavBarCapsuleHeight + NavBarBottomSpacing
+}
+
 @Composable
 fun AlcanciaBottomNavigation(
     currentTab: AppTab,
@@ -142,10 +142,16 @@ fun AlcanciaBottomNavigation(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                bottom = BottomNavMetrics.NavBarBottomSpacing
+            )
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(BottomNavMetrics.NavBarCapsuleHeight),
             shape = RoundedCornerShape(32.dp),
             color = palette.s1,
             border = BorderStroke(1.dp, palette.s3),
@@ -154,55 +160,67 @@ fun AlcanciaBottomNavigation(
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BottomNavPillItem(
-                    label = "Inicio",
-                    selected = currentTab == AppTab.INICIO,
-                    selectedIcon = Icons.Filled.Savings,
-                    unselectedIcon = Icons.Outlined.Savings,
-                    palette = palette,
-                    onClick = { onTabSelected(AppTab.INICIO) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("tab_inicio")
-                )
-                BottomNavPillItem(
-                    label = "Metas",
-                    selected = currentTab == AppTab.METAS,
-                    selectedIcon = Icons.Filled.Flag,
-                    unselectedIcon = Icons.Outlined.Flag,
-                    palette = palette,
-                    onClick = { onTabSelected(AppTab.METAS) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("tab_metas")
-                )
-                BottomNavPillItem(
-                    label = "Compras",
-                    selected = currentTab == AppTab.COMPRAS,
-                    selectedIcon = Icons.Filled.ShoppingCart,
-                    unselectedIcon = Icons.Outlined.ShoppingCart,
-                    palette = palette,
-                    onClick = { onTabSelected(AppTab.COMPRAS) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("tab_compras")
-                )
-                BottomNavPillItem(
-                    label = "Ajustes",
-                    selected = currentTab == AppTab.AJUSTES,
-                    selectedIcon = Icons.Filled.Settings,
-                    unselectedIcon = Icons.Outlined.Settings,
-                    palette = palette,
-                    onClick = { onTabSelected(AppTab.AJUSTES) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("tab_ajustes")
-                )
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BottomNavPillItem(
+                        label = "Inicio",
+                        selected = currentTab == AppTab.INICIO,
+                        selectedIcon = Icons.Filled.Savings,
+                        unselectedIcon = Icons.Outlined.Savings,
+                        palette = palette,
+                        onClick = { onTabSelected(AppTab.INICIO) },
+                        modifier = Modifier.testTag("tab_inicio")
+                    )
+                }
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BottomNavPillItem(
+                        label = "Metas",
+                        selected = currentTab == AppTab.METAS,
+                        selectedIcon = Icons.Filled.Flag,
+                        unselectedIcon = Icons.Outlined.Flag,
+                        palette = palette,
+                        onClick = { onTabSelected(AppTab.METAS) },
+                        modifier = Modifier.testTag("tab_metas")
+                    )
+                }
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BottomNavPillItem(
+                        label = "Compras",
+                        selected = currentTab == AppTab.COMPRAS,
+                        selectedIcon = Icons.Filled.ShoppingCart,
+                        unselectedIcon = Icons.Outlined.ShoppingCart,
+                        palette = palette,
+                        onClick = { onTabSelected(AppTab.COMPRAS) },
+                        modifier = Modifier.testTag("tab_compras")
+                    )
+                }
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BottomNavPillItem(
+                        label = "Ajustes",
+                        selected = currentTab == AppTab.AJUSTES,
+                        selectedIcon = Icons.Filled.Settings,
+                        unselectedIcon = Icons.Outlined.Settings,
+                        palette = palette,
+                        onClick = { onTabSelected(AppTab.AJUSTES) },
+                        modifier = Modifier.testTag("tab_ajustes")
+                    )
+                }
             }
         }
     }
@@ -220,32 +238,19 @@ private fun BottomNavPillItem(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(26.dp),
-        color = if (selected) palette.s3 else Color.Transparent,
+        shape = RoundedCornerShape(24.dp),
+        color = if (selected) palette.navPillActive else Color.Transparent,
         border = if (selected) BorderStroke(1.dp, palette.ahorro.copy(alpha = 0.30f)) else null,
-        modifier = modifier.defaultMinSize(minHeight = 52.dp)
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .size(width = 60.dp, height = 48.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 7.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = if (selected) selectedIcon else unselectedIcon,
                 contentDescription = label,
-                tint = if (selected) palette.accent else palette.t2,
-                modifier = Modifier.size(21.dp)
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) palette.t1 else palette.t2,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                tint = if (selected) palette.accent else palette.inactiveBlueGray,
+                modifier = Modifier.size(24.dp)
             )
         }
     }

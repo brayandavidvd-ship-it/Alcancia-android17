@@ -108,10 +108,55 @@ object InicioPalette {
         val gasto: Color,
         val ahorro: Color,
         val t1: Color,
-        val t2: Color
+        val t2: Color,
+        val chipBg: Color = Color(0xFF2A3647),
+        val chipLight: Color = Color(0xFFB4C3D8),
+        val ringTrack: Color = Color(0xFF1A2331),
+        val navPillActive: Color = Color(0xFF1A2331),
+        val inactiveBlueGray: Color = Color(0xFF6B7C93)
     )
 
     val Dark = Colors(
+        bg = Color(0xFF05070B),
+        s1 = Color(0xFF0B1118),
+        s2 = Color(0xFF111A24),
+        s3 = Color(0xFF172230),
+        brand = Color(0xFF5B708B),
+        onBrand = Color(0xFFEEF2F8),
+        accent = Color(0xFF8FA4BF),
+        ingreso = Color(0xFF5BD18A),
+        gasto = Color(0xFFFF6B6B),
+        ahorro = Color(0xFF8FA4BF),
+        t1 = Color(0xFFE8EDF5),
+        t2 = Color(0xFF93A1B5),
+        chipBg = Color(0xFF2A3647),
+        chipLight = Color(0xFFB4C3D8),
+        ringTrack = Color(0xFF1A2331),
+        navPillActive = Color(0xFF1A2331),
+        inactiveBlueGray = Color(0xFF6B7C93)
+    )
+
+    val Light = Colors(
+        bg = Color(0xFFF6F8FC),
+        s1 = Color(0xFFFFFFFF),
+        s2 = Color(0xFFEEF2F8),
+        s3 = Color(0xFFE3E9F2),
+        brand = Color(0xFF5B708B),
+        onBrand = Color(0xFFEEF2F8),
+        accent = Color(0xFF5B708B),
+        ingreso = Color(0xFF1E8E4E),
+        gasto = Color(0xFFD64545),
+        ahorro = Color(0xFF5B708B),
+        t1 = Color(0xFF0B1118),
+        t2 = Color(0xFF5B6778),
+        chipBg = Color(0xFFE3E9F2),
+        chipLight = Color(0xFF5B708B),
+        ringTrack = Color(0xFFE3E9F2),
+        navPillActive = Color(0xFFE3E9F2),
+        inactiveBlueGray = Color(0xFF5B6778)
+    )
+
+    val AssistantDark = Colors(
         bg = Color(0xFF05070B),
         s1 = Color(0xFF0B1118),
         s2 = Color(0xFF111A24),
@@ -123,10 +168,15 @@ object InicioPalette {
         gasto = Color(0xFFFF6B6B),
         ahorro = Color(0xFFB9A6FF),
         t1 = Color(0xFFE8EDF5),
-        t2 = Color(0xFF93A1B5)
+        t2 = Color(0xFF93A1B5),
+        chipBg = Color(0xFF172230),
+        chipLight = Color(0xFFB9A6FF),
+        ringTrack = Color(0xFF172230),
+        navPillActive = Color(0xFF172230),
+        inactiveBlueGray = Color(0xFF93A1B5)
     )
 
-    val Light = Colors(
+    val AssistantLight = Colors(
         bg = Color(0xFFF6F8FC),
         s1 = Color(0xFFFFFFFF),
         s2 = Color(0xFFEEF2F8),
@@ -138,8 +188,15 @@ object InicioPalette {
         gasto = Color(0xFFD64545),
         ahorro = Color(0xFF6B4FD1),
         t1 = Color(0xFF0B1118),
-        t2 = Color(0xFF5B6778)
+        t2 = Color(0xFF5B6778),
+        chipBg = Color(0xFFE3E9F2),
+        chipLight = Color(0xFF6B4FD1),
+        ringTrack = Color(0xFFE3E9F2),
+        navPillActive = Color(0xFFE3E9F2),
+        inactiveBlueGray = Color(0xFF5B6778)
     )
+
+    val AiSparkle = Color(0xFFB9A6FF)
 
     val AiGradient = listOf(
         Color(0xFF5D8BFF),
@@ -450,13 +507,13 @@ fun InicioScreen(
                     if (summary.totalSavingsMonth > 0.0) {
                         Surface(
                             shape = CircleShape,
-                            color = palette.s3
+                            color = palette.chipBg
                         ) {
                             Text(
                                 text = "Ahorrado este mes: ${CurrencyUtils.formatAmount(summary.totalSavingsMonth, settings.currencySymbol)}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = palette.ahorro,
+                                color = palette.chipLight,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
                         }
@@ -502,9 +559,9 @@ fun InicioScreen(
                                     val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
                                     val arcSize = Size(diameter, diameter)
 
-                                    // Pista completa en s3
+                                    // Pista completa en ringTrack (#1A2331 en oscuro)
                                     drawArc(
-                                        color = palette.s3,
+                                        color = palette.ringTrack,
                                         startAngle = 0f,
                                         sweepAngle = 360f,
                                         useCenter = false,
@@ -689,7 +746,7 @@ fun InicioScreen(
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = "Asistente de IA",
-                            tint = palette.ahorro,
+                            tint = InicioPalette.AiSparkle,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))

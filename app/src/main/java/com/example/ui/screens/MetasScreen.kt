@@ -14,9 +14,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -84,6 +88,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BottomNavMetrics
 import com.example.data.model.GoalEntity
 import com.example.data.model.TransactionEntity
 import com.example.ui.components.CurrencyUtils
@@ -206,6 +211,8 @@ fun MetasScreen(
             goalsWithProgress.filter { it.isCompleted }
         }
 
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -216,7 +223,12 @@ fun MetasScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("metas_screen_list"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 124.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = navBarBottom + BottomNavMetrics.NavBarTotalOffset + 16.dp + 64.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Header: Circle Flag Icon (40dp, s3) + Title + Circle Grid Toggle (40dp, s2) - C5
@@ -315,7 +327,7 @@ fun MetasScreen(
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(CircleShape)
-                                        .background(palette.s2),
+                                        .background(palette.chipBg),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -504,11 +516,15 @@ fun MetasScreen(
                 }
             }
 
-            // Bottom Right "+ Nueva meta" Button (C1: fondo brand #5D7396, texto onBrand #FFFFFF)
+            // Bottom Right "+ Nueva meta" Button (C1: fondo brand #5B708B, texto onBrand #EEF2F8)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 100.dp)
+                    .navigationBarsPadding()
+                    .padding(
+                        end = 20.dp,
+                        bottom = BottomNavMetrics.NavBarTotalOffset + 16.dp
+                    )
             ) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
@@ -629,7 +645,7 @@ fun MetasScreen(
     }
 }
 
-// Donut Progress Ring Component (C3: color ahorro #B9A6FF)
+// Donut Progress Ring Component (C3: color ahorro #8FA4BF / pista #1A2331)
 @Composable
 private fun GoalDonutRing(
     progress: Float,
@@ -719,13 +735,13 @@ private fun HeroGoalCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Donut Ring (C3: progreso en palette.ahorro)
+                // Donut Ring (C3: progreso en palette.ahorro, pista en palette.ringTrack)
                 GoalDonutRing(
                     progress = goalWithProgress.progress,
                     size = 80.dp,
                     strokeWidth = 8.dp,
                     percentageFontSize = 16.sp,
-                    trackColor = palette.s3,
+                    trackColor = palette.ringTrack,
                     progressColor = palette.ahorro,
                     textColor = palette.t1
                 )
@@ -737,7 +753,7 @@ private fun HeroGoalCard(
                     if (isExplicitlyPinned) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = palette.s3,
+                            color = palette.chipBg,
                             modifier = Modifier.padding(bottom = 6.dp)
                         ) {
                             Row(
@@ -748,7 +764,7 @@ private fun HeroGoalCard(
                                 Icon(
                                     imageVector = Icons.Default.PushPin,
                                     contentDescription = null,
-                                    tint = palette.ahorro,
+                                    tint = palette.chipLight,
                                     modifier = Modifier
                                         .size(11.dp)
                                         .rotate(45f)
@@ -757,7 +773,7 @@ private fun HeroGoalCard(
                                     text = "Fijada",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = palette.ahorro
+                                    color = palette.chipLight
                                 )
                             }
                         }
@@ -882,7 +898,7 @@ private fun OtherGoalGridCard(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(palette.s2),
+                        .background(palette.chipBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -932,20 +948,20 @@ private fun OtherGoalGridCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Linear Progress Bar (C3: color ahorro)
+            // Linear Progress Bar (acento principal brand #5B708B sobre pista ringTrack #1A2331)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(palette.s3)
+                    .background(palette.ringTrack)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fraction = goalWithProgress.progress.coerceIn(0f, 1f))
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(palette.ahorro)
+                        .background(palette.brand)
                 )
             }
 
@@ -1001,7 +1017,7 @@ private fun OtherGoalListCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(palette.s2),
+                            .background(palette.chipBg),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1054,20 +1070,20 @@ private fun OtherGoalListCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Linear Progress Bar (C3: color ahorro)
+            // Linear Progress Bar (acento principal brand #5B708B sobre pista ringTrack #1A2331)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(palette.s3)
+                    .background(palette.ringTrack)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fraction = goalWithProgress.progress.coerceIn(0f, 1f))
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(palette.ahorro)
+                        .background(palette.brand)
                 )
             }
         }
@@ -1185,13 +1201,13 @@ private fun GoalDetailView(
                             .padding(vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Large Donut Ring (110dp, stroke 10dp, C3: color ahorro)
+                        // Large Donut Ring (110dp, stroke 10dp, C3: color ahorro #8FA4BF, pista #1A2331)
                         GoalDonutRing(
                             progress = goalWithProgress.progress,
                             size = 110.dp,
                             strokeWidth = 10.dp,
                             percentageFontSize = 22.sp,
-                            trackColor = palette.s3,
+                            trackColor = palette.ringTrack,
                             progressColor = palette.ahorro,
                             textColor = palette.t1
                         )
@@ -1468,7 +1484,7 @@ private fun GoalDetailView(
     }
 }
 
-// Modal Sheet: Aportar / Retirar Keypad (C2: Botón brand #5D7396 con onBrand, sin estado deshabilitado)
+// Modal Sheet: Aportar / Retirar Keypad (C2: Botón brand #5B708B con onBrand, sin estado deshabilitado)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GoalKeypadBottomSheet(
@@ -1611,7 +1627,7 @@ private fun GoalKeypadBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Big Amount Display (+$0 / -$0, C3: color ahorro #B9A6FF)
+            // Big Amount Display (+$0 / -$0, C3: color ahorro #8FA4BF)
             val displaySign = if (isWithdrawal) "−" else "+"
             Text(
                 text = "$displaySign$currencySymbol$amountString",
@@ -1739,7 +1755,7 @@ private fun GoalKeypadBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Confirm Button (C2: fondo brand #5D7396, texto onBrand #FFFFFF; si parsedAmount == 0 no hace nada, sin deshabilitar)
+            // Confirm Button (C2: fondo brand #5B708B, texto onBrand #EEF2F8; si parsedAmount == 0 no hace nada, sin deshabilitar)
             Button(
                 onClick = {
                     if (parsedAmount <= 0.0 || isWithdrawalExceeded) return@Button

@@ -244,7 +244,7 @@ fun AjustesIaAhorrosScreen(
                             AjustesIconBadge(
                                 icon = Icons.Default.AutoAwesome,
                                 containerColor = palette.s2,
-                                iconTint = palette.ahorro,
+                                iconTint = InicioPalette.AiSparkle,
                                 size = 44.dp,
                                 iconSize = 22.dp
                             )

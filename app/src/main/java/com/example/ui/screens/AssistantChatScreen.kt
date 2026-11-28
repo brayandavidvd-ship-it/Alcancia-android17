@@ -140,7 +140,7 @@ fun AssistantChatScreen(
         "DARK" -> true
         else -> systemDark
     }
-    val rawPalette = if (isDark) InicioPalette.Dark else InicioPalette.Light
+    val rawPalette = if (isDark) InicioPalette.AssistantDark else InicioPalette.AssistantLight
     val palette = if (settings.isColorblindPreset) {
         rawPalette.copy(
             ingreso = ColorblindIncomeColor,

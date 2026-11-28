@@ -7,13 +7,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -23,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
@@ -34,7 +38,6 @@ import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.SelectableChipColors
@@ -59,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BottomNavMetrics
 import com.example.data.model.AppSettingsEntity
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
@@ -308,6 +312,7 @@ fun AjustesScreen(
             )
         }
         null -> {
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             Box(
                 modifier = modifier
                     .fillMaxSize()
@@ -321,7 +326,7 @@ fun AjustesScreen(
                         start = if (isCompact) 14.dp else 20.dp,
                         end = if (isCompact) 14.dp else 20.dp,
                         top = 16.dp,
-                        bottom = 124.dp
+                        bottom = navBarBottom + BottomNavMetrics.NavBarTotalOffset + 16.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -349,81 +354,108 @@ fun AjustesScreen(
                         }
                     }
 
-                    // 1. Personalización
+                    // Fila 1: 1. Personalización | 2. Preferencias de interfaz
                     item {
-                        AjustesNavigationCard(
-                            icon = Icons.Default.Palette,
-                            title = "Personalización",
-                            subtitle = "Vista previa, tema y modo daltónico",
-                            palette = palette,
-                            badgeTint = palette.ahorro,
-                            testTag = "ajustes_item_personalizacion",
-                            onClick = { currentSection = AjustesSection.PERSONALIZACION }
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AjustesNavigationCard(
+                                icon = Icons.Default.Palette,
+                                title = "Personalización",
+                                subtitle = "Vista previa, tema y modo daltónico",
+                                palette = palette,
+                                badgeTint = palette.ahorro,
+                                testTag = "ajustes_item_personalizacion",
+                                onClick = { currentSection = AjustesSection.PERSONALIZACION },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                            AjustesNavigationCard(
+                                icon = Icons.Default.Vibration,
+                                title = "Preferencias de interfaz",
+                                subtitle = "Respuesta táctil y vibración háptica",
+                                palette = palette,
+                                testTag = "ajustes_item_interfaz",
+                                onClick = { currentSection = AjustesSection.INTERFAZ },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
                     }
 
-                    // 2. Preferencias de interfaz
+                    // Fila 2: 3. Seguridad | 4. Recordatorios
                     item {
-                        AjustesNavigationCard(
-                            icon = Icons.Default.Vibration,
-                            title = "Preferencias de interfaz",
-                            subtitle = "Respuesta táctil y vibración háptica",
-                            palette = palette,
-                            testTag = "ajustes_item_interfaz",
-                            onClick = { currentSection = AjustesSection.INTERFAZ }
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AjustesNavigationCard(
+                                icon = Icons.Default.Security,
+                                title = "Seguridad",
+                                subtitle = "Bloqueo por huella digital y PIN de acceso",
+                                palette = palette,
+                                testTag = "ajustes_item_seguridad",
+                                onClick = { currentSection = AjustesSection.SEGURIDAD },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                            AjustesNavigationCard(
+                                icon = Icons.Default.Notifications,
+                                title = "Recordatorios",
+                                subtitle = "Notificaciones locales para registrar gastos y metas",
+                                palette = palette,
+                                testTag = "ajustes_item_recordatorios",
+                                onClick = { currentSection = AjustesSection.RECORDATORIOS },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
                     }
 
-                    // 3. Seguridad
+                    // Fila 3: 5. IA de ahorros | 6. Copias de seguridad y datos
                     item {
-                        AjustesNavigationCard(
-                            icon = Icons.Default.Security,
-                            title = "Seguridad",
-                            subtitle = "Bloqueo por huella digital y PIN de acceso",
-                            palette = palette,
-                            testTag = "ajustes_item_seguridad",
-                            onClick = { currentSection = AjustesSection.SEGURIDAD }
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AjustesNavigationCard(
+                                icon = Icons.Default.AutoAwesome,
+                                title = "IA de ahorros",
+                                subtitle = "Asistente en la nube (Gemini)",
+                                palette = palette,
+                                badgeTint = InicioPalette.AiSparkle,
+                                testTag = "ajustes_item_ia",
+                                onClick = { currentSection = AjustesSection.IA_AHORROS },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                            AjustesNavigationCard(
+                                icon = Icons.Default.SettingsBackupRestore,
+                                title = "Copias de seguridad y datos",
+                                subtitle = "Moneda, respaldos y limpiar caché",
+                                palette = palette,
+                                testTag = "ajustes_item_datos",
+                                onClick = { currentSection = AjustesSection.COPIAS_Y_DATOS },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
                     }
 
-                    // 4. Recordatorios
-                    item {
-                        AjustesNavigationCard(
-                            icon = Icons.Default.Notifications,
-                            title = "Recordatorios",
-                            subtitle = "Notificaciones locales para registrar gastos y metas",
-                            palette = palette,
-                            testTag = "ajustes_item_recordatorios",
-                            onClick = { currentSection = AjustesSection.RECORDATORIOS }
-                        )
-                    }
-
-                    // 5. IA de ahorros
-                    item {
-                        AjustesNavigationCard(
-                            icon = Icons.Default.AutoAwesome,
-                            title = "IA de ahorros",
-                            subtitle = "Asistente en la nube (Gemini)",
-                            palette = palette,
-                            badgeTint = palette.ahorro,
-                            testTag = "ajustes_item_ia",
-                            onClick = { currentSection = AjustesSection.IA_AHORROS }
-                        )
-                    }
-
-                    // 6. Copias de seguridad y datos
-                    item {
-                        AjustesNavigationCard(
-                            icon = Icons.Default.SettingsBackupRestore,
-                            title = "Copias de seguridad y datos",
-                            subtitle = "Moneda, respaldos y limpiar caché",
-                            palette = palette,
-                            testTag = "ajustes_item_datos",
-                            onClick = { currentSection = AjustesSection.COPIAS_Y_DATOS }
-                        )
-                    }
-
-                    // 7. Info de la app
+                    // Fila 4 (ancho completo): 7. Info de la app
                     item {
                         AjustesNavigationCard(
                             icon = Icons.Default.Info,
@@ -431,7 +463,8 @@ fun AjustesScreen(
                             subtitle = "Privacidad, versión y créditos",
                             palette = palette,
                             testTag = "ajustes_item_info",
-                            onClick = { currentSection = AjustesSection.INFO_APP }
+                            onClick = { currentSection = AjustesSection.INFO_APP },
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -458,54 +491,39 @@ private fun AjustesNavigationCard(
             .defaultMinSize(minHeight = 76.dp)
             .let { if (testTag != null) it.testTag(testTag) else it }
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(16.dp),
+            horizontalAlignment = Alignment.Start
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                AjustesIconBadge(
-                    icon = icon,
-                    containerColor = palette.s2,
-                    iconTint = badgeTint,
-                    size = 46.dp,
-                    iconSize = 22.dp
-                )
+            AjustesIconBadge(
+                icon = icon,
+                containerColor = palette.s2,
+                iconTint = badgeTint,
+                size = 46.dp,
+                iconSize = 22.dp
+            )
 
-                Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-                Column {
-                    Text(
-                        text = title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.t1,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        fontSize = 13.sp,
-                        color = palette.t2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.t1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-                contentDescription = null,
-                tint = palette.t2,
-                modifier = Modifier.size(15.dp)
+            Text(
+                text = subtitle,
+                fontSize = 13.sp,
+                color = palette.t2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

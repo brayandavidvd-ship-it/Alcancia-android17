@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BottomNavMetrics
 import com.example.data.model.ShoppingItemEntity
 import com.example.data.model.ShoppingListEntity
 import com.example.ui.components.CurrencyUtils
@@ -193,7 +194,7 @@ fun ComprasScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = statusBarTop + 8.dp,
-                bottom = navBarBottom + 162.dp
+                bottom = navBarBottom + BottomNavMetrics.NavBarTotalOffset + 12.dp + 56.dp + 16.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -208,15 +209,27 @@ fun ComprasScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Compras",
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = palette.t1,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AjustesIconBadge(
+                                icon = Icons.Default.ShoppingCart,
+                                containerColor = palette.s2,
+                                iconTint = palette.accent,
+                                size = 40.dp,
+                                iconSize = 20.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "Compras",
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.t1,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -658,7 +671,11 @@ fun ComprasScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 150.dp)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = BottomNavMetrics.NavBarTotalOffset + 12.dp + 56.dp + 8.dp
+                )
         )
 
         // B5. Barra de IA flotante sobre la cápsula de navegación (separación 12.dp)
@@ -666,7 +683,11 @@ fun ComprasScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 86.dp)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = BottomNavMetrics.NavBarTotalOffset + 12.dp
+                )
                 .fillMaxWidth()
                 .height(56.dp)
                 .testTag("ai_bar_compras"),
@@ -684,7 +705,7 @@ fun ComprasScreen(
                 Icon(
                     imageVector = Icons.Default.AutoAwesome,
                     contentDescription = "Asistente de IA",
-                    tint = palette.ahorro,
+                    tint = InicioPalette.AiSparkle,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
