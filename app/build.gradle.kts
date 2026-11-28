@@ -13,8 +13,8 @@ android {
     applicationId = "io.github.brayandavidvd_ship_it.alcancia"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 13
+    versionName = "1.3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
