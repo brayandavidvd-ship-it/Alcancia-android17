@@ -1,0 +1,3 @@
+Fixed: savings goal totals now subtract withdrawals correctly, from the keypad or the AI chat.
+New look: blue palette, new icon and a compact bottom bar.
+First release prepared for F-Droid: new app ID, no Firebase or Google Play services.
