@@ -13,7 +13,7 @@ Alcancía es una aplicación moderna y minimalista para Android construida con J
 - **Metas de ahorro con anillo de progreso:** Crea metas, fija tu meta prioritaria en la pantalla de Inicio, realiza aportes o retiros con teclado numérico y revisa su historial detallado.
 - **Listas de compras inteligentes:** Administra múltiples listas, define presupuestos por lista, marca productos comprados, reutiliza precios recientes y registra el total como gasto con un toque.
 - **Asistente en la nube opcional (Gemini) con entrada por voz:** Activa el asistente cuando lo necesites con tu propia clave API mediante llamadas REST abiertas (OkHttp), con botón de dictado por voz en Inicio, Compras y Chat para preparar comandos o registros.
-- **Personalización y accesibilidad:** Soporte para modo oscuro minimalista (`#05070B`), modo claro y sistema, modo daltónico, paletas de acento, estilos de tarjetas, densidad y tipografía numérica.
+- **Personalización y accesibilidad:** Soporte para modo oscuro minimalista (`#05070B`), modo claro y sistema, modo daltónico.
 - **Seguridad integrada:** Bloqueo biométrico por huella digital y código PIN numérico configurable.
 - **Recordatorios locales personalizables:** Programa avisos diarios, en días hábiles o fines de semana y personaliza el texto de la notificación con restauración rápida al mensaje predeterminado.
 - **Respaldos locales en JSON:** Exporta e importa copias de seguridad completas de tus datos cuando lo desees.
