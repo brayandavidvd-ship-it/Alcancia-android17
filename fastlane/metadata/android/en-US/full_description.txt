@@ -1,4 +1,4 @@
-Alcancía v1.3.0 is a fast, private, minimalist personal finance app for Android, built with Jetpack Compose and Material 3.
+Alcancía is a fast, private, minimalist personal finance app for Android, built with Jetpack Compose and Material 3.
 
 Key features:
 • 100% offline finance tracking: income, expenses, and savings transactions stored locally on your device using SQLite (Room), with no required accounts.
