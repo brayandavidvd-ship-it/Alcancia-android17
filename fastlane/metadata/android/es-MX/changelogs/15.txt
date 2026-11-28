@@ -1,0 +1,3 @@
+Corregido: el monto de las metas de ahorro ahora resta bien los retiros, desde el teclado o el chat de IA.
+Nuevo look: paleta azul, icono nuevo y barra inferior compacta.
+Primera versión preparada para F-Droid: nuevo ID de app, sin Firebase ni servicios de Google Play.
