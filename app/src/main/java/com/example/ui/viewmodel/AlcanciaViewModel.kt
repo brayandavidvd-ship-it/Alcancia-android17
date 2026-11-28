@@ -231,13 +231,13 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
             if (tx.type == "SAVING_DEPOSIT") {
                 goalSavingsMap[gid] = current + tx.amount
             } else if (tx.type == "SAVING_WITHDRAW") {
-                goalSavingsMap[gid] = (current - tx.amount).coerceAtLeast(0.0)
+                goalSavingsMap[gid] = current - tx.amount
             }
         }
 
         val now = System.currentTimeMillis()
         goals.map { g ->
-            val saved = goalSavingsMap[g.id] ?: 0.0
+            val saved = (goalSavingsMap[g.id] ?: 0.0).coerceAtLeast(0.0)
             val target = if (g.targetAmount > 0.0) g.targetAmount else 1.0
             val progress = (saved / target).toFloat().coerceIn(0f, 1f)
             val isCompleted = saved >= g.targetAmount
