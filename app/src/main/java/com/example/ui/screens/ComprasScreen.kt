@@ -1,6 +1,15 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -30,6 +39,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -79,6 +89,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -101,6 +112,7 @@ import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.theme.LocalNumberFontFamily
 import com.example.ui.viewmodel.AlcanciaViewModel
+import com.example.util.LocalAlcanciaHaptics
 import com.example.util.rememberVoiceDictationLauncher
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -111,7 +123,7 @@ fun ComprasScreen(
     viewModel: AlcanciaViewModel,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -124,21 +136,7 @@ fun ComprasScreen(
     val categories by viewModel.categoriesState.collectAsStateWithLifecycle()
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
 
-    val systemDark = isSystemInDarkTheme()
-    val isDark = when (settings.themeMode) {
-        "LIGHT" -> false
-        "DARK" -> true
-        else -> systemDark
-    }
-    val rawPalette = if (isDark) InicioPalette.Dark else InicioPalette.Light
-    val palette = if (settings.isColorblindPreset) {
-        rawPalette.copy(
-            ingreso = ColorblindIncomeColor,
-            gasto = ColorblindExpenseColor
-        )
-    } else {
-        rawPalette
-    }
+    val palette = resolveInicioPalette(settings)
 
     val numberFont = LocalNumberFontFamily.current
     val launchVoiceInput = rememberVoiceDictationLauncher(
@@ -196,12 +194,14 @@ fun ComprasScreen(
                 top = statusBarTop + 8.dp,
                 bottom = navBarBottom + BottomNavMetrics.NavBarTotalOffset + 12.dp + 56.dp + 16.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             // B1. Encabezado
             item(key = "compras_header") {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -377,7 +377,9 @@ fun ComprasScreen(
             // B2, B3, B4. Tarjeta de Total, Presupuesto y Botón Registrar como gasto
             item(key = "shopping_live_total_card") {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
                     shape = RoundedCornerShape(24.dp),
                     color = palette.s1
                 ) {
@@ -550,7 +552,7 @@ fun ComprasScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 4.dp, bottom = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -582,31 +584,39 @@ fun ComprasScreen(
                     )
                 }
             } else {
-                item(key = "pending_items_group") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        pendingItems.forEachIndexed { index, item ->
-                            val shape = shoppingRowShape(index, pendingItems.size)
-                            ShoppingItemRow(
-                                item = item,
-                                currencySymbol = settings.currencySymbol,
-                                palette = palette,
-                                shape = shape,
-                                isPurchased = false,
-                                onTogglePurchased = { viewModel.toggleShoppingItemPurchased(item) },
-                                onQuantityChanged = { newQty ->
-                                    if (newQty > 0) viewModel.updateShoppingItem(item.copy(quantity = newQty))
-                                    else viewModel.deleteShoppingItem(item)
-                                },
-                                onLongPress = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    itemContextMenu = item
-                                }
-                            )
+                itemsIndexed(
+                    items = pendingItems,
+                    key = { _, item -> item.id }
+                ) { index, item ->
+                    val shape = shoppingRowShape(index, pendingItems.size)
+                    ShoppingItemRow(
+                        item = item,
+                        currencySymbol = settings.currencySymbol,
+                        palette = palette,
+                        shape = shape,
+                        isPurchased = false,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            placementSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        ),
+                        onTogglePurchased = {
+                            alcanciaHaptics.confirm()
+                            viewModel.toggleShoppingItemPurchased(item)
+                        },
+                        onQuantityChanged = { newQty ->
+                            alcanciaHaptics.tick()
+                            if (newQty > 0) viewModel.updateShoppingItem(item.copy(quantity = newQty))
+                            else viewModel.deleteShoppingItem(item)
+                        },
+                        onLongPress = {
+                            alcanciaHaptics.longPress()
+                            itemContextMenu = item
                         }
-                    }
+                    )
                 }
             }
 
@@ -616,7 +626,7 @@ fun ComprasScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp),
+                            .padding(top = 16.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -636,31 +646,39 @@ fun ComprasScreen(
                     }
                 }
 
-                item(key = "purchased_items_group") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        purchasedItems.forEachIndexed { index, item ->
-                            val shape = shoppingRowShape(index, purchasedItems.size)
-                            ShoppingItemRow(
-                                item = item,
-                                currencySymbol = settings.currencySymbol,
-                                palette = palette,
-                                shape = shape,
-                                isPurchased = true,
-                                onTogglePurchased = { viewModel.toggleShoppingItemPurchased(item) },
-                                onQuantityChanged = { newQty ->
-                                    if (newQty > 0) viewModel.updateShoppingItem(item.copy(quantity = newQty))
-                                    else viewModel.deleteShoppingItem(item)
-                                },
-                                onLongPress = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    itemContextMenu = item
-                                }
-                            )
+                itemsIndexed(
+                    items = purchasedItems,
+                    key = { _, item -> item.id }
+                ) { index, item ->
+                    val shape = shoppingRowShape(index, purchasedItems.size)
+                    ShoppingItemRow(
+                        item = item,
+                        currencySymbol = settings.currencySymbol,
+                        palette = palette,
+                        shape = shape,
+                        isPurchased = true,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            placementSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        ),
+                        onTogglePurchased = {
+                            alcanciaHaptics.tick()
+                            viewModel.toggleShoppingItemPurchased(item)
+                        },
+                        onQuantityChanged = { newQty ->
+                            alcanciaHaptics.tick()
+                            if (newQty > 0) viewModel.updateShoppingItem(item.copy(quantity = newQty))
+                            else viewModel.deleteShoppingItem(item)
+                        },
+                        onLongPress = {
+                            alcanciaHaptics.longPress()
+                            itemContextMenu = item
                         }
-                    }
+                    )
                 }
             }
         }
@@ -724,22 +742,12 @@ fun ComprasScreen(
                     modifier = Modifier.testTag("mic_bar_compras_btn")
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(palette.brand)
-                        .clickable { showAddProductSheet = true }
-                        .testTag("add_item_bar_btn"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Añadir producto",
-                        tint = palette.onBrand,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                AiAddActionButton(
+                    palette = palette,
+                    contentDescription = "Añadir producto",
+                    onClick = { showAddProductSheet = true },
+                    modifier = Modifier.testTag("add_item_bar_btn")
+                )
             }
         }
     }
@@ -753,7 +761,7 @@ fun ComprasScreen(
             onLookupLastPrice = { name -> viewModel.getLastUnitPriceForProduct(name) },
             onDismiss = { showAddProductSheet = false },
             onAdd = { name, qty, price ->
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                alcanciaHaptics.confirm()
                 viewModel.addShoppingItem(name, qty, price)
                 showAddProductSheet = false
             }
@@ -1227,14 +1235,39 @@ private fun ShoppingItemRow(
     isPurchased: Boolean,
     onTogglePurchased: () -> Unit,
     onQuantityChanged: (Double) -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val numberFont = LocalNumberFontFamily.current
     val qtyFormatted = if (item.quantity % 1.0 == 0.0) item.quantity.toInt().toString() else item.quantity.toString()
     val priceFormatted = CurrencyUtils.formatAmount(item.unitPrice, currencySymbol)
 
+    val checkBgColor by animateColorAsState(
+        targetValue = if (isPurchased) palette.ingreso else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "shopping_check_bg"
+    )
+    val checkBorderColor by animateColorAsState(
+        targetValue = if (isPurchased) palette.ingreso else palette.t2,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "shopping_check_border"
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (isPurchased) 1.04f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "shopping_check_scale"
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isPurchased) palette.t2 else palette.t1,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "shopping_title_color"
+    )
+
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(palette.s1)
@@ -1262,13 +1295,27 @@ private fun ShoppingItemRow(
                         .clickable { onTogglePurchased() },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isPurchased) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(palette.ingreso),
-                            contentAlignment = Alignment.Center
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .graphicsLayer {
+                                scaleX = checkScale
+                                scaleY = checkScale
+                            }
+                            .clip(CircleShape)
+                            .background(checkBgColor)
+                            .border(1.5.dp, checkBorderColor, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = isPurchased,
+                            enter = scaleIn(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            ) + fadeIn(),
+                            exit = scaleOut() + fadeOut()
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Check,
@@ -1277,13 +1324,6 @@ private fun ShoppingItemRow(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .border(1.5.dp, palette.t2, CircleShape)
-                        )
                     }
                 }
 
@@ -1294,7 +1334,7 @@ private fun ShoppingItemRow(
                         text = item.name,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (isPurchased) palette.t2 else palette.t1,
+                        color = titleColor,
                         textDecoration = if (isPurchased) TextDecoration.LineThrough else null,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

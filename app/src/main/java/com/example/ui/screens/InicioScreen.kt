@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -7,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +78,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -86,6 +93,7 @@ import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.ui.viewmodel.AppTab
+import com.example.util.LocalAlcanciaHaptics
 import com.example.util.rememberVoiceDictationLauncher
 import java.text.NumberFormat
 import java.util.Calendar
@@ -225,10 +233,34 @@ internal fun AiVoiceMicButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val haptics = LocalAlcanciaHaptics.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.92f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "ai_mic_scale"
+    )
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isPressed && enabled) 12.dp else 20.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "ai_mic_corner"
+    )
+
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptics.press()
+            onClick()
+        },
         enabled = enabled,
-        shape = CircleShape,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(cornerRadius),
         color = palette.s2,
         border = BorderStroke(
             width = 1.dp,
@@ -238,7 +270,12 @@ internal fun AiVoiceMicButton(
                 }
             )
         ),
-        modifier = modifier.size(40.dp)
+        modifier = modifier
+            .size(40.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -251,6 +288,59 @@ internal fun AiVoiceMicButton(
     }
 }
 
+@Composable
+internal fun AiAddActionButton(
+    palette: InicioPalette.Colors,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = LocalAlcanciaHaptics.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "ai_add_scale"
+    )
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isPressed) 12.dp else 20.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "ai_add_corner"
+    )
+
+    Surface(
+        onClick = {
+            haptics.press()
+            onClick()
+        },
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(cornerRadius),
+        color = palette.brand,
+        modifier = modifier
+            .size(40.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = contentDescription,
+                tint = palette.onBrand,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InicioScreen(
@@ -258,6 +348,7 @@ fun InicioScreen(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
     val summary by viewModel.financialSummaryState.collectAsStateWithLifecycle()
     val categories by viewModel.categoriesState.collectAsStateWithLifecycle()
     val goals by viewModel.goalsState.collectAsStateWithLifecycle()
@@ -268,23 +359,8 @@ fun InicioScreen(
     val isGridView by viewModel.isMovementsGridView.collectAsStateWithLifecycle()
     val pinnedGoalId by viewModel.pinnedGoalId.collectAsStateWithLifecycle()
 
-    // Resuelve modo oscuro respetando Sistema, Claro y Oscuro de Personalización
-    val systemDark = isSystemInDarkTheme()
-    val isDark = when (settings.themeMode) {
-        "LIGHT" -> false
-        "DARK" -> true
-        else -> systemDark
-    }
-
-    val rawPalette = if (isDark) InicioPalette.Dark else InicioPalette.Light
-    val palette = if (settings.isColorblindPreset) {
-        rawPalette.copy(
-            ingreso = ColorblindIncomeColor,
-            gasto = ColorblindExpenseColor
-        )
-    } else {
-        rawPalette
-    }
+    // Resuelve paleta adaptativa (Material You o estilo nativo azul oscuro)
+    val palette = resolveInicioPalette(settings)
 
     // Sheet y diálogos
     var showAddSheet by remember { mutableStateOf(false) }
@@ -433,7 +509,7 @@ fun InicioScreen(
                                     .size(40.dp)
                                     .clip(CircleShape)
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        alcanciaHaptics.tick()
                                         viewModel.previousMonth()
                                     }
                                     .testTag("prev_month_btn"),
@@ -460,7 +536,7 @@ fun InicioScreen(
                                     .size(40.dp)
                                     .clip(CircleShape)
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        alcanciaHaptics.tick()
                                         viewModel.nextMonth()
                                     }
                                     .testTag("next_month_btn"),
@@ -546,9 +622,17 @@ fun InicioScreen(
                     ) {
                         if (chosenGoal != null) {
                             val targetAmt = chosenGoal.goal.targetAmount
-                            val progress = if (targetAmt > 0.0) {
+                            val targetProgress = if (targetAmt > 0.0) {
                                 (chosenGoal.savedAmount / targetAmt).toFloat().coerceIn(0f, 1f)
                             } else 0f
+                            val animatedProgress by animateFloatAsState(
+                                targetValue = targetProgress,
+                                animationSpec = spring(
+                                    dampingRatio = 0.72f,
+                                    stiffness = Spring.StiffnessLow
+                                ),
+                                label = "inicio_goal_ring_progress"
+                            )
 
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -570,11 +654,11 @@ fun InicioScreen(
                                         style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
                                     )
                                     // Progreso en color ahorro, inicio -90f
-                                    if (progress > 0f) {
+                                    if (animatedProgress > 0f) {
                                         drawArc(
                                             color = palette.ahorro,
                                             startAngle = -90f,
-                                            sweepAngle = 360f * progress,
+                                            sweepAngle = 360f * animatedProgress,
                                             useCenter = false,
                                             topLeft = topLeft,
                                             size = arcSize,
@@ -586,7 +670,7 @@ fun InicioScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
 
                                 Text(
-                                    text = "${(progress * 100).toInt()}%",
+                                    text = "${(targetProgress * 100).toInt()}%",
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = palette.ahorro
@@ -765,29 +849,19 @@ fun InicioScreen(
                             modifier = Modifier.testTag("mic_bar_inicio_btn")
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(palette.brand)
-                                .clickable {
-                                    editingTransaction = null
-                                    isEditFutureMode = false
-                                    preselectedType = "EXPENSE"
-                                    suggestedAmount = null
-                                    suggestedNote = null
-                                    showAddSheet = true
-                                }
-                                .testTag("add_movement_btn"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Nuevo movimiento",
-                                tint = palette.onBrand,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        AiAddActionButton(
+                            palette = palette,
+                            contentDescription = "Nuevo movimiento",
+                            onClick = {
+                                editingTransaction = null
+                                isEditFutureMode = false
+                                preselectedType = "EXPENSE"
+                                suggestedAmount = null
+                                suggestedNote = null
+                                showAddSheet = true
+                            },
+                            modifier = Modifier.testTag("add_movement_btn")
+                        )
                     }
                 }
             }

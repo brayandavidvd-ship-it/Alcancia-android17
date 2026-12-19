@@ -9,7 +9,7 @@ data class AppSettingsEntity(
     val id: Int = 1,
     val themeMode: String = "SYSTEM", // "SYSTEM", "LIGHT", "DARK"
     val isAmoledBlack: Boolean = false,
-    val useDynamicColors: Boolean = false,
+    val useDynamicColors: Boolean = true,
     val accentColorIndex: Int = 0,
     val customAccentColor: Long = 0xFF2E7D32, // Primary accent (default Emerald/Forest)
     val quickTheme: String = "MINT", // "MINT", "SUNSET", "OCEAN", "SAKURA", "MIDNIGHT", "MOCHA", "CUSTOM"

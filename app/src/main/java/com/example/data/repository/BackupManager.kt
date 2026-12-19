@@ -209,7 +209,7 @@ class BackupManager(
                 settings = AppSettingsEntity(
                     themeMode = sObj.optString("themeMode", "SYSTEM"),
                     isAmoledBlack = sObj.optBoolean("isAmoledBlack", false),
-                    useDynamicColors = sObj.optBoolean("useDynamicColors", false),
+                    useDynamicColors = sObj.optBoolean("useDynamicColors", true),
                     accentColorIndex = sObj.optInt("accentColorIndex", 0),
                     customAccentColor = sObj.optLong("customAccentColor", 0xFF2E7D32),
                     quickTheme = sObj.optString("quickTheme", "CUSTOM"),

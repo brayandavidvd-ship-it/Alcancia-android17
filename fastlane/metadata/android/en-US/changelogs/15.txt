@@ -1,3 +1,6 @@
-Fixed: savings goal totals now subtract withdrawals correctly, from the keypad or the AI chat.
-New look: blue palette, new icon and a compact bottom bar.
-First release prepared for F-Droid: new app ID, no Firebase or Google Play services.
+What's new in Alcancía 1.4.0:
+• Adaptive Material You enabled by default on Android 12+ (toggle back to native dark blue anytime).
+• Draggable bottom navigation capsule with live tab switching and spring indicator.
+• Redesigned AI Assistant: active month chip, organic emblem, 2x2 suggestion grid, asymmetric bubbles, Confirm/Undo actions, and voice highlight.
+• Unified settings-aware haptics and smooth animations in Goals and Shopping.
+• Fixed withdrawal calculation in Goals.

@@ -17,7 +17,8 @@ import androidx.compose.runtime.remember
 fun rememberVoiceDictationLauncher(
     prompt: String,
     onResult: (String) -> Unit,
-    onUnavailable: () -> Unit = {}
+    onUnavailable: () -> Unit = {},
+    onFinished: () -> Unit = {}
 ): () -> Unit {
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -29,6 +30,7 @@ fun rememberVoiceDictationLauncher(
                 onResult(transcript)
             }
         }
+        onFinished()
     }
 
     return remember(launcher, prompt) {
@@ -45,8 +47,10 @@ fun rememberVoiceDictationLauncher(
                 launcher.launch(intent)
             } catch (_: ActivityNotFoundException) {
                 onUnavailable()
+                onFinished()
             } catch (_: Exception) {
                 onUnavailable()
+                onFinished()
             }
         }
     }

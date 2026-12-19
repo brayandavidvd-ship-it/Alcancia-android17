@@ -6,8 +6,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
@@ -15,6 +17,71 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppSettingsEntity
+import com.example.ui.screens.InicioPalette
+import com.example.util.LocalAlcanciaHaptics
+import com.example.util.rememberAlcanciaHaptics
+
+private fun nativeAlcanciaColorScheme(isDark: Boolean): ColorScheme {
+    return if (isDark) {
+        val p = InicioPalette.Dark
+        darkColorScheme(
+            primary = p.brand,
+            onPrimary = p.onBrand,
+            primaryContainer = p.chipBg,
+            onPrimaryContainer = p.chipLight,
+            secondary = p.accent,
+            onSecondary = p.bg,
+            secondaryContainer = p.navPillActive,
+            onSecondaryContainer = p.chipLight,
+            tertiary = p.ahorro,
+            onTertiary = p.bg,
+            background = p.bg,
+            onBackground = p.t1,
+            surface = p.bg,
+            onSurface = p.t1,
+            surfaceVariant = p.s2,
+            onSurfaceVariant = p.t2,
+            surfaceContainerLowest = p.bg,
+            surfaceContainerLow = p.s1,
+            surfaceContainer = p.s2,
+            surfaceContainerHigh = p.s3,
+            surfaceContainerHighest = p.ringTrack,
+            outline = p.s3,
+            outlineVariant = p.ringTrack,
+            error = p.gasto,
+            onError = p.bg
+        )
+    } else {
+        val p = InicioPalette.Light
+        lightColorScheme(
+            primary = p.brand,
+            onPrimary = p.onBrand,
+            primaryContainer = p.chipBg,
+            onPrimaryContainer = p.chipLight,
+            secondary = p.accent,
+            onSecondary = p.onBrand,
+            secondaryContainer = p.navPillActive,
+            onSecondaryContainer = p.chipLight,
+            tertiary = p.ahorro,
+            onTertiary = p.onBrand,
+            background = p.bg,
+            onBackground = p.t1,
+            surface = p.bg,
+            onSurface = p.t1,
+            surfaceVariant = p.s2,
+            onSurfaceVariant = p.t2,
+            surfaceContainerLowest = p.s1,
+            surfaceContainerLow = p.s1,
+            surfaceContainer = p.s2,
+            surfaceContainerHigh = p.s3,
+            surfaceContainerHighest = p.ringTrack,
+            outline = p.s3,
+            outlineVariant = p.ringTrack,
+            error = p.gasto,
+            onError = Color.White
+        )
+    }
+}
 
 fun getShapesForRadius(cornerRadius: String): Shapes {
     val cornerDp = when (cornerRadius) {
@@ -59,24 +126,12 @@ fun AlcanciaTheme(
     }
 
     val context = LocalContext.current
-    val chosenAccent = if (settings.accentColorIndex in PresetAccents.indices) {
-        PresetAccents[settings.accentColorIndex].color
-    } else {
-        Color(settings.customAccentColor)
-    }
+    val useMaterialYou = settings.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val colorScheme: ColorScheme = when {
-        settings.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        else -> {
-            buildHarmoniousColorScheme(
-                primaryColor = chosenAccent,
-                isDark = isDark,
-                bgStyle = settings.bgStyle,
-                isAmoled = settings.isAmoledBlack
-            )
-        }
+    val colorScheme: ColorScheme = if (useMaterialYou) {
+        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        nativeAlcanciaColorScheme(isDark = isDark)
     }
 
     val shapes = getShapesForRadius(settings.cornerRadius)
@@ -84,8 +139,14 @@ fun AlcanciaTheme(
     val numberFeatures = getNumberFontFeatures(settings.numberFont)
     val incomeColor = if (settings.isColorblindPreset) ColorblindIncomeColor else Color(settings.incomeColor)
     val expenseColor = if (settings.isColorblindPreset) ColorblindExpenseColor else Color(settings.expenseColor)
-    val savingsColor = if (settings.isColorblindPreset) ColorblindSavingsColor else Color(settings.savingsColor)
+    val savingsColor = when {
+        settings.isColorblindPreset -> ColorblindSavingsColor
+        useMaterialYou -> colorScheme.tertiary
+        isDark -> InicioPalette.Dark.ahorro
+        else -> InicioPalette.Light.ahorro
+    }
     val isCompact = settings.density == "COMPACT"
+    val alcanciaHaptics = rememberAlcanciaHaptics(settings.hapticLevel)
 
     CompositionLocalProvider(
         LocalIncomeColor provides incomeColor,
@@ -94,7 +155,8 @@ fun AlcanciaTheme(
         LocalCardStyle provides settings.cardStyle,
         LocalNumberFontFamily provides numberFont,
         LocalNumberFontFeatures provides numberFeatures,
-        LocalIsCompactDensity provides isCompact
+        LocalIsCompactDensity provides isCompact,
+        LocalAlcanciaHaptics provides alcanciaHaptics
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

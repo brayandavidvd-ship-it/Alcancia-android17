@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.SelectableChipColors
@@ -87,7 +89,32 @@ fun resolveInicioPalette(settings: AppSettingsEntity): InicioPalette.Colors {
         "DARK" -> true
         else -> systemDark
     }
-    val rawPalette = if (isDark) InicioPalette.Dark else InicioPalette.Light
+    val useMaterialYou = settings.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val rawPalette = if (useMaterialYou) {
+        val cs = MaterialTheme.colorScheme
+        val semanticBase = if (isDark) InicioPalette.Dark else InicioPalette.Light
+        InicioPalette.Colors(
+            bg = cs.background,
+            s1 = cs.surfaceContainerLow,
+            s2 = cs.surfaceContainer,
+            s3 = cs.surfaceContainerHigh,
+            brand = cs.primary,
+            onBrand = cs.onPrimary,
+            accent = cs.primary,
+            ingreso = semanticBase.ingreso,
+            gasto = semanticBase.gasto,
+            ahorro = cs.tertiary,
+            t1 = cs.onSurface,
+            t2 = cs.onSurfaceVariant,
+            chipBg = cs.secondaryContainer,
+            chipLight = cs.onSecondaryContainer,
+            ringTrack = cs.surfaceContainerHighest,
+            navPillActive = cs.secondaryContainer,
+            inactiveBlueGray = cs.onSurfaceVariant
+        )
+    } else {
+        if (isDark) InicioPalette.Dark else InicioPalette.Light
+    }
     return if (settings.isColorblindPreset) {
         rawPalette.copy(
             ingreso = ColorblindIncomeColor,
@@ -377,7 +404,7 @@ fun AjustesScreen(
                             AjustesNavigationCard(
                                 icon = Icons.Default.Vibration,
                                 title = "Preferencias de interfaz",
-                                subtitle = "Respuesta táctil y vibración háptica",
+                                subtitle = "Estilo visual, Material You y vibración háptica",
                                 palette = palette,
                                 testTag = "ajustes_item_interfaz",
                                 onClick = { currentSection = AjustesSection.INTERFAZ },
@@ -434,7 +461,11 @@ fun AjustesScreen(
                                 title = "IA de ahorros",
                                 subtitle = "Asistente en la nube (Gemini)",
                                 palette = palette,
-                                badgeTint = InicioPalette.AiSparkle,
+                                badgeTint = if (settings.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    palette.accent
+                                } else {
+                                    InicioPalette.AiSparkle
+                                },
                                 testTag = "ajustes_item_ia",
                                 onClick = { currentSection = AjustesSection.IA_AHORROS },
                                 modifier = Modifier

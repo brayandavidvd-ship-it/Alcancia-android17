@@ -11,7 +11,8 @@ enum class ActionStatus {
     PENDING,
     EXECUTING,
     CONFIRMED,
-    CANCELLED
+    CANCELLED,
+    UNDONE
 }
 
 data class ChatActionProposal(
@@ -23,7 +24,8 @@ data class ChatActionProposal(
     val status: ActionStatus = ActionStatus.PENDING,
     val resultText: String? = null,
     val allCalls: List<GeminiFunctionCallItem> = emptyList(),
-    val hasPendingApiFunctionCall: Boolean = true
+    val hasPendingApiFunctionCall: Boolean = true,
+    val canUndo: Boolean = false
 )
 
 data class ChatMessage(

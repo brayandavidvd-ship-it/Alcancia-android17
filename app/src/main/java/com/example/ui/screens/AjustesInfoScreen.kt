@@ -103,7 +103,7 @@ fun AjustesInfoScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Alcancía / Versión 1.3.0",
+                        text = "Alcancía / Versión 1.4.0",
                         fontSize = 12.sp,
                         color = palette.t2.copy(alpha = 0.75f),
                         textAlign = TextAlign.Center

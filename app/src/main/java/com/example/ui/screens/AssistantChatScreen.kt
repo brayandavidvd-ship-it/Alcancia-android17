@@ -1,15 +1,27 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,13 +54,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
@@ -63,6 +79,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,9 +96,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
@@ -111,11 +132,15 @@ import com.example.ui.model.MessageSender
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.viewmodel.AlcanciaViewModel
+import com.example.util.LocalAlcanciaHaptics
 import com.example.util.rememberVoiceDictationLauncher
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.regex.Pattern
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -133,24 +158,20 @@ fun AssistantChatScreen(
     val errorMessage by viewModel.chatErrorMessage.collectAsStateWithLifecycle()
     val errorDetail by viewModel.chatErrorDetail.collectAsStateWithLifecycle()
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
+    val selectedCalendar by viewModel.selectedCalendar.collectAsStateWithLifecycle()
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
 
-    val systemDark = isSystemInDarkTheme()
-    val isDark = when (settings.themeMode) {
-        "LIGHT" -> false
-        "DARK" -> true
-        else -> systemDark
-    }
-    val rawPalette = if (isDark) InicioPalette.AssistantDark else InicioPalette.AssistantLight
-    val palette = if (settings.isColorblindPreset) {
-        rawPalette.copy(
-            ingreso = ColorblindIncomeColor,
-            gasto = ColorblindExpenseColor
-        )
-    } else {
-        rawPalette
+    val palette = resolveInicioPalette(settings)
+
+    val activeMonthChipLabel = remember(selectedCalendar) {
+        val fmt = SimpleDateFormat("MMM yyyy", Locale("es", "MX"))
+        fmt.format(selectedCalendar.time)
+            .replace(".", "")
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("es", "MX")) else it.toString() }
     }
 
     var inputValue by remember { mutableStateOf(TextFieldValue("")) }
+    var isVoiceListening by remember { mutableStateOf(false) }
     val inputFocusRequester = remember { FocusRequester() }
     val pendingVoiceTranscript by viewModel.pendingVoiceTranscript.collectAsStateWithLifecycle()
     val shouldFocusVoiceInputOnOpen by viewModel.shouldFocusVoiceInputOnOpen.collectAsStateWithLifecycle()
@@ -168,6 +189,7 @@ fun AssistantChatScreen(
                 text = updated,
                 selection = TextRange(updated.length)
             )
+            alcanciaHaptics.confirm()
             try {
                 inputFocusRequester.requestFocus()
             } catch (_: Exception) {}
@@ -179,6 +201,12 @@ fun AssistantChatScreen(
             try {
                 inputFocusRequester.requestFocus()
             } catch (_: Exception) {}
+        },
+        onFinished = {
+            if (isVoiceListening) {
+                isVoiceListening = false
+                alcanciaHaptics.tick()
+            }
         }
     )
 
@@ -237,12 +265,12 @@ fun AssistantChatScreen(
             .fillMaxSize()
             .background(palette.bg)
     ) {
-        // BLOQUE A: Encabezado único con statusBarsPadding()
+        // BLOQUE A: Encabezado compacto con chip de mes activo y selector de modelo
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
@@ -250,6 +278,7 @@ fun AssistantChatScreen(
                 shape = CircleShape,
                 color = palette.s2,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .size(40.dp)
                     .testTag("chat_back_button")
             ) {
@@ -263,70 +292,103 @@ fun AssistantChatScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-            Row(
+            Column(
                 modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = "Asistente",
-                    fontSize = 26.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Medium,
                     color = palette.t1,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
-
-                Spacer(modifier = Modifier.width(10.dp))
-
                 Surface(
-                    onClick = { showModelBottomSheet = true },
                     shape = CircleShape,
                     color = palette.s2,
-                    modifier = Modifier
-                        .height(32.dp)
-                        .testTag("model_toggle_chip")
+                    border = BorderStroke(0.5.dp, palette.s3),
+                    modifier = Modifier.testTag("chat_context_month_chip")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.AutoAwesome,
+                            imageVector = Icons.Default.CalendarMonth,
                             contentDescription = null,
-                            tint = palette.accent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = currentModelLabel,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = palette.accent,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Seleccionar modelo",
                             tint = palette.t2,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = activeMonthChipLabel,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.t2,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Surface(
+                onClick = {
+                    alcanciaHaptics.tick()
+                    showModelBottomSheet = true
+                },
+                shape = CircleShape,
+                color = palette.s2,
+                border = BorderStroke(0.5.dp, palette.s3),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .height(34.dp)
+                    .testTag("model_toggle_chip")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = palette.accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = currentModelLabel,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.accent,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Seleccionar modelo",
+                        tint = palette.t2,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
 
             Surface(
                 onClick = { viewModel.resetChatConversation() },
                 shape = CircleShape,
                 color = palette.s2,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .size(40.dp)
                     .testTag("chat_new_chat_button")
             ) {
@@ -383,8 +445,25 @@ fun AssistantChatScreen(
                             },
                             onCopyText = { copyToClipboard(it) },
                             onRegenerate = { viewModel.regenerateLastResponse() },
-                            onConfirmProposal = { viewModel.confirmActionProposal(it) },
-                            onCancelProposal = { viewModel.cancelActionProposal(it) }
+                            onConfirmProposal = {
+                                alcanciaHaptics.confirm()
+                                viewModel.confirmActionProposal(it)
+                            },
+                            onCancelProposal = {
+                                alcanciaHaptics.longPress()
+                                viewModel.cancelActionProposal(it)
+                            },
+                            onUndoProposal = { proposal ->
+                                alcanciaHaptics.longPress()
+                                viewModel.undoActionProposal(proposal) { reverted ->
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (reverted) "Acción deshecha"
+                                            else "No se pudo deshacer esta acción"
+                                        )
+                                    }
+                                }
+                            }
                         )
                     }
 
@@ -526,12 +605,59 @@ fun AssistantChatScreen(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
+            val voiceBorderWidth by animateDpAsState(
+                targetValue = if (isVoiceListening) 2.2.dp else 1.5.dp,
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                label = "voice_border_width"
+            )
+            val voiceGlowStart by animateColorAsState(
+                targetValue = if (isVoiceListening) palette.accent else InicioPalette.AiGradient.first(),
+                animationSpec = tween(220),
+                label = "voice_glow_start"
+            )
+            val voiceGlowEnd by animateColorAsState(
+                targetValue = if (isVoiceListening) palette.ingreso else InicioPalette.AiGradient.last(),
+                animationSpec = tween(220),
+                label = "voice_glow_end"
+            )
+            val voiceBarBrush = if (isVoiceListening) {
+                Brush.horizontalGradient(listOf(voiceGlowStart, voiceGlowEnd, voiceGlowStart))
+            } else {
+                Brush.horizontalGradient(InicioPalette.AiGradient)
+            }
+
+            AnimatedVisibility(
+                visible = isVoiceListening,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(180))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(palette.accent)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Escuchando voz…",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.accent
+                    )
+                }
+            }
+
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = palette.s1,
                 border = BorderStroke(
-                    width = 1.5.dp,
-                    brush = Brush.horizontalGradient(InicioPalette.AiGradient)
+                    width = voiceBorderWidth,
+                    brush = voiceBarBrush
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -547,7 +673,7 @@ fun AssistantChatScreen(
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
-                        tint = palette.ahorro,
+                        tint = InicioPalette.AiSparkle,
                         modifier = Modifier.size(22.dp)
                     )
 
@@ -600,7 +726,11 @@ fun AssistantChatScreen(
                     AiVoiceMicButton(
                         palette = palette,
                         enabled = !isTyping,
-                        onClick = { launchVoiceInput() },
+                        onClick = {
+                            isVoiceListening = true
+                            alcanciaHaptics.press()
+                            launchVoiceInput()
+                        },
                         modifier = Modifier.testTag("chat_mic_button")
                     )
 
@@ -608,7 +738,10 @@ fun AssistantChatScreen(
 
                     if (isTyping) {
                         Surface(
-                            onClick = { viewModel.stopGeneration() },
+                            onClick = {
+                                alcanciaHaptics.press()
+                                viewModel.stopGeneration()
+                            },
                             shape = CircleShape,
                             color = palette.gasto,
                             modifier = Modifier
@@ -629,6 +762,7 @@ fun AssistantChatScreen(
                             onClick = {
                                 val trimmed = inputValue.text.trim()
                                 if (trimmed.isNotEmpty()) {
+                                    alcanciaHaptics.press()
                                     inputValue = TextFieldValue("")
                                     viewModel.sendChatMessage(trimmed)
                                 }
@@ -702,6 +836,7 @@ fun AssistantChatScreen(
                     badge = "Predeterminado",
                     palette = palette,
                     onClick = {
+                        alcanciaHaptics.tick()
                         showModelBottomSheet = false
                         viewModel.selectCloudAiModel(GeminiService.DEFAULT_MODEL)
                         coroutineScope.launch {
@@ -720,6 +855,7 @@ fun AssistantChatScreen(
                     badge = null,
                     palette = palette,
                     onClick = {
+                        alcanciaHaptics.tick()
                         showModelBottomSheet = false
                         viewModel.selectCloudAiModel(GeminiService.FLASH_MODEL)
                         coroutineScope.launch {
@@ -761,85 +897,254 @@ fun AssistantChatScreen(
     }
 }
 
+private data class AssistantSuggestionItem(
+    val label: String,
+    val prompt: String,
+    val icon: ImageVector,
+    val tint: Color
+)
+
+@Composable
+private fun OrganicEmblemBadge(
+    palette: InicioPalette.Colors,
+    modifier: Modifier = Modifier
+) {
+    val entranceScale = remember { Animatable(0.84f) }
+    val entranceRotation = remember { Animatable(-8f) }
+
+    LaunchedEffect(Unit) {
+        launch {
+            entranceScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.65f,
+                    stiffness = Spring.StiffnessLow
+                )
+            )
+        }
+        launch {
+            entranceRotation.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = Spring.StiffnessLow
+                )
+            )
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(96.dp)
+            .graphicsLayer {
+                scaleX = entranceScale.value
+                scaleY = entranceScale.value
+                rotationZ = entranceRotation.value
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val baseRadius = size.minDimension * 0.43f
+            val lobes = 8
+            val steps = 96
+
+            fun buildOrganicPath(radiusScale: Float, amplitude: Float, phase: Float): Path {
+                val path = Path()
+                for (i in 0..steps) {
+                    val angle = (2.0 * PI * i) / steps
+                    val r = baseRadius * radiusScale * (1f + amplitude * cos(lobes * angle + phase).toFloat())
+                    val x = center.x + r * cos(angle).toFloat()
+                    val y = center.y + r * sin(angle).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                return path
+            }
+
+            drawPath(
+                path = buildOrganicPath(radiusScale = 1.07f, amplitude = 0.085f, phase = 0.45f),
+                color = palette.accent.copy(alpha = 0.14f)
+            )
+            drawPath(
+                path = buildOrganicPath(radiusScale = 0.94f, amplitude = 0.075f, phase = 0f),
+                color = palette.s2
+            )
+        }
+
+        Icon(
+            imageVector = Icons.Default.AutoAwesome,
+            contentDescription = null,
+            tint = palette.accent,
+            modifier = Modifier.size(38.dp)
+        )
+    }
+}
+
+@Composable
+private fun SuggestionGridCard(
+    item: AssistantSuggestionItem,
+    palette: InicioPalette.Colors,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "suggestion_card_scale"
+    )
+
+    Surface(
+        onClick = {
+            alcanciaHaptics.press()
+            onClick()
+        },
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(20.dp),
+        color = palette.s1,
+        border = BorderStroke(1.dp, palette.s3),
+        modifier = modifier
+            .heightIn(min = 92.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .testTag("suggestion_chip_${item.prompt.replace(" ", "_")}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(item.tint.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = null,
+                    tint = item.tint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = item.label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.t1,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 @Composable
 private fun EmptyChatGreeting(
     palette: InicioPalette.Colors,
     onSuggestionClick: (String) -> Unit
 ) {
+    val suggestions = remember(palette) {
+        listOf(
+            AssistantSuggestionItem(
+                label = "Resumen del mes",
+                prompt = "Resumen de mi mes",
+                icon = Icons.Default.Insights,
+                tint = palette.accent
+            ),
+            AssistantSuggestionItem(
+                label = "Agregar gasto",
+                prompt = "Agregar un gasto",
+                icon = Icons.Default.ArrowDownward,
+                tint = palette.gasto
+            ),
+            AssistantSuggestionItem(
+                label = "Crear meta",
+                prompt = "Crear una meta",
+                icon = Icons.Default.Savings,
+                tint = palette.ahorro
+            ),
+            AssistantSuggestionItem(
+                label = "Tips de ahorro",
+                prompt = "Consejos para ahorrar",
+                icon = Icons.Default.Lightbulb,
+                tint = palette.ingreso
+            )
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 20.dp),
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Surface(
-            shape = CircleShape,
-            color = palette.s2,
-            modifier = Modifier.size(88.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    tint = palette.accent,
-                    modifier = Modifier.size(40.dp)
-                )
-            }
-        }
+        OrganicEmblemBadge(palette = palette)
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         Text(
             text = "¿En qué te ayudo con tus ahorros?",
-            fontSize = 22.sp,
+            fontSize = 21.sp,
             fontWeight = FontWeight.Medium,
             color = palette.t1,
             textAlign = TextAlign.Center,
-            lineHeight = 28.sp
+            lineHeight = 27.sp
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
-
-        val suggestions = listOf(
-            "Resumen de mi mes",
-            "Agregar un gasto",
-            "Crear una meta",
-            "Consejos para ahorrar"
-        )
+        Spacer(modifier = Modifier.height(24.dp))
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            suggestions.forEach { suggestion ->
-                Surface(
-                    onClick = { onSuggestionClick(suggestion) },
-                    shape = CircleShape,
-                    color = palette.s2,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("suggestion_chip_${suggestion.replace(" ", "_")}")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = suggestion,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = palette.t1,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SuggestionGridCard(
+                    item = suggestions[0],
+                    palette = palette,
+                    onClick = { onSuggestionClick(suggestions[0].prompt) },
+                    modifier = Modifier.weight(1f)
+                )
+                SuggestionGridCard(
+                    item = suggestions[1],
+                    palette = palette,
+                    onClick = { onSuggestionClick(suggestions[1].prompt) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SuggestionGridCard(
+                    item = suggestions[2],
+                    palette = palette,
+                    onClick = { onSuggestionClick(suggestions[2].prompt) },
+                    modifier = Modifier.weight(1f)
+                )
+                SuggestionGridCard(
+                    item = suggestions[3],
+                    palette = palette,
+                    onClick = { onSuggestionClick(suggestions[3].prompt) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -855,13 +1160,14 @@ private fun ChatMessageItem(
     onCopyText: (String) -> Unit,
     onRegenerate: () -> Unit,
     onConfirmProposal: (ChatActionProposal) -> Unit,
-    onCancelProposal: (ChatActionProposal) -> Unit
+    onCancelProposal: (ChatActionProposal) -> Unit,
+    onUndoProposal: (ChatActionProposal) -> Unit
 ) {
     val isUser = message.sender == MessageSender.USER
 
     if (isUser) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val bubbleMaxWidth = maxWidth * 0.8f
+            val bubbleMaxWidth = maxWidth * 0.80f
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
@@ -873,7 +1179,8 @@ private fun ChatMessageItem(
                         bottomStart = 20.dp,
                         bottomEnd = 6.dp
                     ),
-                    color = palette.s2,
+                    color = palette.s3,
+                    border = BorderStroke(0.5.dp, palette.accent.copy(alpha = 0.16f)),
                     modifier = Modifier
                         .widthIn(max = bubbleMaxWidth)
                         .pointerInput(message.text) {
@@ -888,7 +1195,7 @@ private fun ChatMessageItem(
                         fontSize = 15.sp,
                         color = palette.t1,
                         lineHeight = 21.sp,
-                        modifier = Modifier.padding(12.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
                     )
                 }
             }
@@ -901,13 +1208,13 @@ private fun ChatMessageItem(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 6.dp)
+                modifier = Modifier.padding(bottom = 5.dp, start = 4.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.AutoAwesome,
                     contentDescription = null,
                     tint = palette.accent,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -919,38 +1226,54 @@ private fun ChatMessageItem(
             }
 
             if (message.text.isNotBlank()) {
-                if (animateTypewriter) {
-                    TypewriterMarkdownText(
-                        fullText = message.text,
-                        color = palette.t1,
-                        onComplete = onTypewriterCompleted,
-                        onLongPress = { onCopyText(message.text) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    MarkdownText(
-                        markdown = message.text,
-                        color = palette.t1,
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val bubbleMaxWidth = maxWidth * 0.88f
+                    Surface(
+                        shape = RoundedCornerShape(
+                            topStart = 6.dp,
+                            topEnd = 20.dp,
+                            bottomStart = 20.dp,
+                            bottomEnd = 20.dp
+                        ),
+                        color = palette.s1,
+                        border = BorderStroke(1.dp, palette.s3),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerInput(message.text) {
-                                detectTapGestures(
+                            .widthIn(max = bubbleMaxWidth)
+                            .testTag("assistant_chat_bubble")
+                    ) {
+                        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                            if (animateTypewriter) {
+                                TypewriterMarkdownText(
+                                    fullText = message.text,
+                                    color = palette.t1,
+                                    onComplete = onTypewriterCompleted,
                                     onLongPress = { onCopyText(message.text) }
                                 )
+                            } else {
+                                MarkdownText(
+                                    markdown = message.text,
+                                    color = palette.t1,
+                                    modifier = Modifier.pointerInput(message.text) {
+                                        detectTapGestures(
+                                            onLongPress = { onCopyText(message.text) }
+                                        )
+                                    }
+                                )
                             }
-                    )
+                        }
+                    }
                 }
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 2.dp),
                     horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         onClick = { onCopyText(message.text) },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
@@ -962,7 +1285,7 @@ private fun ChatMessageItem(
 
                     IconButton(
                         onClick = onRegenerate,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
@@ -981,7 +1304,8 @@ private fun ChatMessageItem(
                     currencySymbol = currencySymbol,
                     palette = palette,
                     onConfirm = { onConfirmProposal(message.actionProposal) },
-                    onCancel = { onCancelProposal(message.actionProposal) }
+                    onCancel = { onCancelProposal(message.actionProposal) },
+                    onUndo = { onUndoProposal(message.actionProposal) }
                 )
             }
         }
@@ -1068,13 +1392,15 @@ private fun ActionProposalCard(
     currencySymbol: String,
     palette: InicioPalette.Colors,
     onConfirm: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onUndo: () -> Unit
 ) {
     val isDestructive = proposal.isDestructive
     val isPending = proposal.status == ActionStatus.PENDING
     val isExecuting = proposal.status == ActionStatus.EXECUTING
     val isConfirmed = proposal.status == ActionStatus.CONFIRMED
     val isCancelled = proposal.status == ActionStatus.CANCELLED
+    val isUndone = proposal.status == ActionStatus.UNDONE
 
     val tipoArg = proposal.arguments["tipo"]?.toString()?.uppercase()
     val isGoalTool = proposal.toolName in listOf(
@@ -1099,8 +1425,12 @@ private fun ActionProposalCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         color = palette.s1,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isPending && isDestructive) palette.gasto.copy(alpha = 0.42f) else palette.s3
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
@@ -1191,7 +1521,7 @@ private fun ActionProposalCard(
             }
 
             if (isPending) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1199,16 +1529,29 @@ private fun ActionProposalCard(
                     Surface(
                         onClick = onCancel,
                         shape = CircleShape,
-                        color = palette.s3,
+                        color = palette.s2,
+                        border = BorderStroke(0.5.dp, palette.s3),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
                             .testTag("proposal_cancel_button")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = null,
+                                tint = palette.t1,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Cancelar",
-                                fontSize = 14.sp,
+                                text = "Deshacer",
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.t1,
                                 maxLines = 1
@@ -1219,16 +1562,28 @@ private fun ActionProposalCard(
                     Surface(
                         onClick = onConfirm,
                         shape = CircleShape,
-                        color = palette.brand,
+                        color = if (isDestructive) palette.gasto else palette.brand,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
                             .testTag("proposal_confirm_button")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = palette.onBrand,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Confirmar",
-                                fontSize = 14.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.onBrand,
                                 maxLines = 1
@@ -1253,25 +1608,81 @@ private fun ActionProposalCard(
                 }
             } else if (isConfirmed) {
                 Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = palette.ingreso,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Registrado",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.ingreso
+                        )
+                    }
+
+                    if (proposal.canUndo) {
+                        Surface(
+                            onClick = onUndo,
+                            shape = CircleShape,
+                            color = palette.s2,
+                            border = BorderStroke(0.5.dp, palette.s3),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(34.dp)
+                                .testTag("proposal_undo_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                                    contentDescription = null,
+                                    tint = palette.t1,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Deshacer",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = palette.t1,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (isUndone) {
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Check,
+                        imageVector = Icons.AutoMirrored.Filled.Undo,
                         contentDescription = null,
-                        tint = palette.ingreso,
-                        modifier = Modifier.size(16.dp)
+                        tint = palette.t2,
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Registrado",
+                        text = "Deshecho",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        color = palette.ingreso
+                        color = palette.t2
                     )
                 }
             } else if (isCancelled) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = proposal.resultText?.takeIf { it.isNotBlank() } ?: "Cancelado",
+                    text = proposal.resultText?.takeIf { it.isNotBlank() } ?: "Descartado",
                     fontSize = 13.sp,
                     color = palette.t2
                 )
@@ -1364,51 +1775,34 @@ private fun PulsingThinkingIndicator(
     val infiniteTransition = rememberInfiniteTransition(label = "pulse_dots")
 
     val dot1Alpha by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(600, delayMillis = 0), RepeatMode.Reverse),
+        initialValue = 0.28f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(540, delayMillis = 0), RepeatMode.Reverse),
         label = "d1"
     )
     val dot2Alpha by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(600, delayMillis = 200), RepeatMode.Reverse),
+        initialValue = 0.28f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(540, delayMillis = 160), RepeatMode.Reverse),
         label = "d2"
     )
     val dot3Alpha by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(600, delayMillis = 400), RepeatMode.Reverse),
+        initialValue = 0.28f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(540, delayMillis = 320), RepeatMode.Reverse),
         label = "d3"
     )
-    val iconScale by infiniteTransition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
-        label = "iconScale"
-    )
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+        color = palette.s1,
+        border = BorderStroke(1.dp, palette.s3),
+        modifier = Modifier.testTag("assistant_thinking_indicator")
     ) {
-        Icon(
-            imageVector = Icons.Default.AutoAwesome,
-            contentDescription = null,
-            tint = palette.accent,
-            modifier = Modifier
-                .size(18.dp)
-                .scale(iconScale)
-        )
-
-        Spacer(modifier = Modifier.width(10.dp))
-
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(vertical = 6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Box(
                 modifier = Modifier

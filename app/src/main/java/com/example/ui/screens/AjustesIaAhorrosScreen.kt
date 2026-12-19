@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -244,7 +245,11 @@ fun AjustesIaAhorrosScreen(
                             AjustesIconBadge(
                                 icon = Icons.Default.AutoAwesome,
                                 containerColor = palette.s2,
-                                iconTint = InicioPalette.AiSparkle,
+                                iconTint = if (settings.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    palette.accent
+                                } else {
+                                    InicioPalette.AiSparkle
+                                },
                                 size = 44.dp,
                                 iconSize = 22.dp
                             )

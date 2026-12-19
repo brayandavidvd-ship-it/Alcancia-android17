@@ -1,3 +1,6 @@
-Corregido: el monto de las metas de ahorro ahora resta bien los retiros, desde el teclado o el chat de IA.
-Nuevo look: paleta azul, icono nuevo y barra inferior compacta.
-Primera versión preparada para F-Droid: nuevo ID de app, sin Firebase ni servicios de Google Play.
+Novedades de Alcancía 1.4.0:
+• Material You adaptativo por defecto en Android 12+ (opción para volver al azul oscuro nativo).
+• Barra inferior deslizable con cambio de pestaña en vivo y animación elástica.
+• Asistente IA rediseñado: chip de mes activo, emblema orgánico, grilla 2x2, burbujas asimétricas, Confirmar/Deshacer y resalte de voz.
+• Háptica unificada que respeta Ajustes y animaciones fluidas en Metas y Compras.
+• Corrección en el cálculo de retiros en Metas.

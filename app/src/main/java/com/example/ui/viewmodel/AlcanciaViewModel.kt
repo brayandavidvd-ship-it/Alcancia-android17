@@ -792,7 +792,10 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setDynamicColors(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setDynamicColors(enabled) }
+        viewModelScope.launch {
+            settingsRepository.setDynamicColors(enabled)
+            vibrateDevice()
+        }
     }
 
     fun setAccentPreset(index: Int) {
@@ -1066,6 +1069,7 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         chatJob = null
         _chatMessages.value = emptyList()
         apiHistory.clear()
+        proposalUndoSteps.clear()
         shoppingPriceState = ShoppingPriceState.Idle
         _chatErrorMessage.value = null
         _chatErrorDetail.value = null
@@ -1392,10 +1396,39 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun updateProposalStatus(proposalId: String, status: ActionStatus, resultText: String?) {
+    private sealed interface ProposalUndoStep {
+        data class DeleteTransaction(val txId: Long) : ProposalUndoStep
+        data class RestoreTransaction(val tx: TransactionEntity) : ProposalUndoStep
+        data class ReinsertTransaction(val tx: TransactionEntity) : ProposalUndoStep
+        data class DeleteGoal(val goalId: Long) : ProposalUndoStep
+        data class RestoreGoal(val goal: GoalEntity) : ProposalUndoStep
+        data class ReinsertGoalWithTransactions(
+            val goal: GoalEntity,
+            val transactions: List<TransactionEntity>
+        ) : ProposalUndoStep
+        data class DeleteShoppingList(val list: ShoppingListEntity) : ProposalUndoStep
+        data class DeleteShoppingItem(val item: ShoppingItemEntity) : ProposalUndoStep
+        data class RestoreShoppingItem(val item: ShoppingItemEntity) : ProposalUndoStep
+        data class ReinsertShoppingItem(val item: ShoppingItemEntity) : ProposalUndoStep
+    }
+
+    private val proposalUndoSteps = mutableMapOf<String, List<ProposalUndoStep>>()
+
+    private fun updateProposalStatus(
+        proposalId: String,
+        status: ActionStatus,
+        resultText: String?,
+        canUndo: Boolean? = null
+    ) {
         _chatMessages.value = _chatMessages.value.map { msg ->
             if (msg.actionProposal?.id == proposalId) {
-                msg.copy(actionProposal = msg.actionProposal.copy(status = status, resultText = resultText))
+                msg.copy(
+                    actionProposal = msg.actionProposal.copy(
+                        status = status,
+                        resultText = resultText,
+                        canUndo = canUndo ?: msg.actionProposal.canUndo
+                    )
+                )
             } else {
                 msg
             }
@@ -1413,6 +1446,7 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
 
             val responseParts = mutableListOf<JSONObject>()
             val addedItemsSummary = mutableListOf<String>()
+            val undoSteps = mutableListOf<ProposalUndoStep>()
             val currency = settingsState.value.currencySymbol
             var actionCount = 0
             var successCount = 0
@@ -1447,6 +1481,7 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                     val execResult = executeActionTool(call.name, effectiveArgs)
                     if (execResult.success) {
                         successCount++
+                        execResult.undoStep?.let { undoSteps.add(it) }
                         if (call.name == "crear_lista_compras") {
                             createdShoppingListId = execResult.details["id"]?.toString()?.toLongOrNull()
                         } else if (call.name == "agregar_producto_compra") {
@@ -1494,7 +1529,11 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                 successCount > 0 -> "Acción ejecutada con éxito"
                 else -> lastError ?: "Ocurrió un error al ejecutar la acción"
             }
-            updateProposalStatus(proposal.id, finalStatus, finalMsg)
+            val canUndo = finalStatus == ActionStatus.CONFIRMED && undoSteps.isNotEmpty()
+            if (canUndo) {
+                proposalUndoSteps[proposal.id] = undoSteps.toList()
+            }
+            updateProposalStatus(proposal.id, finalStatus, finalMsg, canUndo = canUndo)
 
             if (proposal.hasPendingApiFunctionCall) {
                 apiHistory.add(
@@ -1527,9 +1566,65 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun undoActionProposal(proposal: ChatActionProposal, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val steps = proposalUndoSteps.remove(proposal.id)
+            if (steps.isNullOrEmpty()) {
+                updateProposalStatus(proposal.id, proposal.status, proposal.resultText, canUndo = false)
+                onDone(false)
+                return@launch
+            }
+            val reverted = withContext(Dispatchers.IO) {
+                try {
+                    for (step in steps.asReversed()) {
+                        when (step) {
+                            is ProposalUndoStep.DeleteTransaction -> database.transactionDao().deleteById(step.txId)
+                            is ProposalUndoStep.RestoreTransaction -> database.transactionDao().updateTransaction(step.tx)
+                            is ProposalUndoStep.ReinsertTransaction -> database.transactionDao().insertTransaction(step.tx)
+                            is ProposalUndoStep.DeleteGoal -> database.goalDao().deleteGoalById(step.goalId)
+                            is ProposalUndoStep.RestoreGoal -> database.goalDao().updateGoal(step.goal)
+                            is ProposalUndoStep.ReinsertGoalWithTransactions -> {
+                                database.goalDao().insertGoal(step.goal)
+                                if (step.transactions.isNotEmpty()) {
+                                    database.transactionDao().insertTransactions(step.transactions)
+                                }
+                            }
+                            is ProposalUndoStep.DeleteShoppingList -> database.shoppingDao().deleteShoppingList(step.list)
+                            is ProposalUndoStep.DeleteShoppingItem -> database.shoppingDao().deleteShoppingItem(step.item)
+                            is ProposalUndoStep.RestoreShoppingItem -> database.shoppingDao().updateShoppingItem(step.item)
+                            is ProposalUndoStep.ReinsertShoppingItem -> database.shoppingDao().insertShoppingItem(step.item)
+                        }
+                    }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (reverted) {
+                updateProposalStatus(proposal.id, ActionStatus.UNDONE, "Deshecho", canUndo = false)
+                apiHistory.add(
+                    GeminiMessage(
+                        role = "user",
+                        parts = listOf(JSONObject().put("text", "Deshacer última acción confirmada"))
+                    )
+                )
+                apiHistory.add(
+                    GeminiMessage(
+                        role = "model",
+                        parts = listOf(JSONObject().put("text", "Listo, deshice la acción anterior."))
+                    )
+                )
+            } else {
+                updateProposalStatus(proposal.id, proposal.status, proposal.resultText, canUndo = false)
+            }
+            onDone(reverted)
+        }
+    }
+
     fun cancelActionProposal(proposal: ChatActionProposal) {
         viewModelScope.launch {
-            updateProposalStatus(proposal.id, ActionStatus.CANCELLED, "Cancelado")
+            proposalUndoSteps.remove(proposal.id)
+            updateProposalStatus(proposal.id, ActionStatus.CANCELLED, "Descartado", canUndo = false)
             vibrateDevice()
 
             if (proposal.hasPendingApiFunctionCall) {
@@ -1665,10 +1760,11 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    data class ToolExecutionResult(
+    private data class ToolExecutionResult(
         val success: Boolean,
         val details: Map<String, Any?> = emptyMap(),
-        val errorMessage: String? = null
+        val errorMessage: String? = null,
+        val undoStep: ProposalUndoStep? = null
     )
 
     private suspend fun executeActionTool(name: String, args: Map<String, Any?>): ToolExecutionResult = withContext(Dispatchers.IO) {
@@ -1710,7 +1806,8 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                             "monto" to monto,
                             "nota" to nota,
                             "fecha" to sdf.format(dateMillis)
-                        )
+                        ),
+                        undoStep = ProposalUndoStep.DeleteTransaction(insertedId)
                     )
                 }
                 "editar_movimiento" -> {
@@ -1729,20 +1826,30 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                             "id" to id,
                             "monto" to monto,
                             "nota" to nota
-                        )
+                        ),
+                        undoStep = ProposalUndoStep.RestoreTransaction(tx)
                     )
                 }
                 "eliminar_movimiento" -> {
                     val id = args["id"]?.toString()?.toLongOrNull()
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "ID no válido")
+                    val existing = database.transactionDao().getById(id)
                     database.transactionDao().deleteById(id)
-                    ToolExecutionResult(success = true, details = mapOf("id" to id, "eliminado" to true))
+                    ToolExecutionResult(
+                        success = true,
+                        details = mapOf("id" to id, "eliminado" to true),
+                        undoStep = existing?.let { ProposalUndoStep.ReinsertTransaction(it) }
+                    )
                 }
                 "crear_lista_compras" -> {
                     val nombre = args["nombre"]?.toString()?.trim() ?: "Lista de compras"
                     val list = ShoppingListEntity(name = nombre)
                     val listId = database.shoppingDao().insertShoppingList(list)
-                    ToolExecutionResult(success = true, details = mapOf("id" to listId, "nombre" to nombre))
+                    ToolExecutionResult(
+                        success = true,
+                        details = mapOf("id" to listId, "nombre" to nombre),
+                        undoStep = ProposalUndoStep.DeleteShoppingList(list.copy(id = listId))
+                    )
                 }
                 "agregar_producto_compra" -> {
                     val prodName = args["nombreProducto"]?.toString()?.trim()
@@ -1765,7 +1872,11 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                         unitPrice = precio
                     )
                     val itemId = database.shoppingDao().insertShoppingItem(item)
-                    ToolExecutionResult(success = true, details = mapOf("id" to itemId, "nombre" to prodName, "cantidad" to cant, "precio" to precio))
+                    ToolExecutionResult(
+                        success = true,
+                        details = mapOf("id" to itemId, "nombre" to prodName, "cantidad" to cant, "precio" to precio),
+                        undoStep = ProposalUndoStep.DeleteShoppingItem(item.copy(id = itemId))
+                    )
                 }
                 "crear_meta" -> {
                     val nombre = args["nombre"]?.toString()?.trim()
@@ -1786,7 +1897,11 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                         deadlineDateMillis = deadline
                     )
                     val metaId = database.goalDao().insertGoal(goal)
-                    ToolExecutionResult(success = true, details = mapOf("id" to metaId, "nombre" to nombre, "montoObjetivo" to monto, "emoji" to emoji))
+                    ToolExecutionResult(
+                        success = true,
+                        details = mapOf("id" to metaId, "nombre" to nombre, "montoObjetivo" to monto, "emoji" to emoji),
+                        undoStep = ProposalUndoStep.DeleteGoal(metaId)
+                    )
                 }
                 "editar_meta" -> {
                     val metaId = args["id"]?.toString()?.toLongOrNull()
@@ -1810,16 +1925,25 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                         deadlineDateMillis = deadline
                     )
                     database.goalDao().updateGoal(updated)
-                    ToolExecutionResult(success = true, details = mapOf("id" to metaId, "nombre" to nuevoNombre, "montoObjetivo" to nuevoMonto))
+                    ToolExecutionResult(
+                        success = true,
+                        details = mapOf("id" to metaId, "nombre" to nuevoNombre, "montoObjetivo" to nuevoMonto),
+                        undoStep = ProposalUndoStep.RestoreGoal(goal)
+                    )
                 }
                 "eliminar_meta" -> {
                     val metaId = args["id"]?.toString()?.toLongOrNull()
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "ID de meta requerido")
                     val goal = database.goalDao().getGoalById(metaId)
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "Meta no encontrada")
+                    val goalTxs = database.transactionDao().getTransactionsForGoalSync(metaId)
                     database.transactionDao().deleteTransactionsByGoalId(metaId)
                     database.goalDao().deleteGoal(goal)
-                    ToolExecutionResult(success = true, details = mapOf("id" to metaId, "nombre" to goal.name, "eliminado" to true))
+                    ToolExecutionResult(
+                        success = true,
+                        details = mapOf("id" to metaId, "nombre" to goal.name, "eliminado" to true),
+                        undoStep = ProposalUndoStep.ReinsertGoalWithTransactions(goal, goalTxs)
+                    )
                 }
                 "aportar_a_meta" -> {
                     val metaId = args["metaId"]?.toString()?.toLongOrNull()
@@ -1843,7 +1967,11 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                         goalName = goal.name
                     )
                     val txId = database.transactionDao().insertTransaction(tx)
-                    ToolExecutionResult(success = true, details = mapOf("id" to txId, "metaId" to goal.id, "metaNombre" to goal.name, "montoAportado" to monto))
+                    ToolExecutionResult(
+                        success = true,
+                        details = mapOf("id" to txId, "metaId" to goal.id, "metaNombre" to goal.name, "montoAportado" to monto),
+                        undoStep = ProposalUndoStep.DeleteTransaction(txId)
+                    )
                 }
                 "retirar_de_meta" -> {
                     val metaId = args["metaId"]?.toString()?.toLongOrNull()
@@ -1867,7 +1995,11 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                         goalName = goal.name
                     )
                     val txId = database.transactionDao().insertTransaction(tx)
-                    ToolExecutionResult(success = true, details = mapOf("id" to txId, "metaId" to goal.id, "metaNombre" to goal.name, "montoRetirado" to monto))
+                    ToolExecutionResult(
+                        success = true,
+                        details = mapOf("id" to txId, "metaId" to goal.id, "metaNombre" to goal.name, "montoRetirado" to monto),
+                        undoStep = ProposalUndoStep.DeleteTransaction(txId)
+                    )
                 }
                 "editar_producto_compra" -> {
                     val id = args["id"]?.toString()?.toLongOrNull()
@@ -1891,7 +2023,11 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                             isPurchased = comprado
                         )
                     )
-                    ToolExecutionResult(success = true, details = mapOf("id" to id, "nombre" to nuevoNombre, "cantidad" to nuevaCant, "precio" to nuevoPrecio, "comprado" to comprado))
+                    ToolExecutionResult(
+                        success = true,
+                        details = mapOf("id" to id, "nombre" to nuevoNombre, "cantidad" to nuevaCant, "precio" to nuevoPrecio, "comprado" to comprado),
+                        undoStep = ProposalUndoStep.RestoreShoppingItem(item)
+                    )
                 }
                 "eliminar_producto_compra" -> {
                     val id = args["id"]?.toString()?.toLongOrNull()
@@ -1899,7 +2035,11 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                     val item = database.shoppingDao().getItemById(id)
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "Producto no encontrado")
                     database.shoppingDao().deleteShoppingItem(item)
-                    ToolExecutionResult(success = true, details = mapOf("id" to id, "eliminado" to true))
+                    ToolExecutionResult(
+                        success = true,
+                        details = mapOf("id" to id, "eliminado" to true),
+                        undoStep = ProposalUndoStep.ReinsertShoppingItem(item)
+                    )
                 }
                 "borrar_todos_los_movimientos" -> {
                     val respaldar = args["crearRespaldoPrevio"]?.toString()?.toBooleanStrictOrNull() ?: true
@@ -2177,6 +2317,10 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
             val listId = shoppingRepository.ensureDefaultList()
             if (_selectedListId.value == null) {
                 _selectedListId.value = listId
+            }
+            if (!prefs.getBoolean("material_you_default_migrated_v1", false)) {
+                settingsRepository.setDynamicColors(true)
+                prefs.edit().putBoolean("material_you_default_migrated_v1", true).apply()
             }
             generatePendingRecurringTransactions()
             val currentSettings = settingsState.value

@@ -23,7 +23,7 @@ class SettingsRepository(
             return AppSettingsEntity(
                 themeMode = prefs.getString("themeMode", "SYSTEM") ?: "SYSTEM",
                 isAmoledBlack = prefs.getBoolean("isAmoledBlack", false),
-                useDynamicColors = prefs.getBoolean("useDynamicColors", false),
+                useDynamicColors = prefs.getBoolean("useDynamicColors", true),
                 accentColorIndex = prefs.getInt("accentColorIndex", 0),
                 customAccentColor = prefs.getLong("customAccentColor", 0xFF2E7D32),
                 quickTheme = prefs.getString("quickTheme", "MINT") ?: "MINT",

@@ -6,16 +6,27 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,11 +45,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,6 +68,7 @@ import com.example.ui.screens.resolveInicioPalette
 import com.example.ui.theme.AlcanciaTheme
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.ui.viewmodel.AppTab
+import com.example.util.LocalAlcanciaHaptics
 
 class MainActivity : ComponentActivity() {
     private val viewModel: AlcanciaViewModel by viewModels()
@@ -138,6 +153,14 @@ fun AlcanciaBottomNavigation(
     onTabSelected: (AppTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalAlcanciaHaptics.current
+    val tabs = remember {
+        listOf(AppTab.INICIO, AppTab.METAS, AppTab.COMPRAS, AppTab.AJUSTES)
+    }
+    val currentTabState by rememberUpdatedState(currentTab)
+    val onTabSelectedState by rememberUpdatedState(onTabSelected)
+    val hapticsState by rememberUpdatedState(haptics)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -158,68 +181,103 @@ fun AlcanciaBottomNavigation(
             tonalElevation = 0.dp,
             shadowElevation = 8.dp
         ) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 8.dp)
+                    .pointerInput(Unit) {
+                        var lastIndex = -1
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                val width = size.width.toFloat().coerceAtLeast(1f)
+                                val idx = ((offset.x / width) * tabs.size).toInt().coerceIn(0, tabs.lastIndex)
+                                lastIndex = tabs.indexOf(currentTabState).coerceAtLeast(0)
+                                if (idx != lastIndex) {
+                                    lastIndex = idx
+                                    hapticsState.tick()
+                                    onTabSelectedState(tabs[idx])
+                                }
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val width = size.width.toFloat().coerceAtLeast(1f)
+                                val idx = ((change.position.x / width) * tabs.size).toInt().coerceIn(0, tabs.lastIndex)
+                                if (idx != lastIndex) {
+                                    lastIndex = idx
+                                    hapticsState.tick()
+                                    onTabSelectedState(tabs[idx])
+                                }
+                            },
+                            onDragEnd = { lastIndex = -1 },
+                            onDragCancel = { lastIndex = -1 }
+                        )
+                    }
             ) {
+                val activeIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
+                val segmentWidth = maxWidth / tabs.size
+                val indicatorWidth = minOf(60.dp, segmentWidth - 6.dp).coerceAtLeast(48.dp)
+                val indicatorHeight = 48.dp
+                val targetOffsetX = (segmentWidth * activeIndex) + (segmentWidth - indicatorWidth) / 2
+                val indicatorOffsetX by animateDpAsState(
+                    targetValue = targetOffsetX,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "nav_pill_offset"
+                )
+
+                // Floating active oval indicator sliding smoothly behind the 4 icons
                 Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = indicatorOffsetX)
+                        .size(width = indicatorWidth, height = indicatorHeight)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(palette.navPillActive)
+                        .border(
+                            width = 1.dp,
+                            color = palette.ahorro.copy(alpha = 0.30f),
+                            shape = RoundedCornerShape(24.dp)
+                        )
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BottomNavPillItem(
-                        label = "Inicio",
-                        selected = currentTab == AppTab.INICIO,
-                        selectedIcon = Icons.Filled.Savings,
-                        unselectedIcon = Icons.Outlined.Savings,
-                        palette = palette,
-                        onClick = { onTabSelected(AppTab.INICIO) },
-                        modifier = Modifier.testTag("tab_inicio")
+                    val items = listOf(
+                        Triple(AppTab.INICIO, "Inicio" to "tab_inicio", Icons.Filled.Savings to Icons.Outlined.Savings),
+                        Triple(AppTab.METAS, "Metas" to "tab_metas", Icons.Filled.Flag to Icons.Outlined.Flag),
+                        Triple(AppTab.COMPRAS, "Compras" to "tab_compras", Icons.Filled.ShoppingCart to Icons.Outlined.ShoppingCart),
+                        Triple(AppTab.AJUSTES, "Ajustes" to "tab_ajustes", Icons.Filled.Settings to Icons.Outlined.Settings)
                     )
-                }
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    BottomNavPillItem(
-                        label = "Metas",
-                        selected = currentTab == AppTab.METAS,
-                        selectedIcon = Icons.Filled.Flag,
-                        unselectedIcon = Icons.Outlined.Flag,
-                        palette = palette,
-                        onClick = { onTabSelected(AppTab.METAS) },
-                        modifier = Modifier.testTag("tab_metas")
-                    )
-                }
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    BottomNavPillItem(
-                        label = "Compras",
-                        selected = currentTab == AppTab.COMPRAS,
-                        selectedIcon = Icons.Filled.ShoppingCart,
-                        unselectedIcon = Icons.Outlined.ShoppingCart,
-                        palette = palette,
-                        onClick = { onTabSelected(AppTab.COMPRAS) },
-                        modifier = Modifier.testTag("tab_compras")
-                    )
-                }
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    BottomNavPillItem(
-                        label = "Ajustes",
-                        selected = currentTab == AppTab.AJUSTES,
-                        selectedIcon = Icons.Filled.Settings,
-                        unselectedIcon = Icons.Outlined.Settings,
-                        palette = palette,
-                        onClick = { onTabSelected(AppTab.AJUSTES) },
-                        modifier = Modifier.testTag("tab_ajustes")
-                    )
+                    for ((tab, labelAndTag, icons) in items) {
+                        val (label, tag) = labelAndTag
+                        val (selectedIcon, unselectedIcon) = icons
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            BottomNavPillItem(
+                                label = label,
+                                selected = currentTab == tab,
+                                selectedIcon = selectedIcon,
+                                unselectedIcon = unselectedIcon,
+                                palette = palette,
+                                onClick = {
+                                    if (currentTab != tab) {
+                                        haptics.tick()
+                                        onTabSelected(tab)
+                                    }
+                                },
+                                modifier = Modifier.testTag(tag)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -236,23 +294,29 @@ private fun BottomNavPillItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = if (selected) palette.navPillActive else Color.Transparent,
-        border = if (selected) BorderStroke(1.dp, palette.ahorro.copy(alpha = 0.30f)) else null,
+    val tint by animateColorAsState(
+        targetValue = if (selected) palette.accent else palette.inactiveBlueGray,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "nav_icon_tint"
+    )
+    Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .size(width = 60.dp, height = 48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = if (selected) selectedIcon else unselectedIcon,
-                contentDescription = label,
-                tint = if (selected) palette.accent else palette.inactiveBlueGray,
-                modifier = Modifier.size(24.dp)
-            )
-        }
+        Icon(
+            imageVector = if (selected) selectedIcon else unselectedIcon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 

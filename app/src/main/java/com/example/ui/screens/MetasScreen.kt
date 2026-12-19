@@ -2,6 +2,9 @@ package com.example.ui.screens
 
 import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -97,6 +100,7 @@ import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.theme.LocalNumberFontFamily
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.ui.viewmodel.GoalWithProgress
+import com.example.util.LocalAlcanciaHaptics
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -109,27 +113,14 @@ fun MetasScreen(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
     val goalsWithProgress by viewModel.goalsWithProgressState.collectAsStateWithLifecycle()
     val isGridView by viewModel.isGoalsGridView.collectAsStateWithLifecycle()
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
     val pinnedGoalId by viewModel.pinnedGoalId.collectAsStateWithLifecycle()
 
-    // Palette resolution using InicioPalette (Rule E7 and Block C)
-    val systemDark = isSystemInDarkTheme()
-    val isDark = when (settings.themeMode) {
-        "LIGHT" -> false
-        "DARK" -> true
-        else -> systemDark
-    }
-    val rawPalette = if (isDark) InicioPalette.Dark else InicioPalette.Light
-    val palette = if (settings.isColorblindPreset) {
-        rawPalette.copy(
-            ingreso = ColorblindIncomeColor,
-            gasto = ColorblindExpenseColor
-        )
-    } else {
-        rawPalette
-    }
+    // Palette resolution (Material You or native dark blue)
+    val palette = resolveInicioPalette(settings)
 
     val togglePin: (Long) -> Unit = { goalId ->
         viewModel.togglePinGoal(goalId)
@@ -569,6 +560,10 @@ fun MetasScreen(
             palette = palette,
             onDismiss = { activeKeypadGoal = null },
             onConfirm = { isWithdrawal, amount, note ->
+                val targetGoal = activeKeypadGoal!!
+                val willCompleteGoal = !isWithdrawal &&
+                    !targetGoal.isCompleted &&
+                    (targetGoal.savedAmount + amount) >= targetGoal.goal.targetAmount
                 viewModel.addTransaction(
                     type = if (isWithdrawal) "SAVING_WITHDRAW" else "SAVING_DEPOSIT",
                     amount = amount,
@@ -576,8 +571,13 @@ fun MetasScreen(
                     note = note,
                     dateMillis = System.currentTimeMillis(),
                     repeatInterval = "NONE",
-                    goal = activeKeypadGoal!!.goal
+                    goal = targetGoal.goal
                 )
+                if (willCompleteGoal) {
+                    alcanciaHaptics.celebrate()
+                } else {
+                    alcanciaHaptics.confirm()
+                }
                 activeKeypadGoal = null
             }
         )
@@ -658,6 +658,14 @@ private fun GoalDonutRing(
     textColor: Color
 ) {
     val clampedProgress = progress.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = clampedProgress,
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "goal_donut_sweep"
+    )
     val percentage = (clampedProgress * 100).toInt()
     Box(
         modifier = modifier.size(size),
@@ -680,11 +688,11 @@ private fun GoalDonutRing(
             )
 
             // Progress arc
-            if (clampedProgress > 0f) {
+            if (animatedProgress > 0f) {
                 drawArc(
                     color = progressColor,
                     startAngle = -90f,
-                    sweepAngle = clampedProgress * 360f,
+                    sweepAngle = animatedProgress * 360f,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
@@ -1759,7 +1767,6 @@ private fun GoalKeypadBottomSheet(
             Button(
                 onClick = {
                     if (parsedAmount <= 0.0 || isWithdrawalExceeded) return@Button
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     val note = if (noteText.isBlank()) {
                         if (isWithdrawal) "Retiro de ${goal.name}" else "Aporte a ${goal.name}"
                     } else {
