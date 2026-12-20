@@ -5,7 +5,7 @@ import java.util.Locale
 
 object CurrencyUtils {
     fun formatAmount(amount: Double, symbol: String = "$"): String {
-        val formatter = NumberFormat.getNumberInstance(Locale("es", "MX")).apply {
+        val formatter = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
             minimumFractionDigits = 2
             maximumFractionDigits = 2
         }
@@ -14,7 +14,7 @@ object CurrencyUtils {
     }
 
     fun formatCompact(amount: Double, symbol: String = "$"): String {
-        val formatter = NumberFormat.getNumberInstance(Locale("es", "MX")).apply {
+        val formatter = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
             minimumFractionDigits = 0
             maximumFractionDigits = 2
         }

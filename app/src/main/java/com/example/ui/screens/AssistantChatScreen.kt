@@ -4,13 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -85,6 +81,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,8 +102,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -123,6 +124,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.service.GeminiService
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.model.ActionStatus
@@ -133,6 +135,7 @@ import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.util.LocalAlcanciaHaptics
+import com.example.util.LocaleDateHelper
 import com.example.util.rememberVoiceDictationLauncher
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -141,6 +144,7 @@ import java.util.regex.Pattern
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -159,15 +163,18 @@ fun AssistantChatScreen(
     val errorDetail by viewModel.chatErrorDetail.collectAsStateWithLifecycle()
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
     val selectedCalendar by viewModel.selectedCalendar.collectAsStateWithLifecycle()
+    val activeProvider by viewModel.activeAiProvider.collectAsStateWithLifecycle()
+    val openAiModel by viewModel.openAiModel.collectAsStateWithLifecycle()
+    val openRouterModel by viewModel.openRouterModel.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val appLanguage = LocalConfiguration.current.locales[0].language
     val alcanciaHaptics = LocalAlcanciaHaptics.current
+    val isTurnActive = isTyping || messages.any { it.isStreaming }
 
     val palette = resolveInicioPalette(settings)
 
-    val activeMonthChipLabel = remember(selectedCalendar) {
-        val fmt = SimpleDateFormat("MMM yyyy", Locale("es", "MX"))
-        fmt.format(selectedCalendar.time)
-            .replace(".", "")
-            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("es", "MX")) else it.toString() }
+    val activeMonthChipLabel = remember(selectedCalendar, appLanguage) {
+        LocaleDateHelper.formatShortMonthYear(selectedCalendar, appLanguage)
     }
 
     var inputValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -181,7 +188,7 @@ fun AssistantChatScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val launchVoiceInput = rememberVoiceDictationLauncher(
-        prompt = "Dicta tu mensaje…",
+        prompt = stringResource(R.string.chat_voice_prompt),
         onResult = { transcript ->
             val current = inputValue.text
             val updated = if (current.isBlank()) transcript else "${current.trimEnd()} $transcript"
@@ -196,7 +203,7 @@ fun AssistantChatScreen(
         },
         onUnavailable = {
             coroutineScope.launch {
-                snackbarHostState.showSnackbar("Dictado por voz no disponible en este dispositivo")
+                snackbarHostState.showSnackbar(context.getString(R.string.chat_voice_unavailable))
             }
             try {
                 inputFocusRequester.requestFocus()
@@ -226,12 +233,21 @@ fun AssistantChatScreen(
     }
 
     val revealedMessageIds = remember { mutableStateListOf<String>() }
+    val enteredMessageIds = remember { mutableStateListOf<String>() }
+    val screenOpenedAt = remember { System.currentTimeMillis() }
     val animationsEnabled = settings.hapticLevel != "OFF"
 
+    val lastStreamingTextLen = messages.lastOrNull()?.text?.length ?: 0
     LaunchedEffect(messages.size, isTyping) {
         if (messages.isNotEmpty() || isTyping) {
-            val target = (messages.size - 1 + if (isTyping) 1 else 0).coerceAtLeast(0)
+            val target = (messages.size - 1 + if (isTyping && messages.none { it.isStreaming }) 1 else 0).coerceAtLeast(0)
             listState.animateScrollToItem(target)
+        }
+    }
+    LaunchedEffect(lastStreamingTextLen) {
+        if (messages.lastOrNull()?.isStreaming == true && lastStreamingTextLen > 0) {
+            val target = (messages.size - 1).coerceAtLeast(0)
+            listState.scrollToItem(target)
         }
     }
 
@@ -239,12 +255,35 @@ fun AssistantChatScreen(
         derivedStateOf { listState.canScrollForward }
     }
 
+    // Continuous one-shot coroutine rotation/pulse ONLY while an AI turn is actively running (zero infiniteTransition)
+    var activeSparkleStep by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isTurnActive) {
+        if (isTurnActive) {
+            while (true) {
+                delay(280L)
+                activeSparkleStep = (activeSparkleStep + 1) % 4
+            }
+        } else {
+            activeSparkleStep = 0
+        }
+    }
+    val headerSparkleScale by animateFloatAsState(
+        targetValue = if (isTurnActive && activeSparkleStep % 2 == 1) 1.22f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        label = "ai_turn_sparkle_scale"
+    )
+    val headerSparkleRotation by animateFloatAsState(
+        targetValue = if (isTurnActive) activeSparkleStep * 18f else 0f,
+        animationSpec = tween(durationMillis = 260),
+        label = "ai_turn_sparkle_rot"
+    )
+
     fun copyToClipboard(text: String) {
         if (text.isNotBlank()) {
             clipboardManager.setText(AnnotatedString(text))
             viewModel.vibrateDevice("LOW")
             coroutineScope.launch {
-                snackbarHostState.showSnackbar("Copiado al portapapeles")
+                snackbarHostState.showSnackbar(context.getString(R.string.chat_copied))
             }
         }
     }
@@ -252,10 +291,12 @@ fun AssistantChatScreen(
     val uriHandler = LocalUriHandler.current
     var showModelBottomSheet by remember { mutableStateOf(false) }
 
-    val currentModelLabel = if (settings.cloudAiModel == GeminiService.FLASH_MODEL) {
-        "3.5 Flash"
-    } else {
-        "3.5 Flash-Lite"
+    val currentModelLabel = when (activeProvider) {
+        com.example.data.security.AiProvider.GEMINI -> {
+            if (settings.cloudAiModel == GeminiService.FLASH_MODEL) "3.5 Flash" else "3.5 Flash-Lite"
+        }
+        com.example.data.security.AiProvider.OPENAI_COMPATIBLE -> openAiModel.substringAfterLast("/").take(14)
+        com.example.data.security.AiProvider.OPENROUTER -> openRouterModel.substringAfterLast("/").take(14)
     }
 
     val isEmptyState = messages.isEmpty() && !isTyping && errorMessage == null
@@ -285,7 +326,7 @@ fun AssistantChatScreen(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Volver",
+                        contentDescription = stringResource(R.string.action_back),
                         tint = palette.accent,
                         modifier = Modifier.size(20.dp)
                     )
@@ -299,7 +340,7 @@ fun AssistantChatScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Asistente",
+                    text = stringResource(R.string.chat_title),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium,
                     color = palette.t1,
@@ -359,7 +400,13 @@ fun AssistantChatScreen(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
                         tint = palette.accent,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier
+                            .size(14.dp)
+                            .graphicsLayer {
+                                scaleX = headerSparkleScale
+                                scaleY = headerSparkleScale
+                                rotationZ = headerSparkleRotation
+                            }
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
@@ -374,7 +421,7 @@ fun AssistantChatScreen(
                     Spacer(modifier = Modifier.width(2.dp))
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Seleccionar modelo",
+                        contentDescription = stringResource(R.string.chat_select_model_desc),
                         tint = palette.t2,
                         modifier = Modifier.size(16.dp)
                     )
@@ -395,7 +442,7 @@ fun AssistantChatScreen(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
-                        contentDescription = "Nuevo chat",
+                        contentDescription = stringResource(R.string.chat_new_chat_desc),
                         tint = palette.accent,
                         modifier = Modifier.size(20.dp)
                     )
@@ -412,6 +459,7 @@ fun AssistantChatScreen(
             if (isEmptyState) {
                 EmptyChatGreeting(
                     palette = palette,
+                    isVoiceListening = isVoiceListening,
                     onSuggestionClick = { suggestion ->
                         viewModel.sendChatMessage(suggestion)
                     }
@@ -420,7 +468,7 @@ fun AssistantChatScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 72.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(
@@ -429,14 +477,32 @@ fun AssistantChatScreen(
                     ) { msg ->
                         val isLastAssistant = msg == messages.lastOrNull { it.sender == MessageSender.ASSISTANT }
                         val shouldAnimateTypewriter = isLastAssistant &&
+                            !msg.isStreaming &&
                             msg.id !in revealedMessageIds &&
                             animationsEnabled &&
                             msg.sender == MessageSender.ASSISTANT
+                        val shouldAnimateEntrance = msg.timestamp >= screenOpenedAt &&
+                            msg.id !in enteredMessageIds &&
+                            animationsEnabled
+
+                        LaunchedEffect(msg.id, msg.isStreaming) {
+                            if (msg.isStreaming && msg.id !in revealedMessageIds) {
+                                revealedMessageIds.add(msg.id)
+                            }
+                        }
 
                         ChatMessageItem(
                             message = msg,
                             currencySymbol = settings.currencySymbol,
                             palette = palette,
+                            activeSparkleScale = headerSparkleScale,
+                            activeSparkleRotation = headerSparkleRotation,
+                            animateEntrance = shouldAnimateEntrance,
+                            onEntranceCompleted = {
+                                if (msg.id !in enteredMessageIds) {
+                                    enteredMessageIds.add(msg.id)
+                                }
+                            },
                             animateTypewriter = shouldAnimateTypewriter,
                             onTypewriterCompleted = {
                                 if (msg.id !in revealedMessageIds) {
@@ -458,8 +524,10 @@ fun AssistantChatScreen(
                                 viewModel.undoActionProposal(proposal) { reverted ->
                                     coroutineScope.launch {
                                         snackbarHostState.showSnackbar(
-                                            if (reverted) "Acción deshecha"
-                                            else "No se pudo deshacer esta acción"
+                                            context.getString(
+                                                if (reverted) R.string.chat_undo_ok
+                                                else R.string.chat_undo_fail
+                                            )
                                         )
                                     }
                                 }
@@ -467,7 +535,7 @@ fun AssistantChatScreen(
                         )
                     }
 
-                    if (isTyping) {
+                    if (isTyping && messages.none { it.isStreaming }) {
                         item(key = "thinking_indicator") {
                             PulsingThinkingIndicator(palette = palette)
                         }
@@ -522,7 +590,7 @@ fun AssistantChatScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Ir al final",
+                            contentDescription = stringResource(R.string.chat_scroll_bottom_desc),
                             tint = palette.t1,
                             modifier = Modifier.size(22.dp)
                         )
@@ -549,7 +617,7 @@ fun AssistantChatScreen(
         ) {
             if (!isEmptyState) {
                 Text(
-                    text = "Puedes decir algo como \"aporte de \$50 a ahorros\"",
+                    text = stringResource(R.string.chat_hint_example),
                     fontSize = 12.sp,
                     color = palette.t2,
                     maxLines = 1,
@@ -559,12 +627,26 @@ fun AssistantChatScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                val quickTemplates = remember {
+                val tplExpenseLabel = stringResource(R.string.chat_tpl_expense_label)
+                val tplExpensePrefix = stringResource(R.string.chat_tpl_expense_prefix)
+                val tplIncomeLabel = stringResource(R.string.chat_tpl_income_label)
+                val tplIncomePrefix = stringResource(R.string.chat_tpl_income_prefix)
+                val tplGoalLabel = stringResource(R.string.chat_tpl_goal_label)
+                val tplGoalPrefix = stringResource(R.string.chat_tpl_goal_prefix)
+                val tplShoppingLabel = stringResource(R.string.chat_tpl_shopping_label)
+                val tplShoppingPrefix = stringResource(R.string.chat_tpl_shopping_prefix)
+
+                val quickTemplates = remember(
+                    tplExpenseLabel, tplExpensePrefix,
+                    tplIncomeLabel, tplIncomePrefix,
+                    tplGoalLabel, tplGoalPrefix,
+                    tplShoppingLabel, tplShoppingPrefix
+                ) {
                     listOf(
-                        "Gasto" to "Gasto de $",
-                        "Ingreso" to "Ingreso de $",
-                        "Aporte a meta" to "Aporte a meta de $",
-                        "Compra" to "Agregar a compras: "
+                        tplExpenseLabel to tplExpensePrefix,
+                        tplIncomeLabel to tplIncomePrefix,
+                        tplGoalLabel to tplGoalPrefix,
+                        tplShoppingLabel to tplShoppingPrefix
                     )
                 }
 
@@ -644,7 +726,7 @@ fun AssistantChatScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Escuchando voz…",
+                        text = stringResource(R.string.chat_listening_voice),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         color = palette.accent
@@ -687,7 +769,7 @@ fun AssistantChatScreen(
                     ) {
                         if (inputValue.text.isEmpty()) {
                             Text(
-                                text = "Dime qué registrar…",
+                                text = stringResource(R.string.chat_input_placeholder),
                                 fontSize = 14.sp,
                                 color = palette.t2,
                                 maxLines = 1,
@@ -751,7 +833,7 @@ fun AssistantChatScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.Stop,
-                                    contentDescription = "Detener",
+                                    contentDescription = stringResource(R.string.chat_stop_desc),
                                     tint = palette.onBrand,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -776,7 +858,7 @@ fun AssistantChatScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.ArrowUpward,
-                                    contentDescription = "Enviar",
+                                    contentDescription = stringResource(R.string.chat_send_desc),
                                     tint = palette.onBrand,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -813,14 +895,14 @@ fun AssistantChatScreen(
                     .padding(bottom = 28.dp)
             ) {
                 Text(
-                    text = "Modelo del Asistente",
+                    text = stringResource(R.string.chat_model_sheet_title),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                     color = palette.t1
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Elige el modelo según tu tipo de consulta. Al cambiar de modelo se iniciará un nuevo chat.",
+                    text = stringResource(R.string.chat_model_sheet_desc),
                     fontSize = 12.sp,
                     color = palette.t2,
                     lineHeight = 17.sp
@@ -831,16 +913,16 @@ fun AssistantChatScreen(
                 val isLiteActive = settings.cloudAiModel != GeminiService.FLASH_MODEL
                 ModelOptionItem(
                     title = "3.5 Flash-Lite",
-                    description = "Rápido y ligero, ideal para el día a día. Permite más usos.",
+                    description = stringResource(R.string.chat_model_lite_desc),
                     isActive = isLiteActive,
-                    badge = "Predeterminado",
+                    badge = stringResource(R.string.iface_default_badge),
                     palette = palette,
                     onClick = {
                         alcanciaHaptics.tick()
                         showModelBottomSheet = false
                         viewModel.selectCloudAiModel(GeminiService.DEFAULT_MODEL)
                         coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Cambiado a 3.5 Flash-Lite (Nuevo chat)")
+                            snackbarHostState.showSnackbar(context.getString(R.string.chat_model_switched_lite))
                         }
                     }
                 )
@@ -850,7 +932,7 @@ fun AssistantChatScreen(
                 val isFlashActive = settings.cloudAiModel == GeminiService.FLASH_MODEL
                 ModelOptionItem(
                     title = "3.5 Flash",
-                    description = "Más capaz con consultas largas, pero gasta más cuota.",
+                    description = stringResource(R.string.chat_model_flash_desc),
                     isActive = isFlashActive,
                     badge = null,
                     palette = palette,
@@ -859,7 +941,7 @@ fun AssistantChatScreen(
                         showModelBottomSheet = false
                         viewModel.selectCloudAiModel(GeminiService.FLASH_MODEL)
                         coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Cambiado a 3.5 Flash (Nuevo chat)")
+                            snackbarHostState.showSnackbar(context.getString(R.string.chat_model_switched_flash))
                         }
                     }
                 )
@@ -886,7 +968,7 @@ fun AssistantChatScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Los límites de uso dependen de tu cuenta. Consúltalos en Google AI Studio.",
+                        text = stringResource(R.string.chat_model_usage_note),
                         fontSize = 12.sp,
                         color = palette.t2,
                         lineHeight = 16.sp
@@ -907,6 +989,7 @@ private data class AssistantSuggestionItem(
 @Composable
 private fun OrganicEmblemBadge(
     palette: InicioPalette.Colors,
+    isVoiceListening: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val entranceScale = remember { Animatable(0.84f) }
@@ -933,13 +1016,30 @@ private fun OrganicEmblemBadge(
         }
     }
 
+    val voiceScale by animateFloatAsState(
+        targetValue = if (isVoiceListening) 1.08f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "emblem_voice_scale"
+    )
+    val voiceRotation by animateFloatAsState(
+        targetValue = if (isVoiceListening) 6f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "emblem_voice_rot"
+    )
+
     Box(
         modifier = modifier
             .size(96.dp)
             .graphicsLayer {
-                scaleX = entranceScale.value
-                scaleY = entranceScale.value
-                rotationZ = entranceRotation.value
+                scaleX = entranceScale.value * voiceScale
+                scaleY = entranceScale.value * voiceScale
+                rotationZ = entranceRotation.value + voiceRotation
             },
         contentAlignment = Alignment.Center
     ) {
@@ -1054,31 +1154,47 @@ private fun SuggestionGridCard(
 @Composable
 private fun EmptyChatGreeting(
     palette: InicioPalette.Colors,
+    isVoiceListening: Boolean = false,
     onSuggestionClick: (String) -> Unit
 ) {
-    val suggestions = remember(palette) {
+    val sugSummaryLabel = stringResource(R.string.chat_sug_summary_label)
+    val sugSummaryPrompt = stringResource(R.string.chat_sug_summary_prompt)
+    val sugExpenseLabel = stringResource(R.string.chat_sug_expense_label)
+    val sugExpensePrompt = stringResource(R.string.chat_sug_expense_prompt)
+    val sugGoalLabel = stringResource(R.string.chat_sug_goal_label)
+    val sugGoalPrompt = stringResource(R.string.chat_sug_goal_prompt)
+    val sugTipsLabel = stringResource(R.string.chat_sug_tips_label)
+    val sugTipsPrompt = stringResource(R.string.chat_sug_tips_prompt)
+
+    val suggestions = remember(
+        palette,
+        sugSummaryLabel, sugSummaryPrompt,
+        sugExpenseLabel, sugExpensePrompt,
+        sugGoalLabel, sugGoalPrompt,
+        sugTipsLabel, sugTipsPrompt
+    ) {
         listOf(
             AssistantSuggestionItem(
-                label = "Resumen del mes",
-                prompt = "Resumen de mi mes",
+                label = sugSummaryLabel,
+                prompt = sugSummaryPrompt,
                 icon = Icons.Default.Insights,
                 tint = palette.accent
             ),
             AssistantSuggestionItem(
-                label = "Agregar gasto",
-                prompt = "Agregar un gasto",
+                label = sugExpenseLabel,
+                prompt = sugExpensePrompt,
                 icon = Icons.Default.ArrowDownward,
                 tint = palette.gasto
             ),
             AssistantSuggestionItem(
-                label = "Crear meta",
-                prompt = "Crear una meta",
+                label = sugGoalLabel,
+                prompt = sugGoalPrompt,
                 icon = Icons.Default.Savings,
                 tint = palette.ahorro
             ),
             AssistantSuggestionItem(
-                label = "Tips de ahorro",
-                prompt = "Consejos para ahorrar",
+                label = sugTipsLabel,
+                prompt = sugTipsPrompt,
                 icon = Icons.Default.Lightbulb,
                 tint = palette.ingreso
             )
@@ -1093,12 +1209,12 @@ private fun EmptyChatGreeting(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        OrganicEmblemBadge(palette = palette)
+        OrganicEmblemBadge(palette = palette, isVoiceListening = isVoiceListening)
 
         Spacer(modifier = Modifier.height(18.dp))
 
         Text(
-            text = "¿En qué te ayudo con tus ahorros?",
+            text = stringResource(R.string.chat_empty_greeting),
             fontSize = 21.sp,
             fontWeight = FontWeight.Medium,
             color = palette.t1,
@@ -1155,6 +1271,10 @@ private fun ChatMessageItem(
     message: ChatMessage,
     currencySymbol: String,
     palette: InicioPalette.Colors,
+    activeSparkleScale: Float,
+    activeSparkleRotation: Float,
+    animateEntrance: Boolean,
+    onEntranceCompleted: () -> Unit,
     animateTypewriter: Boolean,
     onTypewriterCompleted: () -> Unit,
     onCopyText: (String) -> Unit,
@@ -1164,9 +1284,46 @@ private fun ChatMessageItem(
     onUndoProposal: (ChatActionProposal) -> Unit
 ) {
     val isUser = message.sender == MessageSender.USER
+    val density = LocalDensity.current
+    val initialOffsetPx = remember(isUser, density) {
+        with(density) { (if (isUser) 24.dp else (-24).dp).toPx() }
+    }
+    val offsetX = remember(message.id) { Animatable(if (animateEntrance) initialOffsetPx else 0f) }
+    val alpha = remember(message.id) { Animatable(if (animateEntrance) 0f else 1f) }
+
+    LaunchedEffect(message.id, animateEntrance) {
+        if (animateEntrance) {
+            coroutineScope {
+                launch {
+                    offsetX.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.78f,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+                }
+                launch {
+                    alpha.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 200)
+                    )
+                }
+            }
+            onEntranceCompleted()
+        } else {
+            offsetX.snapTo(0f)
+            alpha.snapTo(1f)
+        }
+    }
+
+    val entranceModifier = Modifier.graphicsLayer {
+        translationX = offsetX.value
+        this.alpha = alpha.value
+    }
 
     if (isUser) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().then(entranceModifier)) {
             val bubbleMaxWidth = maxWidth * 0.80f
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1204,6 +1361,7 @@ private fun ChatMessageItem(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(entranceModifier)
                 .testTag("assistant_chat_message")
         ) {
             Row(
@@ -1214,11 +1372,19 @@ private fun ChatMessageItem(
                     imageVector = Icons.Default.AutoAwesome,
                     contentDescription = null,
                     tint = palette.accent,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer {
+                            if (message.isStreaming) {
+                                scaleX = activeSparkleScale
+                                scaleY = activeSparkleScale
+                                rotationZ = activeSparkleRotation
+                            }
+                        }
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Alcancía",
+                    text = stringResource(R.string.app_name),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = palette.t2
@@ -1242,7 +1408,13 @@ private fun ChatMessageItem(
                             .testTag("assistant_chat_bubble")
                     ) {
                         Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            if (animateTypewriter) {
+                            if (message.isStreaming) {
+                                LiveStreamingMarkdownText(
+                                    streamingText = message.text,
+                                    color = palette.t1,
+                                    onLongPress = { onCopyText(message.text) }
+                                )
+                            } else if (animateTypewriter) {
                                 TypewriterMarkdownText(
                                     fullText = message.text,
                                     color = palette.t1,
@@ -1277,7 +1449,7 @@ private fun ChatMessageItem(
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copiar mensaje",
+                            contentDescription = stringResource(R.string.chat_copy_msg_desc),
                             tint = palette.t2,
                             modifier = Modifier.size(16.dp)
                         )
@@ -1289,7 +1461,7 @@ private fun ChatMessageItem(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
-                            contentDescription = "Regenerar respuesta",
+                            contentDescription = stringResource(R.string.chat_regen_desc),
                             tint = palette.t2,
                             modifier = Modifier.size(16.dp)
                         )
@@ -1312,6 +1484,37 @@ private fun ChatMessageItem(
     }
 }
 
+/** Renders live SSE-streamed chunks progressively with fade-in without resetting prior blocks. */
+@Composable
+private fun LiveStreamingMarkdownText(
+    streamingText: String,
+    color: Color,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val paragraphs = remember(streamingText) {
+        streamingText.split("\n").filter { it.isNotBlank() }.ifEmpty { listOf(streamingText) }
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.pointerInput(Unit) {
+            detectTapGestures(onLongPress = { onLongPress() })
+        }
+    ) {
+        paragraphs.forEachIndexed { idx, block ->
+            val blockAlpha = remember(idx) { Animatable(0f) }
+            LaunchedEffect(idx) {
+                blockAlpha.animateTo(1f, animationSpec = tween(durationMillis = 180))
+            }
+            MarkdownText(
+                markdown = block,
+                color = color,
+                modifier = Modifier.graphicsLayer { alpha = blockAlpha.value }
+            )
+        }
+    }
+}
+
 @Composable
 private fun TypewriterMarkdownText(
     fullText: String,
@@ -1320,48 +1523,81 @@ private fun TypewriterMarkdownText(
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var revealedLength by remember(fullText) { mutableStateOf(0) }
+    val chunks = remember(fullText) {
+        val rawParagraphs = fullText.split("\n")
+        val result = mutableListOf<String>()
+        for (para in rawParagraphs) {
+            if (para.isBlank()) continue
+            if (para.length <= 120) {
+                result.add(para)
+            } else {
+                var remaining = para.trim()
+                while (remaining.length > 120) {
+                    val splitIdx = remaining.lastIndexOf(' ', 110).takeIf { it > 40 } ?: 110
+                    result.add(remaining.substring(0, splitIdx).trim())
+                    remaining = remaining.substring(splitIdx).trim()
+                }
+                if (remaining.isNotEmpty()) result.add(remaining)
+            }
+        }
+        if (result.isEmpty()) listOf(fullText) else result
+    }
 
-    LaunchedEffect(fullText) {
-        if (revealedLength >= fullText.length) return@LaunchedEffect
-        while (revealedLength < fullText.length) {
-            val step = (fullText.length / 30).coerceIn(2, 8)
-            revealedLength = (revealedLength + step).coerceAtMost(fullText.length)
-            delay(16)
+    var visibleCount by remember(fullText) { mutableIntStateOf(0) }
+
+    LaunchedEffect(fullText, chunks.size) {
+        if (visibleCount >= chunks.size) return@LaunchedEffect
+        for (i in 1..chunks.size) {
+            visibleCount = i
+            delay(65L)
         }
         onComplete()
     }
 
-    val visibleText = fullText.take(revealedLength)
-
-    MarkdownText(
-        markdown = visibleText,
-        color = color,
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier.pointerInput(fullText) {
             detectTapGestures(
                 onTap = {
-                    revealedLength = fullText.length
+                    visibleCount = chunks.size
                     onComplete()
                 },
                 onLongPress = { onLongPress() }
             )
         }
-    )
+    ) {
+        chunks.forEachIndexed { idx, chunk ->
+            AnimatedVisibility(
+                visible = idx < visibleCount,
+                enter = fadeIn(animationSpec = tween(durationMillis = 220))
+            ) {
+                MarkdownText(
+                    markdown = chunk,
+                    color = color
+                )
+            }
+        }
+    }
 }
 
-private val SPANISH_MONTHS_SHORT = listOf(
-    "ene", "feb", "mar", "abr", "may", "jun",
-    "jul", "ago", "sep", "oct", "nov", "dic"
-)
-
-private fun formatProposalCardDate(rawDate: String?): String {
+private fun formatProposalCardDate(
+    rawDate: String?,
+    context: android.content.Context,
+    languageCode: String
+): String {
     val todayCal = Calendar.getInstance()
     val todayY = todayCal.get(Calendar.YEAR)
     val todayM = todayCal.get(Calendar.MONTH)
     val todayD = todayCal.get(Calendar.DAY_OF_MONTH)
+    val activeLocale = LocaleDateHelper.localeFor(languageCode)
 
-    if (rawDate.isNullOrBlank() || rawDate.equals("hoy", ignoreCase = true)) {
-        return "hoy, $todayD ${SPANISH_MONTHS_SHORT.getOrElse(todayM) { "" }}"
+    fun shortMonthDay(monthIndex: Int, day: Int): String {
+        val mShort = LocaleDateHelper.formatMonthShort(monthIndex, languageCode)
+        return if (languageCode == "en") "$mShort $day" else "$day ${mShort.lowercase(activeLocale)}"
+    }
+
+    if (rawDate.isNullOrBlank() || rawDate.equals("hoy", ignoreCase = true) || rawDate.equals("today", ignoreCase = true)) {
+        return context.getString(R.string.chat_date_today_short_fmt, shortMonthDay(todayM, todayD))
     }
 
     return try {
@@ -1372,9 +1608,9 @@ private fun formatProposalCardDate(rawDate: String?): String {
             val y = cal.get(Calendar.YEAR)
             val m = cal.get(Calendar.MONTH)
             val d = cal.get(Calendar.DAY_OF_MONTH)
-            val shortStr = "$d ${SPANISH_MONTHS_SHORT.getOrElse(m) { "" }}"
+            val shortStr = shortMonthDay(m, d)
             if (y == todayY && m == todayM && d == todayD) {
-                "hoy, $shortStr"
+                context.getString(R.string.chat_date_today_short_fmt, shortStr)
             } else {
                 shortStr
             }
@@ -1460,15 +1696,17 @@ private fun ActionProposalCard(
 
                 Column(modifier = Modifier.weight(1f)) {
                     if (proposal.toolName == "agregar_movimiento") {
-                        val tipoLabel = when (tipoArg) {
-                            "INCOME" -> "Ingreso"
-                            "SAVING_DEPOSIT" -> "Ahorro"
-                            else -> "Gasto"
-                        }
+                        val tipoLabel = stringResource(
+                            when (tipoArg) {
+                                "INCOME" -> R.string.label_income
+                                "SAVING_DEPOSIT" -> R.string.label_saving
+                                else -> R.string.label_expense
+                            }
+                        )
                         val monto = proposal.arguments["monto"]?.toString()?.toDoubleOrNull() ?: 0.0
                         val formattedAmount = CurrencyUtils.formatAmount(monto, currencySymbol)
                         Text(
-                            text = "$tipoLabel de $formattedAmount",
+                            text = stringResource(R.string.chat_proposal_type_fmt, tipoLabel, formattedAmount),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
                             color = palette.t1,
@@ -1482,9 +1720,16 @@ private fun ActionProposalCard(
                         val concepto = rawNote?.takeIf {
                             it.isNotBlank() &&
                                 !it.equals("Sin nota", ignoreCase = true) &&
+                                !it.equals("No note", ignoreCase = true) &&
                                 !it.equals("null", ignoreCase = true)
                         }
-                        val dateStr = formatProposalCardDate(proposal.arguments["fecha"]?.toString())
+                        val proposalContext = LocalContext.current
+                        val proposalLanguage = LocalConfiguration.current.locales[0].language
+                        val dateStr = formatProposalCardDate(
+                            proposal.arguments["fecha"]?.toString(),
+                            proposalContext,
+                            proposalLanguage
+                        )
                         val line2 = if (concepto != null) "$concepto · $dateStr" else dateStr
                         Text(
                             text = line2,
@@ -1497,6 +1742,7 @@ private fun ActionProposalCard(
                         val cleanSummary = proposal.summary
                             .replace(Regex("#[0-9]+"), "")
                             .replace("Sin nota", "")
+                            .replace("No note", "")
                             .replace(" en ''", "")
                             .replace("  ", " ")
                             .trim()
@@ -1510,7 +1756,7 @@ private fun ActionProposalCard(
                         if (isPending && isDestructive) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Esta acción no se puede deshacer",
+                                text = stringResource(R.string.chat_proposal_irreversible),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.gasto
@@ -1550,7 +1796,7 @@ private fun ActionProposalCard(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Deshacer",
+                                text = stringResource(R.string.chat_proposal_undo),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.t1,
@@ -1582,7 +1828,7 @@ private fun ActionProposalCard(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Confirmar",
+                                text = stringResource(R.string.action_confirm),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.onBrand,
@@ -1601,7 +1847,7 @@ private fun ActionProposalCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Ejecutando acción...",
+                        text = stringResource(R.string.chat_proposal_executing),
                         fontSize = 12.sp,
                         color = palette.t2
                     )
@@ -1622,7 +1868,7 @@ private fun ActionProposalCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Registrado",
+                            text = stringResource(R.string.chat_proposal_registered),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = palette.ingreso
@@ -1652,7 +1898,7 @@ private fun ActionProposalCard(
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "Deshacer",
+                                    text = stringResource(R.string.chat_proposal_undo),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = palette.t1,
@@ -1673,7 +1919,7 @@ private fun ActionProposalCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Deshecho",
+                        text = stringResource(R.string.chat_proposal_undone),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = palette.t2
@@ -1682,7 +1928,7 @@ private fun ActionProposalCard(
             } else if (isCancelled) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = proposal.resultText?.takeIf { it.isNotBlank() } ?: "Descartado",
+                    text = proposal.resultText?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chat_proposal_discarded),
                     fontSize = 13.sp,
                     color = palette.t2
                 )
@@ -1757,7 +2003,7 @@ private fun ModelOptionItem(
                     if (isActive) {
                         Icon(
                             imageVector = Icons.Default.Check,
-                            contentDescription = "Activo",
+                            contentDescription = stringResource(R.string.chat_model_active),
                             tint = palette.s1,
                             modifier = Modifier.size(16.dp)
                         )
@@ -1772,24 +2018,29 @@ private fun ModelOptionItem(
 private fun PulsingThinkingIndicator(
     palette: InicioPalette.Colors
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse_dots")
+    // Coroutine pulse active ONLY while this composable is mounted (isTyping == true)
+    var activeDot by remember { mutableIntStateOf(0) }
 
-    val dot1Alpha by infiniteTransition.animateFloat(
-        initialValue = 0.28f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(540, delayMillis = 0), RepeatMode.Reverse),
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(320L)
+            activeDot = (activeDot + 1) % 3
+        }
+    }
+
+    val dot1Alpha by animateFloatAsState(
+        targetValue = if (activeDot == 0) 0.95f else 0.28f,
+        animationSpec = tween(durationMillis = 240),
         label = "d1"
     )
-    val dot2Alpha by infiniteTransition.animateFloat(
-        initialValue = 0.28f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(540, delayMillis = 160), RepeatMode.Reverse),
+    val dot2Alpha by animateFloatAsState(
+        targetValue = if (activeDot == 1) 0.95f else 0.28f,
+        animationSpec = tween(durationMillis = 240),
         label = "d2"
     )
-    val dot3Alpha by infiniteTransition.animateFloat(
-        initialValue = 0.28f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(540, delayMillis = 320), RepeatMode.Reverse),
+    val dot3Alpha by animateFloatAsState(
+        targetValue = if (activeDot == 2) 0.95f else 0.28f,
+        animationSpec = tween(durationMillis = 240),
         label = "d3"
     )
 
@@ -1854,18 +2105,20 @@ private fun ChatErrorBlock(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "Alcancía",
+                text = stringResource(R.string.app_name),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = palette.t2
             )
         }
 
-        val headline = when {
-            errorMessage.contains("Clave", ignoreCase = true) -> "Clave de API inválida"
-            errorMessage.contains("conexión", ignoreCase = true) -> "Problema de conexión"
-            else -> "Hubo un problema al responder"
-        }
+        val headline = stringResource(
+            when {
+                errorMessage.contains("Clave", ignoreCase = true) -> R.string.chat_error_invalid_key
+                errorMessage.contains("conexión", ignoreCase = true) -> R.string.chat_error_connection
+                else -> R.string.chat_error_generic
+            }
+        )
 
         Text(
             text = headline,
@@ -1886,7 +2139,9 @@ private fun ChatErrorBlock(
         if (!errorDetail.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = if (isDetailExpanded) "Ocultar detalle técnico ▴" else "Ver detalle técnico ▾",
+                text = stringResource(
+                    if (isDetailExpanded) R.string.chat_error_hide_detail else R.string.chat_error_show_detail
+                ),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = palette.t2,
@@ -1933,7 +2188,7 @@ private fun ChatErrorBlock(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Nuevo chat",
+                        text = stringResource(R.string.chat_new_chat_desc),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = palette.t1
@@ -1954,7 +2209,7 @@ private fun ChatErrorBlock(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Reintentar",
+                        text = stringResource(R.string.action_retry),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = palette.onBrand

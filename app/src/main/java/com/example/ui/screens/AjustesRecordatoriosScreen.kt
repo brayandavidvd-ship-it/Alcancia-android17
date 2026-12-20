@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.app.TimePickerDialog
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +68,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.ui.components.CustomTimePickerSheet
+import com.example.ui.components.TimeFormatUtils
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.util.ReminderHelper
@@ -94,6 +97,7 @@ fun AjustesRecordatoriosScreen(
     var isBatteryOptimized by remember {
         mutableStateOf(!ReminderHelper.isBatteryOptimizationIgnored(context))
     }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -115,9 +119,9 @@ fun AjustesRecordatoriosScreen(
         hasNotificationPermission = isGranted
         scope.launch {
             if (isGranted) {
-                snackbarHostState.showSnackbar("Permiso de notificaciones concedido")
+                snackbarHostState.showSnackbar(context.getString(R.string.rem_perm_granted))
             } else {
-                snackbarHostState.showSnackbar("Permiso denegado. Puedes habilitarlo desde los ajustes del sistema.")
+                snackbarHostState.showSnackbar(context.getString(R.string.rem_perm_denied))
             }
         }
     }
@@ -136,8 +140,8 @@ fun AjustesRecordatoriosScreen(
         },
         topBar = {
             AjustesSubScreenTopBar(
-                title = "Recordatorios",
-                subtitle = "Notificaciones locales de ahorro",
+                title = stringResource(R.string.settings_reminders_title),
+                subtitle = stringResource(R.string.rem_subtitle),
                 palette = palette,
                 onBack = onBack
             )
@@ -177,13 +181,13 @@ fun AjustesRecordatoriosScreen(
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column {
                                     Text(
-                                        text = "Permiso de notificaciones requerido",
+                                        text = stringResource(R.string.rem_perm_card_title),
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.t1
                                     )
                                     Text(
-                                        text = "Avisos desactivados por el sistema",
+                                        text = stringResource(R.string.rem_perm_card_sub),
                                         fontSize = 13.sp,
                                         color = palette.gasto
                                     )
@@ -193,7 +197,7 @@ fun AjustesRecordatoriosScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
-                                text = "Para que Alcancía pueda enviarte avisos a la hora indicada, es necesario otorgar el permiso de notificaciones en tu celular (requerido en Android 13 o superior).",
+                                text = stringResource(R.string.rem_perm_card_body),
                                 fontSize = 13.sp,
                                 color = palette.t2,
                                 lineHeight = 19.sp
@@ -224,7 +228,7 @@ fun AjustesRecordatoriosScreen(
                                 ) {
                                     Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Conceder permiso", fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.rem_grant_permission), fontWeight = FontWeight.SemiBold)
                                 }
 
                                 OutlinedButton(
@@ -239,7 +243,7 @@ fun AjustesRecordatoriosScreen(
                                 ) {
                                     Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Ajustes")
+                                    Text(stringResource(R.string.settings_title))
                                 }
                             }
                         }
@@ -265,14 +269,14 @@ fun AjustesRecordatoriosScreen(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text(
-                                text = "Hábito de ahorro",
+                                text = stringResource(R.string.rem_habit_title),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.t1
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Recibe notificaciones locales programadas para mantener tus registros al día y alcanzar tus metas.",
+                                text = stringResource(R.string.rem_habit_body),
                                 fontSize = 13.sp,
                                 color = palette.t2,
                                 lineHeight = 18.sp
@@ -307,16 +311,18 @@ fun AjustesRecordatoriosScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = "Activar recordatorios",
+                                    text = stringResource(R.string.rem_enable_title),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.t1
                                 )
-                                val statusText = if (settings.remindersEnabled) {
-                                    if (hasNotificationPermission) "Notificaciones activadas" else "Activado (esperando permiso)"
-                                } else {
-                                    "Desactivadas"
-                                }
+                                val statusText = stringResource(
+                                    when {
+                                        !settings.remindersEnabled -> R.string.rem_status_off
+                                        hasNotificationPermission -> R.string.rem_status_active
+                                        else -> R.string.rem_status_waiting
+                                    }
+                                )
                                 Text(
                                     text = statusText,
                                     fontSize = 13.sp,
@@ -340,9 +346,12 @@ fun AjustesRecordatoriosScreen(
                                 viewModel.setRemindersConfig(isChecked, settings.reminderTime, settings.reminderFrequency)
                                 scope.launch {
                                     if (isChecked) {
-                                        snackbarHostState.showSnackbar("Recordatorios programados para las ${settings.reminderTime}")
+                                        val displayTime = TimeFormatUtils.format12HourFromStorage(settings.reminderTime)
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.rem_scheduled_fmt, displayTime)
+                                        )
                                     } else {
-                                        snackbarHostState.showSnackbar("Recordatorios desactivados")
+                                        snackbarHostState.showSnackbar(context.getString(R.string.rem_disabled_snackbar))
                                     }
                                 }
                             }
@@ -359,21 +368,7 @@ fun AjustesRecordatoriosScreen(
 
                     AjustesPaletteCard(
                         palette = palette,
-                        onClick = {
-                            TimePickerDialog(
-                                context,
-                                { _, hour, minute ->
-                                    val formattedTime = String.format(java.util.Locale.getDefault(), "%02d:%02d", hour, minute)
-                                    viewModel.setRemindersConfig(true, formattedTime, settings.reminderFrequency)
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Hora actualizada a las $formattedTime")
-                                    }
-                                },
-                                currentHour,
-                                currentMinute,
-                                true
-                            ).show()
-                        }
+                        onClick = { showTimePicker = true }
                     ) {
                         Row(
                             modifier = Modifier
@@ -396,13 +391,13 @@ fun AjustesRecordatoriosScreen(
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column {
                                     Text(
-                                        text = "Hora de notificación",
+                                        text = stringResource(R.string.rem_time_title),
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.t1
                                     )
                                     Text(
-                                        text = "Toca para cambiar la hora",
+                                        text = stringResource(R.string.rem_time_sub),
                                         fontSize = 13.sp,
                                         color = palette.t2
                                     )
@@ -416,7 +411,7 @@ fun AjustesRecordatoriosScreen(
                                 modifier = Modifier.padding(start = 8.dp)
                             ) {
                                 Text(
-                                    text = settings.reminderTime,
+                                    text = TimeFormatUtils.format12HourFromStorage(settings.reminderTime),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.accent,
@@ -445,13 +440,13 @@ fun AjustesRecordatoriosScreen(
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column {
                                     Text(
-                                        text = "Frecuencia de aviso",
+                                        text = stringResource(R.string.rem_freq_title),
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.t1
                                     )
                                     Text(
-                                        text = "Elige cuándo recibir el aviso",
+                                        text = stringResource(R.string.rem_freq_sub),
                                         fontSize = 13.sp,
                                         color = palette.t2
                                     )
@@ -461,9 +456,9 @@ fun AjustesRecordatoriosScreen(
                             Spacer(modifier = Modifier.height(14.dp))
 
                             val frequencies = listOf(
-                                "DAILY" to "Diario (Todos los días)",
-                                "WEEKDAYS" to "Días hábiles (Lun - Vie)",
-                                "WEEKENDS" to "Fines de semana (Sáb - Dom)"
+                                "DAILY" to stringResource(R.string.rem_freq_daily),
+                                "WEEKDAYS" to stringResource(R.string.rem_freq_weekdays),
+                                "WEEKENDS" to stringResource(R.string.rem_freq_weekends)
                             )
 
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -530,13 +525,13 @@ fun AjustesRecordatoriosScreen(
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column {
                                     Text(
-                                        text = "Mensaje de notificación",
+                                        text = stringResource(R.string.rem_msg_title),
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.t1
                                     )
                                     Text(
-                                        text = "Personaliza el aviso local diario o hábil",
+                                        text = stringResource(R.string.rem_msg_sub),
                                         fontSize = 13.sp,
                                         color = palette.t2
                                     )
@@ -548,7 +543,7 @@ fun AjustesRecordatoriosScreen(
                             OutlinedTextField(
                                 value = customMessage,
                                 onValueChange = { viewModel.updateReminderCustomMessage(it) },
-                                label = { Text("Mensaje personalizado de notificación") },
+                                label = { Text(stringResource(R.string.rem_msg_label)) },
                                 placeholder = { Text(ReminderHelper.DEFAULT_REMINDER_MESSAGE) },
                                 minLines = 2,
                                 maxLines = 4,
@@ -574,7 +569,7 @@ fun AjustesRecordatoriosScreen(
                             Spacer(modifier = Modifier.height(8.dp))
 
                             Text(
-                                text = "Este texto se mostrará en tus avisos programados y pruebas.",
+                                text = stringResource(R.string.rem_msg_helper),
                                 fontSize = 12.sp,
                                 color = palette.t2,
                                 lineHeight = 16.sp
@@ -586,7 +581,7 @@ fun AjustesRecordatoriosScreen(
                                 onClick = {
                                     viewModel.resetReminderCustomMessage()
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("Mensaje predeterminado restaurado")
+                                        snackbarHostState.showSnackbar(context.getString(R.string.rem_msg_restored))
                                     }
                                 },
                                 colors = ButtonDefaults.outlinedButtonColors(
@@ -608,7 +603,7 @@ fun AjustesRecordatoriosScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Restaurar mensaje predeterminado",
+                                    text = stringResource(R.string.rem_msg_reset_btn),
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -634,13 +629,15 @@ fun AjustesRecordatoriosScreen(
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column {
                                     Text(
-                                        text = "Segundo plano y batería",
+                                        text = stringResource(R.string.rem_battery_title),
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.t1
                                     )
                                     Text(
-                                        text = if (isBatteryOptimized) "Optimización del sistema activa" else "Sin restricciones (Óptimo)",
+                                        text = stringResource(
+                                            if (isBatteryOptimized) R.string.rem_battery_optimized else R.string.rem_battery_unrestricted
+                                        ),
                                         fontSize = 13.sp,
                                         color = if (isBatteryOptimized) palette.accent else palette.ingreso
                                     )
@@ -650,11 +647,9 @@ fun AjustesRecordatoriosScreen(
                             Spacer(modifier = Modifier.height(10.dp))
 
                             Text(
-                                text = if (isBatteryOptimized) {
-                                    "Los sistemas de ahorro de batería agresivos pueden cerrar los procesos en segundo plano y cancelar las alarmas exactas. Permite que Alcancía se ejecute sin restricciones para garantizar que los recordatorios se disparen aunque la app esté cerrada."
-                                } else {
-                                    "¡Excelente! La app tiene permiso para ejecutarse en segundo plano. Tus alarmas programadas se activarán puntualmente incluso si el dispositivo entra en modo reposo."
-                                },
+                                text = stringResource(
+                                    if (isBatteryOptimized) R.string.rem_battery_body_optimized else R.string.rem_battery_body_ok
+                                ),
                                 fontSize = 13.sp,
                                 color = palette.t2,
                                 lineHeight = 18.sp
@@ -678,7 +673,7 @@ fun AjustesRecordatoriosScreen(
                                 ) {
                                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Permitir ejecución sin interrupciones", fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.rem_battery_allow_btn), fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -693,14 +688,14 @@ fun AjustesRecordatoriosScreen(
                                 .padding(18.dp)
                         ) {
                             Text(
-                                text = "Prueba de notificación",
+                                text = stringResource(R.string.rem_test_title),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.t1
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Comprueba al instante cómo se visualiza el aviso de Alcancía en la barra de estado de tu celular.",
+                                text = stringResource(R.string.rem_test_body),
                                 fontSize = 13.sp,
                                 color = palette.t2,
                                 lineHeight = 18.sp
@@ -718,7 +713,7 @@ fun AjustesRecordatoriosScreen(
                                     } else {
                                         ReminderHelper.sendSavingsNotification(context, isTest = true)
                                         scope.launch {
-                                            snackbarHostState.showSnackbar("Notificación de prueba enviada")
+                                            snackbarHostState.showSnackbar(context.getString(R.string.rem_test_sent))
                                         }
                                     }
                                 },
@@ -734,12 +729,36 @@ fun AjustesRecordatoriosScreen(
                             ) {
                                 Icon(Icons.Default.Send, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Enviar notificación de prueba", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.rem_test_btn), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showTimePicker) {
+        val parts = settings.reminderTime.split(":")
+        val currentHour = parts.getOrNull(0)?.toIntOrNull() ?: 20
+        val currentMinute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        CustomTimePickerSheet(
+            initialHour24 = currentHour,
+            initialMinute = currentMinute,
+            palette = palette,
+            title = stringResource(R.string.rem_time_title),
+            onDismiss = { showTimePicker = false },
+            onConfirm = { hour24, minute ->
+                val storageTime = TimeFormatUtils.format24HourStorage(hour24, minute)
+                val displayTime = TimeFormatUtils.format12Hour(hour24, minute)
+                viewModel.setRemindersConfig(true, storageTime, settings.reminderFrequency)
+                showTimePicker = false
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.rem_time_updated_fmt, displayTime)
+                    )
+                }
+            }
+        )
     }
 }

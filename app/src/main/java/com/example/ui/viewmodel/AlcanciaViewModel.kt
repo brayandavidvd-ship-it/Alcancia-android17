@@ -23,19 +23,26 @@ import com.example.data.repository.BackupSummary
 import com.example.data.repository.FinanceRepository
 import com.example.data.repository.SettingsRepository
 import com.example.data.repository.ShoppingRepository
+import com.example.data.security.AiProvider
+import com.example.data.security.AppPreferences
+import com.example.data.service.CloudAiService
 import com.example.ui.theme.QuickThemeOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -55,6 +62,14 @@ import com.example.ui.model.ChatMessage
 import com.example.ui.model.ChatActionProposal
 import com.example.ui.model.MessageSender
 import com.example.ui.model.ActionStatus
+import com.example.util.LocaleDateHelper
+
+data class YearMonthSummary(
+    val monthIndex: Int, // 0..11
+    val income: Double = 0.0,
+    val expense: Double = 0.0,
+    val hasMovements: Boolean = false
+)
 
 enum class AppTab {
     INICIO,
@@ -111,8 +126,20 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     private val _currentTab = MutableStateFlow(AppTab.INICIO)
     val currentTab: StateFlow<AppTab> = _currentTab.asStateFlow()
 
+    private val _tabResetEvent = MutableSharedFlow<AppTab>(extraBufferCapacity = 1)
+    val tabResetEvent: SharedFlow<AppTab> = _tabResetEvent.asSharedFlow()
+
     fun selectTab(tab: AppTab) {
         _currentTab.value = tab
+    }
+
+    /** If tapping the already active tab, emit a contextual pop-to-root event instead of closing open sheets. */
+    fun onTabTapped(tab: AppTab) {
+        if (_currentTab.value == tab) {
+            _tabResetEvent.tryEmit(tab)
+        } else {
+            _currentTab.value = tab
+        }
     }
 
     // Grid vs List view preferences
@@ -172,6 +199,16 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     private val _selectedCalendar = MutableStateFlow(Calendar.getInstance())
     val selectedCalendar: StateFlow<Calendar> = _selectedCalendar.asStateFlow()
 
+    // Immediate ES/EN language preference (stored outside Room)
+    private val _appLanguage = MutableStateFlow(AppPreferences.getAppLanguage(application))
+    val appLanguage: StateFlow<String> = _appLanguage.asStateFlow()
+
+    fun setAppLanguage(languageCode: String) {
+        AppPreferences.setAppLanguage(getApplication(), languageCode)
+        _appLanguage.value = AppPreferences.getAppLanguage(getApplication())
+        vibrateDevice("LOW")
+    }
+
     fun previousMonth() {
         val cal = (_selectedCalendar.value.clone() as Calendar).apply {
             add(Calendar.MONTH, -1)
@@ -188,6 +225,16 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
 
     fun setCurrentMonth() {
         _selectedCalendar.value = Calendar.getInstance()
+    }
+
+    fun setMonthYear(year: Int, month: Int) {
+        val cal = Calendar.getInstance().apply {
+            clear()
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month.coerceIn(0, 11))
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        _selectedCalendar.value = cal
     }
 
     // Settings
@@ -221,6 +268,41 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+    /** Pre-calculated income and expense totals per month (0..11) grouped by year from Room data. */
+    val yearlyMonthSummariesState: StateFlow<Map<Int, List<YearMonthSummary>>> =
+        allTransactionsState
+            .map { txList ->
+                val cal = Calendar.getInstance()
+                val byYear = mutableMapOf<Int, MutableMap<Int, Triple<Double, Double, Boolean>>>()
+                for (tx in txList) {
+                    cal.timeInMillis = tx.dateMillis
+                    val y = cal.get(Calendar.YEAR)
+                    val m = cal.get(Calendar.MONTH)
+                    val monthMap = byYear.getOrPut(y) { mutableMapOf() }
+                    val current = monthMap[m] ?: Triple(0.0, 0.0, false)
+                    val nextInc = current.first + if (tx.type == "INCOME") tx.amount else 0.0
+                    val nextExp = current.second + if (tx.type == "EXPENSE") tx.amount else 0.0
+                    monthMap[m] = Triple(nextInc, nextExp, true)
+                }
+                byYear.mapValues { (_, monthMap) ->
+                    (0..11).map { m ->
+                        val entry = monthMap[m]
+                        YearMonthSummary(
+                            monthIndex = m,
+                            income = entry?.first ?: 0.0,
+                            expense = entry?.second ?: 0.0,
+                            hasMovements = entry?.third ?: false
+                        )
+                    }
+                }
+            }
+            .flowOn(Dispatchers.Default)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptyMap()
+            )
 
     // Goals with calculated progress
     val goalsWithProgressState: StateFlow<List<GoalWithProgress>> = combine(goalsState, allTransactionsState) { goals, txList ->
@@ -381,10 +463,15 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     )
 
     // Monthly comparisons for last 6 months (used in in-app analytics charts)
-    val monthlyHistoryState: StateFlow<List<MonthlyFinanceComparison>> = allTransactionsState.combine(_selectedCalendar) { txList, _ ->
+    val monthlyHistoryState: StateFlow<List<MonthlyFinanceComparison>> = combine(
+        allTransactionsState,
+        _selectedCalendar,
+        _appLanguage
+    ) { txList, _, languageCode ->
         val result = mutableListOf<MonthlyFinanceComparison>()
         val cal = Calendar.getInstance()
-        val monthFormat = SimpleDateFormat("MMM", Locale("es", "MX"))
+        val monthLocale = LocaleDateHelper.localeFor(languageCode)
+        val monthFormat = SimpleDateFormat("MMM", monthLocale)
 
         for (i in 5 downTo 0) {
             val c = (cal.clone() as Calendar).apply {
@@ -416,7 +503,9 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
             }
-            val label = monthFormat.format(c.time).replaceFirstChar { it.uppercase() }
+            val label = monthFormat.format(c.time).replace(".", "").replaceFirstChar {
+                if (it.isLowerCase()) it.titlecase(monthLocale) else it.toString()
+            }
             result.add(MonthlyFinanceComparison(label, inc, exp, sav))
         }
         result
@@ -953,6 +1042,47 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     private val _hasGeminiApiKey = MutableStateFlow(SecureStorage.hasGeminiApiKey(application))
     val hasGeminiApiKey: StateFlow<Boolean> = _hasGeminiApiKey.asStateFlow()
 
+    // Multi-API provider preferences (stored outside Room)
+    private val _activeAiProvider = MutableStateFlow(AppPreferences.getActiveAiProvider(application))
+    val activeAiProvider: StateFlow<AiProvider> = _activeAiProvider.asStateFlow()
+
+    private val _openAiBaseUrl = MutableStateFlow(AppPreferences.getOpenAiBaseUrl(application))
+    val openAiBaseUrl: StateFlow<String> = _openAiBaseUrl.asStateFlow()
+
+    private val _openAiModel = MutableStateFlow(AppPreferences.getOpenAiModel(application))
+    val openAiModel: StateFlow<String> = _openAiModel.asStateFlow()
+
+    private val _openRouterModel = MutableStateFlow(AppPreferences.getOpenRouterModel(application))
+    val openRouterModel: StateFlow<String> = _openRouterModel.asStateFlow()
+
+    fun setActiveAiProvider(provider: AiProvider) {
+        AppPreferences.setActiveAiProvider(getApplication(), provider)
+        _activeAiProvider.value = provider
+        resetChatConversation()
+    }
+
+    fun getApiKey(provider: AiProvider): String =
+        SecureStorage.getApiKey(getApplication(), provider)
+
+    fun saveApiKey(provider: AiProvider, apiKey: String) {
+        SecureStorage.saveApiKey(getApplication(), provider, apiKey)
+        if (provider == AiProvider.GEMINI) {
+            _hasGeminiApiKey.value = apiKey.trim().isNotEmpty()
+        }
+    }
+
+    fun setOpenAiConfig(baseUrl: String, model: String) {
+        AppPreferences.setOpenAiBaseUrl(getApplication(), baseUrl)
+        AppPreferences.setOpenAiModel(getApplication(), model)
+        _openAiBaseUrl.value = AppPreferences.getOpenAiBaseUrl(getApplication())
+        _openAiModel.value = AppPreferences.getOpenAiModel(getApplication())
+    }
+
+    fun setOpenRouterModel(model: String) {
+        AppPreferences.setOpenRouterModel(getApplication(), model)
+        _openRouterModel.value = AppPreferences.getOpenRouterModel(getApplication())
+    }
+
     fun getGeminiApiKey(): String = SecureStorage.getGeminiApiKey(getApplication())
 
     fun saveGeminiApiKey(apiKey: String) {
@@ -981,6 +1111,24 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     fun testGeminiConnection(apiKey: String, model: String, onResult: (Result<String>) -> Unit) {
         viewModelScope.launch {
             val result = GeminiService.testConnection(apiKey, model)
+            onResult(result)
+        }
+    }
+
+    fun testCloudAiConnection(
+        provider: AiProvider,
+        apiKey: String,
+        model: String,
+        baseUrl: String,
+        onResult: (Result<String>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = CloudAiService.testConnection(
+                provider = provider,
+                apiKey = apiKey,
+                model = model,
+                customBaseUrl = baseUrl
+            )
             onResult(result)
         }
     }
@@ -1058,6 +1206,9 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         chatJob?.cancel()
         chatJob = null
         _isChatTyping.value = false
+        _chatMessages.update { list ->
+            list.map { if (it.isStreaming) it.copy(isStreaming = false) else it }
+        }
         val sanitized = GeminiHistorySanitizer.sanitize(apiHistory)
         apiHistory.clear()
         apiHistory.addAll(sanitized)
@@ -1157,7 +1308,7 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         }
 
         val userMsg = ChatMessage(sender = MessageSender.USER, text = trimmed)
-        _chatMessages.value = _chatMessages.value + userMsg
+        _chatMessages.update { it + userMsg }
         _chatErrorMessage.value = null
         _chatErrorDetail.value = null
 
@@ -1185,11 +1336,13 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                     allCalls = resolved.calls,
                     hasPendingApiFunctionCall = false
                 )
-                _chatMessages.value = _chatMessages.value + ChatMessage(
-                    sender = MessageSender.ASSISTANT,
-                    text = "",
-                    actionProposal = proposal
-                )
+                _chatMessages.update { list ->
+                    list + ChatMessage(
+                        sender = MessageSender.ASSISTANT,
+                        text = "",
+                        actionProposal = proposal
+                    )
+                }
                 apiHistory.add(
                     GeminiMessage(
                         role = "model",
@@ -1211,7 +1364,8 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
 
             while (steps < maxSteps) {
                 steps++
-                val apiKey = getGeminiApiKey()
+                val provider = _activeAiProvider.value
+                val apiKey = getApiKey(provider)
                 val currentSettings = settingsState.value
                 val currency = currentSettings.currencySymbol
 
@@ -1220,19 +1374,75 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                 apiHistory.clear()
                 apiHistory.addAll(sanitized)
 
-                val result = GeminiService.generateContent(
-                    apiKey = apiKey,
-                    model = currentSettings.cloudAiModel,
-                    currencySymbol = currency,
-                    history = apiHistory
-                )
+                val streamMsgId = java.util.UUID.randomUUID().toString()
+                val streamedBuffer = StringBuilder()
+
+                val onLiveChunk: suspend (String) -> Unit = { delta ->
+                    withContext(Dispatchers.Main.immediate) {
+                        streamedBuffer.append(delta)
+                        val snapshotText = streamedBuffer.toString()
+                        _chatMessages.update { list ->
+                            val idx = list.indexOfFirst { it.id == streamMsgId }
+                            if (idx >= 0) {
+                                list.toMutableList().also { mutable ->
+                                    mutable[idx] = mutable[idx].copy(text = snapshotText, isStreaming = true)
+                                }
+                            } else {
+                                list + ChatMessage(
+                                    id = streamMsgId,
+                                    sender = MessageSender.ASSISTANT,
+                                    text = snapshotText,
+                                    isStreaming = true
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val result = when (provider) {
+                    AiProvider.GEMINI -> GeminiService.generateContentStream(
+                        apiKey = apiKey,
+                        model = currentSettings.cloudAiModel,
+                        currencySymbol = currency,
+                        history = apiHistory,
+                        onTextChunk = onLiveChunk
+                    )
+                    AiProvider.OPENAI_COMPATIBLE -> CloudAiService.generateChatStream(
+                        provider = provider,
+                        apiKey = apiKey,
+                        model = _openAiModel.value,
+                        currencySymbol = currency,
+                        history = apiHistory,
+                        customBaseUrl = _openAiBaseUrl.value,
+                        onTextChunk = onLiveChunk
+                    )
+                    AiProvider.OPENROUTER -> CloudAiService.generateChatStream(
+                        provider = provider,
+                        apiKey = apiKey,
+                        model = _openRouterModel.value,
+                        currencySymbol = currency,
+                        history = apiHistory,
+                        onTextChunk = onLiveChunk
+                    )
+                }
 
                 when (result) {
                     is GeminiTurnResult.TextResponse -> {
-                        _chatMessages.value = _chatMessages.value + ChatMessage(
-                            sender = MessageSender.ASSISTANT,
-                            text = result.text
-                        )
+                        _chatMessages.update { list ->
+                            val idx = list.indexOfFirst { it.id == streamMsgId }
+                            if (idx >= 0) {
+                                list.toMutableList().also { mutable ->
+                                    mutable[idx] = mutable[idx].copy(text = result.text, isStreaming = false)
+                                }
+                            } else {
+                                list + ChatMessage(
+                                    id = streamMsgId,
+                                    sender = MessageSender.ASSISTANT,
+                                    text = result.text,
+                                    isStreaming = false
+                                )
+                            }
+                        }
                         apiHistory.add(
                             GeminiMessage(
                                 role = "model",
@@ -1245,6 +1455,8 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                         return@launch
                     }
                     is GeminiTurnResult.QueryFunctionCall -> {
+                        // Drop any partial placeholder before running automatic read-only query
+                        _chatMessages.update { list -> list.filterNot { it.id == streamMsgId } }
                         // Keep raw model parts intact with thoughtSignature
                         apiHistory.add(
                             GeminiMessage(
@@ -1313,10 +1525,12 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                                 )
                             )
                             shoppingPriceState = interception.awaitingState
-                            _chatMessages.value = _chatMessages.value + ChatMessage(
-                                sender = MessageSender.ASSISTANT,
-                                text = interception.questionText
-                            )
+                            _chatMessages.update { list ->
+                                list.filterNot { it.id == streamMsgId } + ChatMessage(
+                                    sender = MessageSender.ASSISTANT,
+                                    text = interception.questionText
+                                )
+                            }
                             _isChatTyping.value = false
                             return@launch
                         }
@@ -1358,11 +1572,14 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                             allCalls = enrichedCalls,
                             hasPendingApiFunctionCall = true
                         )
-                        _chatMessages.value = _chatMessages.value + ChatMessage(
-                            sender = MessageSender.ASSISTANT,
-                            text = result.assistantText,
-                            actionProposal = proposal
-                        )
+                        _chatMessages.update { list ->
+                            val filtered = list.filterNot { it.id == streamMsgId }
+                            filtered + ChatMessage(
+                                sender = MessageSender.ASSISTANT,
+                                text = result.assistantText,
+                                actionProposal = proposal
+                            )
+                        }
 
                         // Keep raw model parts intact with thoughtSignature
                         apiHistory.add(
@@ -1376,6 +1593,11 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                         return@launch
                     }
                     is GeminiTurnResult.Error -> {
+                        // Clean up empty streaming placeholder on error
+                        _chatMessages.update { list ->
+                            list.filterNot { it.id == streamMsgId && it.text.isBlank() }
+                                .map { if (it.id == streamMsgId) it.copy(isStreaming = false) else it }
+                        }
                         // Rule 7: If API returns 400 for turn order, sanitize and retry ONCE transparently
                         if (result.isTurnOrderError && !isRetry) {
                             val fixed = GeminiHistorySanitizer.sanitize(apiHistory)

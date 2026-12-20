@@ -1,1 +1,1 @@
-Control de gastos personales, metas de ahorro y listas de compras con IA.
+Finanzas personales privadas, metas, compras e IA opcional multi-API.

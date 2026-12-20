@@ -38,10 +38,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
 
@@ -63,8 +65,8 @@ fun AjustesInterfazScreen(
             .background(palette.bg)
     ) {
         AjustesSubScreenTopBar(
-            title = "Preferencias de interfaz",
-            subtitle = "Estilo visual y vibración háptica",
+            title = stringResource(R.string.settings_interface_title),
+            subtitle = stringResource(R.string.iface_subtitle),
             palette = palette,
             onBack = onBack
         )
@@ -97,13 +99,13 @@ fun AjustesInterfazScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = "Estilo visual",
+                                    text = stringResource(R.string.iface_visual_style_title),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.t1
                                 )
                                 Text(
-                                    text = "Alterna entre Material You adaptativo y el estilo nativo",
+                                    text = stringResource(R.string.iface_visual_style_sub),
                                     fontSize = 13.sp,
                                     color = palette.t2
                                 )
@@ -115,13 +117,13 @@ fun AjustesInterfazScreen(
                         val styleOptions = listOf(
                             Triple(
                                 true,
-                                "Material You",
-                                "Colores adaptativos según tu sistema (el recuadro de IA mantiene su color)"
+                                stringResource(R.string.iface_material_you_title),
+                                stringResource(R.string.iface_material_you_desc)
                             ),
                             Triple(
                                 false,
-                                "Estilo nativo",
-                                "Azul oscuro clásico de Alcancía (#5B708B)"
+                                stringResource(R.string.iface_native_title),
+                                stringResource(R.string.iface_native_desc)
                             )
                         )
 
@@ -182,7 +184,7 @@ fun AjustesInterfazScreen(
                                                         color = palette.chipBg
                                                     ) {
                                                         Text(
-                                                            text = "Predeterminado",
+                                                            text = stringResource(R.string.iface_default_badge),
                                                             fontSize = 10.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             color = palette.chipLight,
@@ -218,7 +220,7 @@ fun AjustesInterfazScreen(
                         if (!supportsMaterialYou) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Tu dispositivo usa Android 11 o inferior: se aplica el azul oscuro nativo como respaldo automático.",
+                                text = stringResource(R.string.iface_android11_note),
                                 fontSize = 12.sp,
                                 color = palette.t2,
                                 lineHeight = 16.sp
@@ -246,14 +248,14 @@ fun AjustesInterfazScreen(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text(
-                                text = "Respuesta táctil y háptica",
+                                text = stringResource(R.string.iface_haptic_card_title),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.t1
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Sensación física y vibración al pulsar botones, guardar movimientos y completar metas.",
+                                text = stringResource(R.string.iface_haptic_card_desc),
                                 fontSize = 13.sp,
                                 color = palette.t2,
                                 lineHeight = 18.sp
@@ -281,13 +283,13 @@ fun AjustesInterfazScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = "Intensidad de vibración",
+                                    text = stringResource(R.string.iface_haptic_intensity_title),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.t1
                                 )
                                 Text(
-                                    text = "Elige la fuerza del toque táctil",
+                                    text = stringResource(R.string.iface_haptic_intensity_sub),
                                     fontSize = 13.sp,
                                     color = palette.t2
                                 )
@@ -297,10 +299,10 @@ fun AjustesInterfazScreen(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         val levels = listOf(
-                            Triple("OFF", "Desactivado", "Sin vibración al interactuar"),
-                            Triple("LOW", "Bajo", "Pulsación muy suave y casi imperceptible"),
-                            Triple("MEDIUM", "Medio", "Vibración nítida y agradable (estándar)"),
-                            Triple("HIGH", "Alto", "Confirmación táctil firme y pronunciada")
+                            Triple("OFF", stringResource(R.string.iface_haptic_off_title), stringResource(R.string.iface_haptic_off_desc)),
+                            Triple("LOW", stringResource(R.string.iface_haptic_low_title), stringResource(R.string.iface_haptic_low_desc)),
+                            Triple("MEDIUM", stringResource(R.string.iface_haptic_medium_title), stringResource(R.string.iface_haptic_medium_desc)),
+                            Triple("HIGH", stringResource(R.string.iface_haptic_high_title), stringResource(R.string.iface_haptic_high_desc))
                         )
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -367,7 +369,7 @@ fun AjustesInterfazScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Probar vibración actual", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.iface_test_vibration), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

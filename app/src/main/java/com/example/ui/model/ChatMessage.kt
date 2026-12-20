@@ -33,5 +33,6 @@ data class ChatMessage(
     val sender: MessageSender,
     val text: String = "",
     val actionProposal: ChatActionProposal? = null,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val isStreaming: Boolean = false
 )

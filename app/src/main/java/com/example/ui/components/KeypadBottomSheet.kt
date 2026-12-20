@@ -1,11 +1,26 @@
 package com.example.ui.components
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,22 +76,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.CategoryEntity
 import com.example.data.model.GoalEntity
 import com.example.data.model.TransactionEntity
+import com.example.ui.screens.InicioPalette
 import com.example.ui.theme.LocalExpenseColor
 import com.example.ui.theme.LocalIncomeColor
 import com.example.ui.theme.LocalNumberFontFamily
 import com.example.ui.theme.LocalSavingsColor
 import com.example.ui.theme.getCategoryColor
+import com.example.util.LocalAlcanciaHaptics
+import com.example.util.LocaleDateHelper
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -111,6 +135,7 @@ fun AddTransactionBottomSheet(
 ) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val languageCode = LocalConfiguration.current.locales[0].language
 
     val incomeColor = LocalIncomeColor.current
     val expenseColor = LocalExpenseColor.current
@@ -128,6 +153,11 @@ fun AddTransactionBottomSheet(
         initialType == "SAVINGS" || initialType == "SAVING_DEPOSIT" -> "SAVINGS"
         else -> "EXPENSE"
     }
+
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
+    val pickerPalette = keypadPickerPalette()
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     var mainTab by remember { mutableStateOf(initialMode) } // "EXPENSE", "INCOME", "SAVINGS"
     var savingSubtype by remember {
@@ -218,7 +248,7 @@ fun AddTransactionBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (initialTransaction != null) "Editar movimiento" else "Nuevo movimiento",
+                    text = stringResource(if (initialTransaction != null) R.string.keypad_edit_movement else R.string.keypad_new_movement),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -226,7 +256,7 @@ fun AddTransactionBottomSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Cerrar",
+                        contentDescription = stringResource(R.string.action_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -235,113 +265,126 @@ fun AddTransactionBottomSheet(
             Spacer(modifier = Modifier.height(12.dp))
 
             // 3-way Connected Segmented Tab Selector: Gasto | Ingreso | Ahorro
+            // 3-way Draggable + Tappable Segmented Selector: Gasto | Ingreso | Ahorro
+            val tabKeys = remember { listOf("EXPENSE", "INCOME", "SAVINGS") }
+            val currentTabIdx = tabKeys.indexOf(mainTab).coerceAtLeast(0)
+            val currentMainTabState by rememberUpdatedState(mainTab)
+            val hapticsState by rememberUpdatedState(alcanciaHaptics)
+            val indicatorColor by animateColorAsState(
+                targetValue = activeColor,
+                animationSpec = tween(durationMillis = 180),
+                label = "txn_tab_color"
+            )
+
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(4.dp)
+                        .pointerInput(Unit) {
+                            var lastDragIdx = -1
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    val segWidth = (size.width / 3f).coerceAtLeast(1f)
+                                    val idx = (offset.x / segWidth).toInt().coerceIn(0, 2)
+                                    lastDragIdx = tabKeys.indexOf(currentMainTabState).coerceAtLeast(0)
+                                    if (idx != lastDragIdx) {
+                                        lastDragIdx = idx
+                                        val nextTab = tabKeys[idx]
+                                        when (nextTab) {
+                                            "EXPENSE" -> hapticsState.press()
+                                            "INCOME" -> hapticsState.tick()
+                                            else -> hapticsState.longPress()
+                                        }
+                                        mainTab = nextTab
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    val segWidth = (size.width / 3f).coerceAtLeast(1f)
+                                    val idx = (change.position.x / segWidth).toInt().coerceIn(0, 2)
+                                    if (idx != lastDragIdx) {
+                                        lastDragIdx = idx
+                                        val nextTab = tabKeys[idx]
+                                        when (nextTab) {
+                                            "EXPENSE" -> hapticsState.press()
+                                            "INCOME" -> hapticsState.tick()
+                                            else -> hapticsState.longPress()
+                                        }
+                                        mainTab = nextTab
+                                    }
+                                },
+                                onDragEnd = { lastDragIdx = -1 },
+                                onDragCancel = { lastDragIdx = -1 }
+                            )
+                        }
                 ) {
-                    // Gasto
-                    val isExpense = mainTab == "EXPENSE"
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isExpense) expenseColor else Color.Transparent)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                mainTab = "EXPENSE"
-                            }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowDownward,
-                                contentDescription = null,
-                                tint = if (isExpense) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Gasto",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isExpense) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isExpense) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                    val segmentWidth = maxWidth / 3f
+                    val indicatorOffset by animateDpAsState(
+                        targetValue = segmentWidth * currentTabIdx,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "txn_tab_indicator_offset"
+                    )
 
-                    // Ingreso
-                    val isIncome = mainTab == "INCOME"
                     Box(
                         modifier = Modifier
-                            .weight(1f)
+                            .offset(x = indicatorOffset)
+                            .width(segmentWidth)
+                            .height(40.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(if (isIncome) incomeColor else Color.Transparent)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                mainTab = "INCOME"
-                            }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowUpward,
-                                contentDescription = null,
-                                tint = if (isIncome) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Ingreso",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isIncome) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isIncome) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                            .background(indicatorColor)
+                    )
 
-                    // Ahorro
-                    val isSavings = mainTab == "SAVINGS"
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isSavings) savingsColor else Color.Transparent)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                mainTab = "SAVINGS"
-                            }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Savings,
-                                contentDescription = null,
-                                tint = if (isSavings) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Ahorro",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSavings) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSavings) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        val isExpense = mainTab == "EXPENSE"
+                        val isIncome = mainTab == "INCOME"
+                        val isSavings = mainTab == "SAVINGS"
+
+                        SegmentedTabButton(
+                            label = stringResource(R.string.label_expense),
+                            icon = Icons.Default.ArrowDownward,
+                            selected = isExpense,
+                            onClick = {
+                                if (mainTab != "EXPENSE") {
+                                    alcanciaHaptics.press()
+                                    mainTab = "EXPENSE"
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        SegmentedTabButton(
+                            label = stringResource(R.string.label_income),
+                            icon = Icons.Default.ArrowUpward,
+                            selected = isIncome,
+                            onClick = {
+                                if (mainTab != "INCOME") {
+                                    alcanciaHaptics.tick()
+                                    mainTab = "INCOME"
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        SegmentedTabButton(
+                            label = stringResource(R.string.label_saving),
+                            icon = Icons.Default.Savings,
+                            selected = isSavings,
+                            onClick = {
+                                if (mainTab != "SAVINGS") {
+                                    alcanciaHaptics.longPress()
+                                    mainTab = "SAVINGS"
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -353,33 +396,25 @@ fun AddTransactionBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
+                    SavingsSubtypePill(
+                        label = stringResource(R.string.keypad_deposit_pill),
                         selected = savingSubtype == "DEPOSIT",
+                        accentColor = savingsColor,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             savingSubtype = "DEPOSIT"
                         },
-                        label = { Text("Aporte (guardar)", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = savingsColor.copy(alpha = 0.2f),
-                            selectedLabelColor = savingsColor
-                        )
+                        modifier = Modifier.weight(1f)
                     )
-                    FilterChip(
+                    SavingsSubtypePill(
+                        label = stringResource(R.string.keypad_withdraw_pill),
                         selected = savingSubtype == "WITHDRAW",
+                        accentColor = savingsColor,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             savingSubtype = "WITHDRAW"
                         },
-                        label = { Text("Retiro (sacar)", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = savingsColor.copy(alpha = 0.2f),
-                            selectedLabelColor = savingsColor
-                        )
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
@@ -396,7 +431,7 @@ fun AddTransactionBottomSheet(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "Aún no tienes metas creadas",
+                                text = stringResource(R.string.keypad_no_goals),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -412,14 +447,14 @@ fun AddTransactionBottomSheet(
                                 ) {
                                     Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Crear primera meta", maxLines = 1, softWrap = false)
+                                    Text(stringResource(R.string.keypad_create_first_goal), maxLines = 1, softWrap = false)
                                 }
                             }
                         }
                     }
                 } else {
                     Text(
-                        text = "Selecciona la meta:",
+                        text = stringResource(R.string.keypad_select_goal),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -460,16 +495,26 @@ fun AddTransactionBottomSheet(
                 "SAVINGS" -> if (savingSubtype == "WITHDRAW") "+" else "-"
                 else -> "-"
             }
-            Text(
-                text = "$prefixSign$currencySymbol$amountString",
-                style = MaterialTheme.typography.displayLarge.copy(fontFamily = numberFont),
-                fontWeight = FontWeight.Bold,
-                color = activeColor,
-                textAlign = TextAlign.Center,
+            AnimatedContent(
+                targetState = "$prefixSign$currencySymbol$amountString",
+                transitionSpec = {
+                    (fadeIn(tween(110)) + slideInVertically(tween(120)) { it / 4 } + scaleIn(tween(120), initialScale = 0.96f)) togetherWith
+                        fadeOut(tween(80))
+                },
+                label = "keypad_amount_anim",
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("keypad_amount_display")
-            )
+            ) { displayed ->
+                Text(
+                    text = displayed,
+                    style = MaterialTheme.typography.displayLarge.copy(fontFamily = numberFont),
+                    fontWeight = FontWeight.Bold,
+                    color = activeColor,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -498,58 +543,40 @@ fun AddTransactionBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             for (key in row) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(52.dp)
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            when (key) {
-                                                "DEL" -> {
-                                                    amountString = if (amountString.length > 1) {
-                                                        amountString.dropLast(1)
-                                                    } else {
-                                                        "0"
-                                                    }
+                                ElasticKeypadKey(
+                                    keyLabel = key,
+                                    numberFont = numberFont,
+                                    onClick = {
+                                        alcanciaHaptics.tick()
+                                        when (key) {
+                                            "DEL" -> {
+                                                amountString = if (amountString.length > 1) {
+                                                    amountString.dropLast(1)
+                                                } else {
+                                                    "0"
                                                 }
-                                                "." -> {
-                                                    if (!amountString.contains(".")) {
-                                                        amountString += "."
-                                                    }
+                                            }
+                                            "." -> {
+                                                if (!amountString.contains(".")) {
+                                                    amountString += "."
                                                 }
-                                                else -> {
-                                                    if (amountString == "0") {
-                                                        amountString = key
-                                                    } else {
-                                                        val parts = amountString.split(".")
-                                                        if (parts.size <= 1 || parts[1].length < 2) {
-                                                            amountString += key
-                                                        }
+                                            }
+                                            else -> {
+                                                if (amountString == "0") {
+                                                    amountString = key
+                                                } else {
+                                                    val parts = amountString.split(".")
+                                                    if (parts.size <= 1 || parts[1].length < 2) {
+                                                        amountString += key
                                                     }
                                                 }
                                             }
                                         }
-                                        .testTag("keypad_$key"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (key == "DEL") {
-                                        Icon(
-                                            imageVector = Icons.Default.Backspace,
-                                            contentDescription = "Borrar",
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    } else {
-                                        Text(
-                                            text = key,
-                                            style = MaterialTheme.typography.headlineMedium.copy(fontFamily = numberFont),
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("keypad_$key")
+                                )
                             }
                         }
                     }
@@ -561,10 +588,13 @@ fun AddTransactionBottomSheet(
             OutlinedTextField(
                 value = noteText,
                 onValueChange = { noteText = it },
-                label = { Text("Nota (opcional)") },
+                label = { Text(stringResource(R.string.goals_note_optional)) },
                 placeholder = {
                     Text(
-                        if (mainTab == "SAVINGS") "Ej. Ahorro quincenal" else "Ej. Despensa, salario, etc."
+                        stringResource(
+                            if (mainTab == "SAVINGS") R.string.keypad_note_placeholder_savings
+                            else R.string.keypad_note_placeholder_default
+                        )
                     )
                 },
                 leadingIcon = {
@@ -584,7 +614,7 @@ fun AddTransactionBottomSheet(
 
             // Selector de fecha y Hora
             Text(
-                text = "Fecha y hora",
+                text = stringResource(R.string.keypad_date_and_time),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -627,7 +657,7 @@ fun AddTransactionBottomSheet(
                         }
                         selectedDateMillis = todayCal.timeInMillis
                     },
-                    label = { Text("Hoy", maxLines = 1, softWrap = false) },
+                    label = { Text(stringResource(R.string.action_today), maxLines = 1, softWrap = false) },
                     shape = RoundedCornerShape(16.dp)
                 )
 
@@ -642,29 +672,15 @@ fun AddTransactionBottomSheet(
                         }
                         selectedDateMillis = yestCal.timeInMillis
                     },
-                    label = { Text("Ayer", maxLines = 1, softWrap = false) },
+                    label = { Text(stringResource(R.string.action_yesterday), maxLines = 1, softWrap = false) },
                     shape = RoundedCornerShape(16.dp)
                 )
 
                 FilterChip(
                     selected = isCustomDate,
                     onClick = {
-                        val cal = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
-                        DatePickerDialog(
-                            context,
-                            { _, year, month, dayOfMonth ->
-                                val newCal = Calendar.getInstance().apply {
-                                    timeInMillis = selectedDateMillis
-                                    set(Calendar.YEAR, year)
-                                    set(Calendar.MONTH, month)
-                                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                                }
-                                selectedDateMillis = newCal.timeInMillis
-                            },
-                            cal.get(Calendar.YEAR),
-                            cal.get(Calendar.MONTH),
-                            cal.get(Calendar.DAY_OF_MONTH)
-                        ).show()
+                        alcanciaHaptics.tick()
+                        showDatePicker = true
                     },
                     leadingIcon = {
                         Icon(
@@ -675,45 +691,21 @@ fun AddTransactionBottomSheet(
                     },
                     label = {
                         val labelText = if (isCustomDate) {
-                            SimpleDateFormat("d MMM yyyy", Locale("es", "MX")).format(Date(selectedDateMillis))
+                            LocaleDateHelper.formatShortDate(selectedDateMillis, languageCode)
                         } else {
-                            "Otra fecha"
+                            stringResource(R.string.keypad_other_date)
                         }
                         Text(labelText, maxLines = 1, softWrap = false)
                     },
                     shape = RoundedCornerShape(16.dp)
                 )
 
-                // Chip: Hora (opcional)
+                // Chip: Hora (opcional) - formato 12h AM/PM
                 FilterChip(
                     selected = selectedTimeString != null,
                     onClick = {
-                        val cal = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
-                        val currentHour = if (selectedTimeString != null) {
-                            selectedTimeString!!.split(":").firstOrNull()?.toIntOrNull() ?: cal.get(Calendar.HOUR_OF_DAY)
-                        } else cal.get(Calendar.HOUR_OF_DAY)
-                        val currentMinute = if (selectedTimeString != null) {
-                            selectedTimeString!!.split(":").getOrNull(1)?.toIntOrNull() ?: cal.get(Calendar.MINUTE)
-                        } else cal.get(Calendar.MINUTE)
-
-                        TimePickerDialog(
-                            context,
-                            { _, hourOfDay, minute ->
-                                val timeStr = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
-                                selectedTimeString = timeStr
-                                val newCal = Calendar.getInstance().apply {
-                                    timeInMillis = selectedDateMillis
-                                    set(Calendar.HOUR_OF_DAY, hourOfDay)
-                                    set(Calendar.MINUTE, minute)
-                                    set(Calendar.SECOND, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }
-                                selectedDateMillis = newCal.timeInMillis
-                            },
-                            currentHour,
-                            currentMinute,
-                            true
-                        ).show()
+                        alcanciaHaptics.tick()
+                        showTimePicker = true
                     },
                     leadingIcon = {
                         Icon(
@@ -726,16 +718,23 @@ fun AddTransactionBottomSheet(
                         {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Quitar hora",
+                                contentDescription = stringResource(R.string.keypad_remove_time),
                                 modifier = Modifier
                                     .size(14.dp)
-                                    .clickable { selectedTimeString = null }
+                                    .clickable {
+                                        alcanciaHaptics.tick()
+                                        selectedTimeString = null
+                                    }
                             )
                         }
                     } else null,
                     label = {
                         Text(
-                            text = if (selectedTimeString != null) selectedTimeString!! else "Hora (opcional)",
+                            text = if (selectedTimeString != null) {
+                                TimeFormatUtils.format12HourFromStorage(selectedTimeString!!)
+                            } else {
+                                stringResource(R.string.keypad_time_optional)
+                            },
                             maxLines = 1,
                             softWrap = false
                         )
@@ -749,7 +748,7 @@ fun AddTransactionBottomSheet(
 
                 // Repetir: No repetir, Diario, Semanal, Mensual, Personalizado
                 Text(
-                    text = "Repetir",
+                    text = stringResource(R.string.keypad_repeat_label),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -757,11 +756,11 @@ fun AddTransactionBottomSheet(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 val repeatOptions = listOf(
-                    "NONE" to "No repetir",
-                    "DAILY" to "Diario",
-                    "WEEKLY" to "Semanal",
-                    "MONTHLY" to "Mensual",
-                    "CUSTOM" to "Personalizado"
+                    "NONE" to stringResource(R.string.keypad_repeat_none),
+                    "DAILY" to stringResource(R.string.keypad_repeat_daily),
+                    "WEEKLY" to stringResource(R.string.keypad_repeat_weekly),
+                    "MONTHLY" to stringResource(R.string.keypad_repeat_monthly),
+                    "CUSTOM" to stringResource(R.string.keypad_repeat_custom)
                 )
 
                 Row(
@@ -811,7 +810,7 @@ fun AddTransactionBottomSheet(
             Button(
                 onClick = {
                     if (isSaveEnabled) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        alcanciaHaptics.confirm()
                         val finalType = when (mainTab) {
                             "INCOME" -> "INCOME"
                             "SAVINGS" -> if (savingSubtype == "WITHDRAW") "SAVING_WITHDRAW" else "SAVING_DEPOSIT"
@@ -842,10 +841,12 @@ fun AddTransactionBottomSheet(
                 )
             ) {
                 val buttonLabel = when {
-                    initialTransaction != null -> "Guardar cambios"
-                    mainTab == "INCOME" -> "Guardar ingreso"
-                    mainTab == "SAVINGS" -> if (savingSubtype == "WITHDRAW") "Retirar del ahorro" else "Aportar al ahorro"
-                    else -> "Guardar gasto"
+                    initialTransaction != null -> stringResource(R.string.action_save_changes)
+                    mainTab == "INCOME" -> stringResource(R.string.keypad_save_income)
+                    mainTab == "SAVINGS" -> stringResource(
+                        if (savingSubtype == "WITHDRAW") R.string.keypad_save_withdraw else R.string.keypad_save_deposit
+                    )
+                    else -> stringResource(R.string.keypad_save_expense)
                 }
                 Text(
                     text = buttonLabel,
@@ -856,6 +857,262 @@ fun AddTransactionBottomSheet(
                     softWrap = false
                 )
             }
+        }
+    }
+
+    if (showDatePicker) {
+        CustomDatePickerSheet(
+            initialDateMillis = selectedDateMillis,
+            palette = pickerPalette,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { year, month, dayOfMonth ->
+                val newCal = Calendar.getInstance().apply {
+                    timeInMillis = selectedDateMillis
+                    set(Calendar.YEAR, year)
+                    set(Calendar.MONTH, month)
+                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
+                }
+                selectedDateMillis = newCal.timeInMillis
+                showDatePicker = false
+            }
+        )
+    }
+
+    if (showTimePicker) {
+        val cal = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
+        val currentHour = if (selectedTimeString != null) {
+            selectedTimeString!!.split(":").firstOrNull()?.toIntOrNull() ?: cal.get(Calendar.HOUR_OF_DAY)
+        } else cal.get(Calendar.HOUR_OF_DAY)
+        val currentMinute = if (selectedTimeString != null) {
+            selectedTimeString!!.split(":").getOrNull(1)?.toIntOrNull() ?: cal.get(Calendar.MINUTE)
+        } else cal.get(Calendar.MINUTE)
+
+        CustomTimePickerSheet(
+            initialHour24 = currentHour,
+            initialMinute = currentMinute,
+            palette = pickerPalette,
+            onDismiss = { showTimePicker = false },
+            onConfirm = { hourOfDay, minute ->
+                selectedTimeString = TimeFormatUtils.format24HourStorage(hourOfDay, minute)
+                val newCal = Calendar.getInstance().apply {
+                    timeInMillis = selectedDateMillis
+                    set(Calendar.HOUR_OF_DAY, hourOfDay)
+                    set(Calendar.MINUTE, minute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                selectedDateMillis = newCal.timeInMillis
+                showTimePicker = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun keypadPickerPalette(): InicioPalette.Colors {
+    val cs = MaterialTheme.colorScheme
+    return InicioPalette.Colors(
+        bg = cs.background,
+        s1 = cs.surfaceContainerLow,
+        s2 = cs.surfaceContainer,
+        s3 = cs.surfaceContainerHigh,
+        brand = cs.primary,
+        onBrand = cs.onPrimary,
+        accent = cs.primary,
+        ingreso = LocalIncomeColor.current,
+        gasto = LocalExpenseColor.current,
+        ahorro = LocalSavingsColor.current,
+        t1 = cs.onSurface,
+        t2 = cs.onSurfaceVariant,
+        chipBg = cs.secondaryContainer,
+        chipLight = cs.onSecondaryContainer,
+        ringTrack = cs.surfaceContainerHighest,
+        navPillActive = cs.secondaryContainer,
+        inactiveBlueGray = cs.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun SegmentedTabButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "txn_seg_scale"
+    )
+    val contentTint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = if (isPressed) 0.86f else 1f
+            }
+            .clip(RoundedCornerShape(50))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentTint,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = contentTint,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun SavingsSubtypePill(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "savings_subtype_scale"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            selected && isPressed -> accentColor.copy(alpha = 0.28f)
+            selected -> accentColor.copy(alpha = 0.20f)
+            isPressed -> MaterialTheme.colorScheme.surfaceContainerHighest
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = tween(durationMillis = 90),
+        label = "savings_subtype_bg"
+    )
+    val borderColor = if (selected) accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val labelColor = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Box(
+        modifier = modifier
+            .height(44.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(14.dp))
+            .background(containerColor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(14.dp),
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, borderColor)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = labelColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ElasticKeypadKey(
+    keyLabel: String,
+    numberFont: androidx.compose.ui.text.font.FontFamily,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "keypad_key_scale"
+    )
+    val keyBg by animateColorAsState(
+        targetValue = if (isPressed) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        animationSpec = tween(durationMillis = 80),
+        label = "keypad_key_bg"
+    )
+
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(18.dp))
+            .background(keyBg)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (keyLabel == "DEL") {
+            Icon(
+                imageVector = Icons.Default.Backspace,
+                contentDescription = stringResource(R.string.action_delete),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp)
+            )
+        } else {
+            Text(
+                text = keyLabel,
+                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = numberFont),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
@@ -875,7 +1132,8 @@ fun CustomRepeatMonthGrid(
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(14.dp)
     ) {
-        val headers = listOf("L", "M", "M", "J", "V", "S", "D")
+        val languageCode = LocalConfiguration.current.locales[0].language
+        val headers = remember(languageCode) { LocaleDateHelper.weekdayInitialsMondayFirst(languageCode) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceAround
@@ -932,9 +1190,9 @@ fun CustomRepeatMonthGrid(
         Spacer(modifier = Modifier.height(10.dp))
 
         val summaryText = if (selectedDays.isEmpty()) {
-            "Selecciona al menos un día del mes"
+            stringResource(R.string.keypad_repeat_hint_empty)
         } else {
-            "Se repetirá los días ${selectedDays.sorted().joinToString(", ")}"
+            stringResource(R.string.keypad_repeat_hint_days_fmt, selectedDays.sorted().joinToString(", "))
         }
         Text(
             text = summaryText,
@@ -967,6 +1225,7 @@ fun RegisterShoppingExpenseSheet(
 ) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val languageCode = LocalConfiguration.current.locales[0].language
     val expenseColor = LocalExpenseColor.current
     val numberFont = LocalNumberFontFamily.current
 
@@ -975,7 +1234,9 @@ fun RegisterShoppingExpenseSheet(
         mutableStateOf(if (hasPurchased) "PURCHASED" else "ALL")
     }
 
-    var noteText by remember { mutableStateOf("Compras: $listName") }
+    var noteText by remember(listName) {
+        mutableStateOf(context.getString(R.string.keypad_register_default_note_fmt, listName))
+    }
     var selectedDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var selectedTimeString by remember { mutableStateOf<String?>(null) }
     var repeatOption by remember { mutableStateOf("NONE") }
@@ -1010,13 +1271,13 @@ fun RegisterShoppingExpenseSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Registrar como gasto",
+                    text = stringResource(R.string.shopping_register_expense),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 IconButton(onClick = onDismiss) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = "Cerrar")
+                    Icon(imageVector = Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
                 }
             }
 
@@ -1053,7 +1314,7 @@ fun RegisterShoppingExpenseSheet(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Solo lo comprado",
+                            text = stringResource(R.string.keypad_register_purchased),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isPurchasedSelected) FontWeight.Bold else FontWeight.Medium,
                             color = if (purchasedEnabled) {
@@ -1097,7 +1358,7 @@ fun RegisterShoppingExpenseSheet(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Toda la lista",
+                            text = stringResource(R.string.keypad_register_all),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium,
                             color = if (isAllSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -1136,7 +1397,7 @@ fun RegisterShoppingExpenseSheet(
             OutlinedTextField(
                 value = noteText,
                 onValueChange = { noteText = it },
-                label = { Text("Nota") },
+                label = { Text(stringResource(R.string.keypad_note_label)) },
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1145,7 +1406,7 @@ fun RegisterShoppingExpenseSheet(
 
             // Fecha y hora
             Text(
-                text = "Fecha y hora",
+                text = stringResource(R.string.keypad_date_and_time),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -1169,6 +1430,8 @@ fun RegisterShoppingExpenseSheet(
             val isYesterday = dayFormat.format(Date(selectedDateMillis)) == dayFormat.format(Date(yesterdayMillis))
             val isCustomDate = !isToday && !isYesterday
 
+            val alcanciaHaptics = LocalAlcanciaHaptics.current
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1179,6 +1442,7 @@ fun RegisterShoppingExpenseSheet(
                 FilterChip(
                     selected = isToday,
                     onClick = {
+                        alcanciaHaptics.tick()
                         val currentCal = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
                         val todayCal = Calendar.getInstance().apply {
                             set(Calendar.HOUR_OF_DAY, currentCal.get(Calendar.HOUR_OF_DAY))
@@ -1186,13 +1450,14 @@ fun RegisterShoppingExpenseSheet(
                         }
                         selectedDateMillis = todayCal.timeInMillis
                     },
-                    label = { Text("Hoy", maxLines = 1, softWrap = false) },
+                    label = { Text(stringResource(R.string.action_today), maxLines = 1, softWrap = false) },
                     shape = RoundedCornerShape(16.dp)
                 )
 
                 FilterChip(
                     selected = isYesterday,
                     onClick = {
+                        alcanciaHaptics.tick()
                         val currentCal = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
                         val yestCal = Calendar.getInstance().apply {
                             add(Calendar.DAY_OF_YEAR, -1)
@@ -1201,74 +1466,40 @@ fun RegisterShoppingExpenseSheet(
                         }
                         selectedDateMillis = yestCal.timeInMillis
                     },
-                    label = { Text("Ayer", maxLines = 1, softWrap = false) },
+                    label = { Text(stringResource(R.string.action_yesterday), maxLines = 1, softWrap = false) },
                     shape = RoundedCornerShape(16.dp)
                 )
+
+                val shopPickerPalette = keypadPickerPalette()
+                var showShopDatePicker by remember { mutableStateOf(false) }
+                var showShopTimePicker by remember { mutableStateOf(false) }
 
                 FilterChip(
                     selected = isCustomDate,
                     onClick = {
-                        val cal = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
-                        DatePickerDialog(
-                            context,
-                            { _, year, month, dayOfMonth ->
-                                val newCal = Calendar.getInstance().apply {
-                                    timeInMillis = selectedDateMillis
-                                    set(Calendar.YEAR, year)
-                                    set(Calendar.MONTH, month)
-                                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                                }
-                                selectedDateMillis = newCal.timeInMillis
-                            },
-                            cal.get(Calendar.YEAR),
-                            cal.get(Calendar.MONTH),
-                            cal.get(Calendar.DAY_OF_MONTH)
-                        ).show()
+                        alcanciaHaptics.tick()
+                        showShopDatePicker = true
                     },
                     leadingIcon = {
                         Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                     },
                     label = {
                         val labelText = if (isCustomDate) {
-                            SimpleDateFormat("d MMM yyyy", Locale("es", "MX")).format(Date(selectedDateMillis))
+                            LocaleDateHelper.formatShortDate(selectedDateMillis, languageCode)
                         } else {
-                            "Otra fecha"
+                            stringResource(R.string.keypad_other_date)
                         }
                         Text(labelText, maxLines = 1, softWrap = false)
                     },
                     shape = RoundedCornerShape(16.dp)
                 )
 
-                // Chip: Hora (opcional)
+                // Chip: Hora (opcional) - formato 12h AM/PM
                 FilterChip(
                     selected = selectedTimeString != null,
                     onClick = {
-                        val cal = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
-                        val currentHour = if (selectedTimeString != null) {
-                            selectedTimeString!!.split(":").firstOrNull()?.toIntOrNull() ?: cal.get(Calendar.HOUR_OF_DAY)
-                        } else cal.get(Calendar.HOUR_OF_DAY)
-                        val currentMinute = if (selectedTimeString != null) {
-                            selectedTimeString!!.split(":").getOrNull(1)?.toIntOrNull() ?: cal.get(Calendar.MINUTE)
-                        } else cal.get(Calendar.MINUTE)
-
-                        TimePickerDialog(
-                            context,
-                            { _, hourOfDay, minute ->
-                                val timeStr = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
-                                selectedTimeString = timeStr
-                                val newCal = Calendar.getInstance().apply {
-                                    timeInMillis = selectedDateMillis
-                                    set(Calendar.HOUR_OF_DAY, hourOfDay)
-                                    set(Calendar.MINUTE, minute)
-                                    set(Calendar.SECOND, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }
-                                selectedDateMillis = newCal.timeInMillis
-                            },
-                            currentHour,
-                            currentMinute,
-                            true
-                        ).show()
+                        alcanciaHaptics.tick()
+                        showShopTimePicker = true
                     },
                     leadingIcon = {
                         Icon(
@@ -1281,22 +1512,76 @@ fun RegisterShoppingExpenseSheet(
                         {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Quitar hora",
+                                contentDescription = stringResource(R.string.keypad_remove_time),
                                 modifier = Modifier
                                     .size(14.dp)
-                                    .clickable { selectedTimeString = null }
+                                    .clickable {
+                                        alcanciaHaptics.tick()
+                                        selectedTimeString = null
+                                    }
                             )
                         }
                     } else null,
                     label = {
                         Text(
-                            text = if (selectedTimeString != null) selectedTimeString!! else "Hora (opcional)",
+                            text = if (selectedTimeString != null) {
+                                TimeFormatUtils.format12HourFromStorage(selectedTimeString!!)
+                            } else {
+                                stringResource(R.string.keypad_time_optional)
+                            },
                             maxLines = 1,
                             softWrap = false
                         )
                     },
                     shape = RoundedCornerShape(16.dp)
                 )
+
+                if (showShopDatePicker) {
+                    CustomDatePickerSheet(
+                        initialDateMillis = selectedDateMillis,
+                        palette = shopPickerPalette,
+                        onDismiss = { showShopDatePicker = false },
+                        onConfirm = { year, month, dayOfMonth ->
+                            val newCal = Calendar.getInstance().apply {
+                                timeInMillis = selectedDateMillis
+                                set(Calendar.YEAR, year)
+                                set(Calendar.MONTH, month)
+                                set(Calendar.DAY_OF_MONTH, dayOfMonth)
+                            }
+                            selectedDateMillis = newCal.timeInMillis
+                            showShopDatePicker = false
+                        }
+                    )
+                }
+
+                if (showShopTimePicker) {
+                    val cal = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
+                    val currentHour = if (selectedTimeString != null) {
+                        selectedTimeString!!.split(":").firstOrNull()?.toIntOrNull() ?: cal.get(Calendar.HOUR_OF_DAY)
+                    } else cal.get(Calendar.HOUR_OF_DAY)
+                    val currentMinute = if (selectedTimeString != null) {
+                        selectedTimeString!!.split(":").getOrNull(1)?.toIntOrNull() ?: cal.get(Calendar.MINUTE)
+                    } else cal.get(Calendar.MINUTE)
+
+                    CustomTimePickerSheet(
+                        initialHour24 = currentHour,
+                        initialMinute = currentMinute,
+                        palette = shopPickerPalette,
+                        onDismiss = { showShopTimePicker = false },
+                        onConfirm = { hourOfDay, minute ->
+                            selectedTimeString = TimeFormatUtils.format24HourStorage(hourOfDay, minute)
+                            val newCal = Calendar.getInstance().apply {
+                                timeInMillis = selectedDateMillis
+                                set(Calendar.HOUR_OF_DAY, hourOfDay)
+                                set(Calendar.MINUTE, minute)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }
+                            selectedDateMillis = newCal.timeInMillis
+                            showShopTimePicker = false
+                        }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -1304,7 +1589,7 @@ fun RegisterShoppingExpenseSheet(
             Button(
                 onClick = {
                     if (amountToRegister > 0.0) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        alcanciaHaptics.confirm()
                         onSave(amountToRegister, null, noteText, selectedDateMillis, repeatOption, selectedTimeString)
                     }
                 },
@@ -1316,7 +1601,7 @@ fun RegisterShoppingExpenseSheet(
                 colors = ButtonDefaults.buttonColors(containerColor = expenseColor)
             ) {
                 Text(
-                    text = "Registrar como gasto",
+                    text = stringResource(R.string.shopping_register_expense),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,

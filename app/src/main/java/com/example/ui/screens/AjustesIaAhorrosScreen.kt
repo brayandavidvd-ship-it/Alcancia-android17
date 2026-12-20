@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.OpenInNew
@@ -60,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -67,9 +71,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.security.AiProvider
+import com.example.data.security.AppPreferences
+import com.example.data.service.CloudAiService
 import com.example.data.service.GeminiService
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
+import com.example.util.LocalAlcanciaHaptics
 import kotlinx.coroutines.launch
 
 @Composable
@@ -80,36 +89,68 @@ fun AjustesIaAhorrosScreen(
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val haptics = LocalAlcanciaHaptics.current
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
+    val activeProvider by viewModel.activeAiProvider.collectAsStateWithLifecycle()
+    val openAiBaseUrl by viewModel.openAiBaseUrl.collectAsStateWithLifecycle()
+    val openAiModel by viewModel.openAiModel.collectAsStateWithLifecycle()
+    val openRouterModel by viewModel.openRouterModel.collectAsStateWithLifecycle()
+
     val palette = resolveInicioPalette(settings)
     val isCompact = LocalIsCompactDensity.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var cloudModelInput by remember(settings.cloudAiModel) {
-        mutableStateOf(settings.cloudAiModel)
+    var apiKeyInput by remember(activeProvider) {
+        mutableStateOf(viewModel.getApiKey(activeProvider))
     }
-    var apiKeyInput by remember {
-        mutableStateOf(viewModel.getGeminiApiKey())
+    var endpointInput by remember(activeProvider, openAiBaseUrl) {
+        mutableStateOf(openAiBaseUrl)
     }
-    var showApiKey by remember { mutableStateOf(false) }
+    var modelInput by remember(activeProvider, settings.cloudAiModel, openAiModel, openRouterModel) {
+        mutableStateOf(
+            when (activeProvider) {
+                AiProvider.GEMINI -> settings.cloudAiModel
+                AiProvider.OPENAI_COMPATIBLE -> openAiModel
+                AiProvider.OPENROUTER -> openRouterModel
+            }
+        )
+    }
+    var showApiKey by remember(activeProvider) { mutableStateOf(false) }
     var showConsentDialog by remember { mutableStateOf(false) }
 
     var isTestingCloudConnection by remember { mutableStateOf(false) }
-    var cloudSuccessMessage by remember { mutableStateOf<String?>(null) }
-    var cloudErrorMessage by remember { mutableStateOf<String?>(null) }
+    var cloudSuccessMessage by remember(activeProvider) { mutableStateOf<String?>(null) }
+    var cloudErrorMessage by remember(activeProvider) { mutableStateOf<String?>(null) }
+    var endpointValidationError by remember(activeProvider) { mutableStateOf<String?>(null) }
 
-    fun saveCloudConfig(
+    fun persistProviderConfig(
         enabled: Boolean = settings.isCloudAiEnabled,
         consentAccepted: Boolean = settings.cloudAiConsentAccepted
     ) {
-        viewModel.saveGeminiApiKey(apiKeyInput)
-        viewModel.setCloudAiConfig(
-            enabled = enabled,
-            consentAccepted = consentAccepted,
-            model = cloudModelInput
-        )
+        viewModel.saveApiKey(activeProvider, apiKeyInput)
+        when (activeProvider) {
+            AiProvider.GEMINI -> {
+                viewModel.setCloudAiConfig(
+                    enabled = enabled,
+                    consentAccepted = consentAccepted,
+                    model = modelInput
+                )
+            }
+            AiProvider.OPENAI_COMPATIBLE -> {
+                viewModel.setOpenAiConfig(endpointInput, modelInput)
+                viewModel.setCloudAiEnabled(enabled, consentAccepted)
+            }
+            AiProvider.OPENROUTER -> {
+                viewModel.setOpenRouterModel(modelInput)
+                viewModel.setCloudAiEnabled(enabled, consentAccepted)
+            }
+        }
     }
+
+    val enabledSnackbarText = stringResource(R.string.ai_enabled_snackbar, activeProvider.displayName)
+    val disabledSnackbarText = stringResource(R.string.ai_disabled_snackbar)
+    val testFallbackError = stringResource(R.string.ai_test_error_fallback)
 
     if (showConsentDialog) {
         AlertDialog(
@@ -127,14 +168,14 @@ fun AjustesIaAhorrosScreen(
             },
             title = {
                 Text(
-                    text = "Aviso de IA en la nube",
+                    text = stringResource(R.string.ai_consent_title),
                     fontWeight = FontWeight.Bold,
                     color = palette.t1
                 )
             },
             text = {
                 Text(
-                    text = "Para responderte, los mensajes que escribas y los datos de la app necesarios para tu pregunta se enviarán a la nube de Google. Activa esto solo si estás de acuerdo.",
+                    text = stringResource(R.string.ai_consent_body, activeProvider.displayName),
                     fontSize = 14.sp,
                     color = palette.t2,
                     lineHeight = 20.sp
@@ -144,28 +185,30 @@ fun AjustesIaAhorrosScreen(
                 Button(
                     onClick = {
                         showConsentDialog = false
-                        saveCloudConfig(enabled = true, consentAccepted = true)
+                        haptics.confirm()
+                        persistProviderConfig(enabled = true, consentAccepted = true)
                         scope.launch {
-                            snackbarHostState.showSnackbar("IA en la nube activada. Se mostrará el botón ✨ en tus pantallas principales.")
+                            snackbarHostState.showSnackbar(enabledSnackbarText)
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.brand,
                         contentColor = palette.onBrand
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("ai_consent_accept_button")
                 ) {
-                    Text("Aceptar")
+                    Text(stringResource(R.string.action_accept))
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = {
                         showConsentDialog = false
-                        saveCloudConfig(enabled = false, consentAccepted = false)
+                        persistProviderConfig(enabled = false, consentAccepted = false)
                     }
                 ) {
-                    Text("Cancelar", color = palette.t2)
+                    Text(stringResource(R.string.action_cancel), color = palette.t2)
                 }
             }
         )
@@ -185,8 +228,8 @@ fun AjustesIaAhorrosScreen(
         },
         topBar = {
             AjustesSubScreenTopBar(
-                title = "IA de ahorros",
-                subtitle = "Asistente en la nube (Gemini)",
+                title = stringResource(R.string.settings_ai_title),
+                subtitle = stringResource(R.string.settings_ai_subtitle),
                 palette = palette,
                 onBack = onBack
             )
@@ -217,7 +260,7 @@ fun AjustesIaAhorrosScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "IA EN LA NUBE (GEMINI)",
+                        text = stringResource(R.string.ai_section_header),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.ahorro,
@@ -256,16 +299,16 @@ fun AjustesIaAhorrosScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = "Usar IA en la nube",
+                                    text = stringResource(R.string.ai_enable_title),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.t1
                                 )
                                 Text(
                                     text = if (settings.isCloudAiEnabled && settings.cloudAiConsentAccepted) {
-                                        "Asistente Gemini activo"
+                                        stringResource(R.string.ai_active_provider_fmt, activeProvider.displayName)
                                     } else {
-                                        "Apagado por defecto"
+                                        stringResource(R.string.ai_disabled_default)
                                     },
                                     fontSize = 13.sp,
                                     color = palette.t2
@@ -280,9 +323,9 @@ fun AjustesIaAhorrosScreen(
                                 if (isChecked) {
                                     showConsentDialog = true
                                 } else {
-                                    saveCloudConfig(enabled = false, consentAccepted = false)
+                                    persistProviderConfig(enabled = false, consentAccepted = false)
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("IA en la nube desactivada.")
+                                        snackbarHostState.showSnackbar(disabledSnackbarText)
                                     }
                                 }
                             },
@@ -292,7 +335,81 @@ fun AjustesIaAhorrosScreen(
                 }
             }
 
-            // Credenciales, modelo y prueba de conexión
+            // Selector de proveedor Multi-API
+            item {
+                AjustesPaletteCard(palette = palette) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AjustesIconBadge(
+                                icon = Icons.Default.Hub,
+                                containerColor = palette.s2,
+                                iconTint = palette.accent,
+                                size = 42.dp,
+                                iconSize = 20.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.ai_provider_title),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.t1
+                                )
+                                Text(
+                                    text = stringResource(R.string.ai_provider_subtitle),
+                                    fontSize = 13.sp,
+                                    color = palette.t2
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val chipColors = ajustesChipColors(palette)
+                            for (provider in AiProvider.entries) {
+                                val selected = activeProvider == provider
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        if (!selected) {
+                                            haptics.tick()
+                                            viewModel.setActiveAiProvider(provider)
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = provider.displayName,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    },
+                                    colors = chipColors,
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = palette.s3,
+                                        selectedBorderColor = palette.accent
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.testTag("ai_provider_${provider.id.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Credenciales, endpoint (si OpenAI compatible), modelo y prueba de conexión
             item {
                 AjustesPaletteCard(palette = palette) {
                     Column(
@@ -311,13 +428,13 @@ fun AjustesIaAhorrosScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = "Credenciales y modelo de Gemini",
+                                    text = stringResource(R.string.ai_credentials_title),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.t1
                                 )
                                 Text(
-                                    text = "Almacenamiento seguro cifrado en el dispositivo",
+                                    text = stringResource(R.string.ai_credentials_subtitle),
                                     fontSize = 13.sp,
                                     color = palette.t2
                                 )
@@ -326,14 +443,20 @@ fun AjustesIaAhorrosScreen(
 
                         Spacer(modifier = Modifier.height(18.dp))
 
+                        val keyPlaceholder = when (activeProvider) {
+                            AiProvider.GEMINI -> "AIzaSy..."
+                            AiProvider.OPENAI_COMPATIBLE -> "sk-..."
+                            AiProvider.OPENROUTER -> "sk-or-v1-..."
+                        }
+
                         OutlinedTextField(
                             value = apiKeyInput,
                             onValueChange = {
                                 apiKeyInput = it
-                                viewModel.saveGeminiApiKey(it)
+                                viewModel.saveApiKey(activeProvider, it)
                             },
-                            label = { Text("Clave de API de Gemini") },
-                            placeholder = { Text("AIzaSy...") },
+                            label = { Text(stringResource(R.string.ai_api_key_label, activeProvider.displayName)) },
+                            placeholder = { Text(keyPlaceholder) },
                             singleLine = true,
                             visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -342,119 +465,217 @@ fun AjustesIaAhorrosScreen(
                                 IconButton(onClick = { showApiKey = !showApiKey }) {
                                     Icon(
                                         imageVector = if (showApiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = if (showApiKey) "Ocultar clave" else "Mostrar clave"
+                                        contentDescription = stringResource(
+                                            if (showApiKey) R.string.ai_hide_key else R.string.ai_show_key
+                                        )
                                     )
                                 }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("gemini_api_key_field"),
+                                .testTag("ai_api_key_field"),
                             shape = RoundedCornerShape(14.dp)
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    try {
-                                        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))
-                                        context.startActivity(browserIntent)
-                                    } catch (_: Exception) { }
+                        when (activeProvider) {
+                            AiProvider.GEMINI -> {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            try {
+                                                val browserIntent = Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse("https://aistudio.google.com/app/apikey")
+                                                )
+                                                context.startActivity(browserIntent)
+                                            } catch (_: Exception) { }
+                                        }
+                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.OpenInNew,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.ai_get_key_gemini),
+                                        fontSize = 13.sp,
+                                        color = palette.accent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
-                                .padding(vertical = 6.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.OpenInNew,
-                                contentDescription = null,
-                                tint = palette.accent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Consigue una clave gratis en aistudio.google.com",
-                                fontSize = 13.sp,
-                                color = palette.accent,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            }
+                            AiProvider.OPENROUTER -> {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            try {
+                                                val browserIntent = Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse("https://openrouter.ai/keys")
+                                                )
+                                                context.startActivity(browserIntent)
+                                            } catch (_: Exception) { }
+                                        }
+                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.OpenInNew,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.ai_get_key_openrouter),
+                                        fontSize = 13.sp,
+                                        color = palette.accent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            AiProvider.OPENAI_COMPATIBLE -> {
+                                Text(
+                                    text = stringResource(R.string.ai_get_key_openai),
+                                    fontSize = 12.sp,
+                                    color = palette.t2,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedTextField(
+                                    value = endpointInput,
+                                    onValueChange = {
+                                        endpointInput = it
+                                        val check = CloudAiService.validateCustomEndpointUrl(it)
+                                        endpointValidationError = check.exceptionOrNull()?.message
+                                        if (check.isSuccess) {
+                                            viewModel.setOpenAiConfig(it, modelInput)
+                                        }
+                                    },
+                                    label = { Text(stringResource(R.string.ai_endpoint_label)) },
+                                    placeholder = { Text(AppPreferences.DEFAULT_OPENAI_BASE_URL) },
+                                    isError = endpointValidationError != null,
+                                    supportingText = endpointValidationError?.let { err ->
+                                        { Text(err, color = palette.gasto, fontSize = 12.sp) }
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                    colors = ajustesTextFieldColors(palette),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("openai_endpoint_field"),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
 
+                        val modelPlaceholder = when (activeProvider) {
+                            AiProvider.GEMINI -> GeminiService.DEFAULT_MODEL
+                            AiProvider.OPENAI_COMPATIBLE -> AppPreferences.DEFAULT_OPENAI_MODEL
+                            AiProvider.OPENROUTER -> AppPreferences.DEFAULT_OPENROUTER_MODEL
+                        }
+
                         OutlinedTextField(
-                            value = cloudModelInput,
+                            value = modelInput,
                             onValueChange = {
-                                cloudModelInput = it
-                                saveCloudConfig()
+                                modelInput = it
+                                persistProviderConfig()
                             },
-                            label = { Text("Modelo") },
-                            placeholder = { Text(GeminiService.DEFAULT_MODEL) },
+                            label = { Text(stringResource(R.string.ai_model_label)) },
+                            placeholder = { Text(modelPlaceholder) },
                             singleLine = true,
                             colors = ajustesTextFieldColors(palette),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("gemini_model_field"),
+                                .testTag("ai_model_field"),
                             shape = RoundedCornerShape(14.dp)
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
 
+                        val modelPresets = when (activeProvider) {
+                            AiProvider.GEMINI -> listOf(
+                                GeminiService.DEFAULT_MODEL to "3.5 Flash-Lite",
+                                GeminiService.FLASH_MODEL to "3.5 Flash"
+                            )
+                            AiProvider.OPENAI_COMPATIBLE -> listOf(
+                                "gpt-4o-mini" to "gpt-4o-mini",
+                                "gpt-4.1-mini" to "gpt-4.1-mini"
+                            )
+                            AiProvider.OPENROUTER -> listOf(
+                                "google/gemini-2.0-flash-001" to "Gemini 2.0 Flash",
+                                "openai/gpt-4o-mini" to "GPT-4o mini"
+                            )
+                        }
+
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val chipColors = ajustesChipColors(palette)
-                            FilterChip(
-                                selected = cloudModelInput == GeminiService.DEFAULT_MODEL,
-                                onClick = {
-                                    cloudModelInput = GeminiService.DEFAULT_MODEL
-                                    saveCloudConfig()
-                                },
-                                label = { Text("3.5 Flash-Lite", fontSize = 12.sp) },
-                                colors = chipColors,
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = cloudModelInput == GeminiService.DEFAULT_MODEL,
-                                    borderColor = palette.s3,
-                                    selectedBorderColor = palette.accent
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            FilterChip(
-                                selected = cloudModelInput == GeminiService.FLASH_MODEL,
-                                onClick = {
-                                    cloudModelInput = GeminiService.FLASH_MODEL
-                                    saveCloudConfig()
-                                },
-                                label = { Text("3.5 Flash", fontSize = 12.sp) },
-                                colors = chipColors,
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = cloudModelInput == GeminiService.FLASH_MODEL,
-                                    borderColor = palette.s3,
-                                    selectedBorderColor = palette.accent
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            )
+                            for ((modelId, label) in modelPresets) {
+                                FilterChip(
+                                    selected = modelInput == modelId,
+                                    onClick = {
+                                        haptics.tick()
+                                        modelInput = modelId
+                                        persistProviderConfig()
+                                    },
+                                    label = { Text(label, fontSize = 12.sp) },
+                                    colors = chipColors,
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = modelInput == modelId,
+                                        borderColor = palette.s3,
+                                        selectedBorderColor = palette.accent
+                                    ),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(20.dp))
 
                         Button(
                             onClick = {
+                                if (activeProvider == AiProvider.OPENAI_COMPATIBLE) {
+                                    val check = CloudAiService.validateCustomEndpointUrl(endpointInput)
+                                    if (check.isFailure) {
+                                        endpointValidationError = check.exceptionOrNull()?.message
+                                        cloudErrorMessage = endpointValidationError
+                                        cloudSuccessMessage = null
+                                        return@Button
+                                    }
+                                    endpointValidationError = null
+                                }
                                 isTestingCloudConnection = true
                                 cloudSuccessMessage = null
                                 cloudErrorMessage = null
-                                saveCloudConfig()
-                                viewModel.testGeminiConnection(apiKeyInput, cloudModelInput) { result ->
+                                persistProviderConfig()
+                                viewModel.testCloudAiConnection(
+                                    provider = activeProvider,
+                                    apiKey = apiKeyInput,
+                                    model = modelInput,
+                                    baseUrl = endpointInput
+                                ) { result ->
                                     isTestingCloudConnection = false
                                     result.onSuccess { msg ->
                                         cloudSuccessMessage = msg
                                         cloudErrorMessage = null
                                     }.onFailure { err ->
-                                        cloudErrorMessage = err.message ?: "Error al conectar con Gemini."
+                                        cloudErrorMessage = err.message ?: testFallbackError
                                         cloudSuccessMessage = null
                                     }
                                 }
@@ -468,7 +689,7 @@ fun AjustesIaAhorrosScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .testTag("test_gemini_button")
+                                .testTag("test_ai_connection_button")
                         ) {
                             if (isTestingCloudConnection) {
                                 CircularProgressIndicator(
@@ -477,11 +698,11 @@ fun AjustesIaAhorrosScreen(
                                     strokeWidth = 2.dp
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
-                                Text("Probando conexión...")
+                                Text(stringResource(R.string.ai_testing_connection))
                             } else {
                                 Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Probar conexión", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.ai_test_connection), fontWeight = FontWeight.SemiBold)
                             }
                         }
 
@@ -564,7 +785,7 @@ fun AjustesIaAhorrosScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Tu clave de API se guarda cifrada localmente en este dispositivo y solo se usa para consultar a Gemini cuando la IA está activada.",
+                            text = stringResource(R.string.ai_security_footnote),
                             fontSize = 12.sp,
                             color = palette.t2,
                             lineHeight = 18.sp

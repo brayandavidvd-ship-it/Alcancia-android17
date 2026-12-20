@@ -10,16 +10,29 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+enum class AiProvider(val id: String, val displayName: String) {
+    GEMINI("GEMINI", "Gemini"),
+    OPENAI_COMPATIBLE("OPENAI_COMPATIBLE", "OpenAI compatible"),
+    OPENROUTER("OPENROUTER", "OpenRouter");
+
+    companion object {
+        fun fromId(id: String?): AiProvider =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: GEMINI
+    }
+}
+
 /**
- * Secure on-device encrypted storage for sensitive keys (Gemini API key).
- * Uses Android KeyStore with hardware-backed AES/GCM encryption.
- * The raw key is never stored in SQLite, backups, logs, or exports.
+ * Secure on-device encrypted storage for sensitive API keys (per cloud AI provider).
+ * Uses Android KeyStore with hardware-backed AES-256/GCM encryption.
+ * Raw keys are never stored in Room, SQLite, backups, logs, or exports.
  */
 object SecureStorage {
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "Alcancia_GeminiApiKey"
     private const val PREFS_NAME = "alcancia_secure_storage"
     private const val PREF_ENCRYPTED_API_KEY = "encrypted_gemini_api_key"
+    private const val PREF_ENCRYPTED_OPENAI_KEY = "encrypted_openai_api_key"
+    private const val PREF_ENCRYPTED_OPENROUTER_KEY = "encrypted_openrouter_api_key"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_IV_LENGTH = 12
     private const val GCM_TAG_LENGTH = 128
@@ -45,14 +58,18 @@ object SecureStorage {
         return keyGenerator.generateKey()
     }
 
-    /**
-     * Encrypts and stores the Gemini API key in private SharedPreferences.
-     */
-    fun saveGeminiApiKey(context: Context, apiKey: String) {
+    private fun prefKeyFor(provider: AiProvider): String = when (provider) {
+        AiProvider.GEMINI -> PREF_ENCRYPTED_API_KEY
+        AiProvider.OPENAI_COMPATIBLE -> PREF_ENCRYPTED_OPENAI_KEY
+        AiProvider.OPENROUTER -> PREF_ENCRYPTED_OPENROUTER_KEY
+    }
+
+    fun saveApiKey(context: Context, provider: AiProvider, apiKey: String) {
         val trimmed = apiKey.trim()
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefKey = prefKeyFor(provider)
         if (trimmed.isEmpty()) {
-            prefs.edit().remove(PREF_ENCRYPTED_API_KEY).apply()
+            prefs.edit().remove(prefKey).apply()
             return
         }
 
@@ -63,24 +80,20 @@ object SecureStorage {
             val iv = cipher.iv
             val cipherText = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
 
-            // Combine IV + ciphertext
             val combined = ByteArray(iv.size + cipherText.size)
             System.arraycopy(iv, 0, combined, 0, iv.size)
             System.arraycopy(cipherText, 0, combined, iv.size, cipherText.size)
 
             val base64Payload = Base64.encodeToString(combined, Base64.NO_WRAP)
-            prefs.edit().putString(PREF_ENCRYPTED_API_KEY, base64Payload).apply()
+            prefs.edit().putString(prefKey, base64Payload).apply()
         } catch (_: Exception) {
-            // Fallback or handle failure gracefully without leaking
+            // Avoid leaking sensitive values or crashing on KeyStore edge cases
         }
     }
 
-    /**
-     * Decrypts and retrieves the Gemini API key. Returns empty string if not set or decryption fails.
-     */
-    fun getGeminiApiKey(context: Context): String {
+    fun getApiKey(context: Context, provider: AiProvider): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val payload = prefs.getString(PREF_ENCRYPTED_API_KEY, null) ?: return ""
+        val payload = prefs.getString(prefKeyFor(provider), null) ?: return ""
 
         return try {
             val combined = Base64.decode(payload, Base64.NO_WRAP)
@@ -102,12 +115,24 @@ object SecureStorage {
         }
     }
 
-    fun hasGeminiApiKey(context: Context): Boolean {
-        return getGeminiApiKey(context).isNotBlank()
+    fun hasApiKey(context: Context, provider: AiProvider): Boolean =
+        getApiKey(context, provider).isNotBlank()
+
+    fun clearApiKey(context: Context, provider: AiProvider) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().remove(prefKeyFor(provider)).apply()
     }
 
-    fun clearGeminiApiKey(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().remove(PREF_ENCRYPTED_API_KEY).apply()
-    }
+    // Backwards-compatible Gemini helpers
+    fun saveGeminiApiKey(context: Context, apiKey: String) =
+        saveApiKey(context, AiProvider.GEMINI, apiKey)
+
+    fun getGeminiApiKey(context: Context): String =
+        getApiKey(context, AiProvider.GEMINI)
+
+    fun hasGeminiApiKey(context: Context): Boolean =
+        hasApiKey(context, AiProvider.GEMINI)
+
+    fun clearGeminiApiKey(context: Context) =
+        clearApiKey(context, AiProvider.GEMINI)
 }

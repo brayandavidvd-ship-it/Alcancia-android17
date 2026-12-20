@@ -57,11 +57,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,20 +84,25 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.model.TransactionEntity
 import com.example.ui.components.AddTransactionBottomSheet
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.YearStepperPill
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.ui.viewmodel.AppTab
+import com.example.ui.viewmodel.YearMonthSummary
 import com.example.util.LocalAlcanciaHaptics
+import com.example.util.LocaleDateHelper
 import com.example.util.rememberVoiceDictationLauncher
 import java.text.NumberFormat
 import java.util.Calendar
@@ -213,8 +222,8 @@ object InicioPalette {
     )
 }
 
-private fun formatCurrencyNoDecimals(amount: Double, symbol: String): String {
-    val formatter = NumberFormat.getNumberInstance(Locale("es", "MX")).apply {
+private fun formatCurrencyNoDecimals(amount: Double, symbol: String, languageCode: String): String {
+    val formatter = NumberFormat.getNumberInstance(LocaleDateHelper.localeFor(languageCode)).apply {
         maximumFractionDigits = 0
     }
     return "$symbol${formatter.format(amount)}"
@@ -280,7 +289,7 @@ internal fun AiVoiceMicButton(
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Default.MicNone,
-                contentDescription = "Dictar por voz",
+                contentDescription = stringResource(R.string.label_voice_dictate),
                 tint = if (enabled) palette.accent else palette.t2,
                 modifier = Modifier.size(20.dp)
             )
@@ -358,12 +367,15 @@ fun InicioScreen(
     val selectedCalendar by viewModel.selectedCalendar.collectAsStateWithLifecycle()
     val isGridView by viewModel.isMovementsGridView.collectAsStateWithLifecycle()
     val pinnedGoalId by viewModel.pinnedGoalId.collectAsStateWithLifecycle()
+    val yearlyMonthSummaries by viewModel.yearlyMonthSummariesState.collectAsStateWithLifecycle()
+    val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
 
     // Resuelve paleta adaptativa (Material You o estilo nativo azul oscuro)
     val palette = resolveInicioPalette(settings)
 
     // Sheet y diálogos
     var showAddSheet by remember { mutableStateOf(false) }
+    var showMonthPickerSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var isEditFutureMode by remember { mutableStateOf(false) }
     var preselectedType by remember { mutableStateOf("EXPENSE") }
@@ -375,12 +387,9 @@ fun InicioScreen(
     var repeatedEditChoiceTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var repeatedDeleteChoiceTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
 
-    // Mes en formato "Nov 2026" con abreviaturas fijas
-    val monthText = remember(selectedCalendar) {
-        val monthNames = listOf("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
-        val m = selectedCalendar.get(Calendar.MONTH)
-        val y = selectedCalendar.get(Calendar.YEAR)
-        "${monthNames.getOrElse(m) { "" }} $y"
+    // Mes localizado (ej. "Nov 2026")
+    val monthText = remember(selectedCalendar, appLanguage) {
+        LocaleDateHelper.formatShortMonthYear(selectedCalendar, appLanguage)
     }
 
     // Regla de meta mostrada (Bloque B): meta FIJADA si existe (aunque esté completada 100%).
@@ -404,7 +413,7 @@ fun InicioScreen(
     }
 
     // Sugeridos (6.2): últimos 90 días, Gasto con nota no vacía, >= 2 ocurrencias, top 3
-    val suggestedItems = remember(allTransactions) {
+    val suggestedItems = remember(allTransactions, appLanguage) {
         val cutoff = System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000
         val eligible = allTransactions.filter { tx ->
             tx.type == "EXPENSE" &&
@@ -418,22 +427,24 @@ fun InicioScreen(
                 .thenByDescending { entry -> entry.value.maxOf { it.dateMillis } }
         ).take(3)
 
+        val loc = LocaleDateHelper.localeFor(appLanguage)
         sorted.map { entry ->
             val rawNote = entry.value.first().note.trim()
-            val capNote = rawNote.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+            val capNote = rawNote.replaceFirstChar { if (it.isLowerCase()) it.titlecase(loc) else it.toString() }
             val amount = entry.key.second
             val amountStr = if (amount % 1.0 == 0.0) {
                 amount.toLong().toString()
             } else {
-                String.format(Locale("es", "MX"), "%.2f", amount)
+                String.format(loc, "%.2f", amount)
             }
             val text = "$capNote $$amountStr"
             SuggestionItem(note = capNote, amount = amount, displayText = text)
         }
     }
 
+    val voicePrompt = stringResource(R.string.inicio_voice_prompt)
     val launchVoiceInput = rememberVoiceDictationLauncher(
-        prompt = "Dime qué registrar…",
+        prompt = voicePrompt,
         onResult = { transcript -> viewModel.openAssistantChatWithVoice(transcript) },
         onUnavailable = { viewModel.openAssistantChatWithVoice(null) }
     )
@@ -487,7 +498,7 @@ fun InicioScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                             }
                             Text(
-                                text = "Alcancía",
+                                text = stringResource(R.string.app_name),
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.t1,
@@ -517,19 +528,33 @@ fun InicioScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Mes anterior",
+                                    contentDescription = stringResource(R.string.inicio_prev_month),
                                     tint = palette.accent,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
 
-                            Text(
-                                text = monthText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.accent,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        alcanciaHaptics.tick()
+                                        showMonthPickerSheet = true
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .testTag("open_month_picker_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = monthText,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = palette.accent,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
 
                             Box(
                                 modifier = Modifier
@@ -544,7 +569,7 @@ fun InicioScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = "Mes siguiente",
+                                    contentDescription = stringResource(R.string.inicio_next_month),
                                     tint = palette.accent,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -564,7 +589,7 @@ fun InicioScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "SALDO DISPONIBLE",
+                        text = stringResource(R.string.inicio_available_balance),
                         fontSize = 11.sp,
                         letterSpacing = 1.5.sp,
                         fontWeight = FontWeight.Normal,
@@ -586,7 +611,10 @@ fun InicioScreen(
                             color = palette.chipBg
                         ) {
                             Text(
-                                text = "Ahorrado este mes: ${CurrencyUtils.formatAmount(summary.totalSavingsMonth, settings.currencySymbol)}",
+                                text = stringResource(
+                                    R.string.inicio_saved_month_fmt,
+                                    CurrencyUtils.formatAmount(summary.totalSavingsMonth, settings.currencySymbol)
+                                ),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.chipLight,
@@ -609,12 +637,12 @@ fun InicioScreen(
                         .heightIn(min = 156.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Izquierda (weight 1f): mosaico de meta, forma 28.dp, fondo s1, centrado
+                    // Izquierda (weight 1f): mosaico de meta, forma 24.dp (simétrica con Ingresos y Gastos), fondo s1
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(28.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .background(palette.s1)
                             .clickable { viewModel.selectTab(AppTab.METAS) }
                             .padding(12.dp),
@@ -676,16 +704,16 @@ fun InicioScreen(
                                     color = palette.ahorro
                                 )
                                 Text(
-                                    text = "Meta ${chosenGoal.goal.name}",
+                                    text = stringResource(R.string.inicio_goal_fmt, chosenGoal.goal.name),
                                     fontSize = 11.sp,
                                     color = palette.t2,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val savedNoDec = formatCurrencyNoDecimals(chosenGoal.savedAmount, settings.currencySymbol)
-                                val targetNoDec = formatCurrencyNoDecimals(chosenGoal.goal.targetAmount, settings.currencySymbol)
+                                val savedNoDec = formatCurrencyNoDecimals(chosenGoal.savedAmount, settings.currencySymbol, appLanguage)
+                                val targetNoDec = formatCurrencyNoDecimals(chosenGoal.goal.targetAmount, settings.currencySymbol, appLanguage)
                                 Text(
-                                    text = "$savedNoDec de $targetNoDec",
+                                    text = stringResource(R.string.inicio_progress_of_fmt, savedNoDec, targetNoDec),
                                     fontSize = 11.sp,
                                     color = palette.t2,
                                     maxLines = 1
@@ -704,7 +732,7 @@ fun InicioScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Crea tu primera meta",
+                                    text = stringResource(R.string.inicio_create_first_goal),
                                     fontSize = 12.sp,
                                     color = palette.t2,
                                     textAlign = TextAlign.Center
@@ -746,7 +774,7 @@ fun InicioScreen(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = "Ingresos",
+                                        text = stringResource(R.string.inicio_income_label),
                                         fontSize = 12.sp,
                                         color = palette.ingreso
                                     )
@@ -789,7 +817,7 @@ fun InicioScreen(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = "Gastos",
+                                        text = stringResource(R.string.inicio_expense_label),
                                         fontSize = 12.sp,
                                         color = palette.gasto
                                     )
@@ -829,13 +857,13 @@ fun InicioScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = "Asistente de IA",
+                            contentDescription = stringResource(R.string.label_ai_assistant),
                             tint = InicioPalette.AiSparkle,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Dime qué registrar…",
+                            text = stringResource(R.string.inicio_voice_prompt),
                             fontSize = 14.sp,
                             color = palette.t2,
                             maxLines = 1,
@@ -851,7 +879,7 @@ fun InicioScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         AiAddActionButton(
                             palette = palette,
-                            contentDescription = "Nuevo movimiento",
+                            contentDescription = stringResource(R.string.inicio_new_movement),
                             onClick = {
                                 editingTransaction = null
                                 isEditFutureMode = false
@@ -874,7 +902,7 @@ fun InicioScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Sugeridos",
+                            text = stringResource(R.string.inicio_suggested),
                             fontSize = 11.sp,
                             color = palette.t2
                         )
@@ -918,7 +946,7 @@ fun InicioScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Movimientos",
+                        text = stringResource(R.string.inicio_movements),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Medium,
                         color = palette.t1
@@ -933,7 +961,9 @@ fun InicioScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                                contentDescription = if (isGridView) "Ver como lista" else "Ver como cuadrícula",
+                                contentDescription = stringResource(
+                                    if (isGridView) R.string.inicio_view_list else R.string.inicio_view_grid
+                                ),
                                 tint = palette.accent,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -973,14 +1003,14 @@ fun InicioScreen(
                             }
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
-                                text = "Tu alcancía está vacía este mes",
+                                text = stringResource(R.string.inicio_empty_title),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.t1
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Toca el botón (+) en la barra de IA para registrar tu primer gasto, ingreso o ahorro.",
+                                text = stringResource(R.string.inicio_empty_body),
                                 fontSize = 12.sp,
                                 color = palette.t2,
                                 textAlign = TextAlign.Center
@@ -997,7 +1027,7 @@ fun InicioScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = group.dayLabel,
+                                    text = LocaleDateHelper.formatDayGroupHeader(group.dateMillis, appLanguage),
                                     fontSize = 14.sp,
                                     color = palette.accent,
                                     fontWeight = FontWeight.Medium,
@@ -1036,7 +1066,7 @@ fun InicioScreen(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = group.dayLabel,
+                                    text = LocaleDateHelper.formatDayGroupHeader(group.dateMillis, appLanguage),
                                     fontSize = 14.sp,
                                     color = palette.accent,
                                     fontWeight = FontWeight.Medium,
@@ -1078,9 +1108,9 @@ fun InicioScreen(
         val isRepeated = tx.repeatInterval != "NONE" || !tx.repeatGroupId.isNullOrBlank()
 
         val neutralTitle = when {
-            isIncome -> "Ingreso"
-            isSavings -> if (tx.type == "SAVING_WITHDRAW") "Retiro de ahorro" else "Aporte a meta"
-            else -> "Gasto"
+            isIncome -> stringResource(R.string.inicio_type_income)
+            isSavings -> if (tx.type == "SAVING_WITHDRAW") stringResource(R.string.inicio_type_saving_withdraw) else stringResource(R.string.inicio_type_saving_deposit)
+            else -> stringResource(R.string.inicio_type_expense)
         }
         val displayTitle = if (tx.note.isNotBlank()) tx.note else neutralTitle
 
@@ -1093,12 +1123,12 @@ fun InicioScreen(
                 )
             },
             text = {
-                val timeInfo = if (!tx.timeString.isNullOrBlank()) "Hora: ${tx.timeString}" else ""
+                val timeInfo = if (!tx.timeString.isNullOrBlank()) stringResource(R.string.inicio_ctx_time_fmt, tx.timeString) else ""
                 val repeatInfo = when (tx.repeatInterval) {
-                    "DAILY" -> "Repetición: Diario"
-                    "WEEKLY" -> "Repetición: Semanal"
-                    "MONTHLY" -> "Repetición: Mensual"
-                    "CUSTOM" -> "Repetición: Días ${tx.customRepeatDays}"
+                    "DAILY" -> stringResource(R.string.inicio_ctx_repeat_daily)
+                    "WEEKLY" -> stringResource(R.string.inicio_ctx_repeat_weekly)
+                    "MONTHLY" -> stringResource(R.string.inicio_ctx_repeat_monthly)
+                    "CUSTOM" -> stringResource(R.string.inicio_ctx_repeat_custom_fmt, tx.customRepeatDays)
                     else -> ""
                 }
                 val details = listOfNotNull(
@@ -1108,7 +1138,7 @@ fun InicioScreen(
                 ).joinToString("\n")
 
                 Text(
-                    text = details.ifBlank { "Selecciona una acción para este movimiento." },
+                    text = details.ifBlank { stringResource(R.string.inicio_ctx_prompt) },
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -1132,7 +1162,7 @@ fun InicioScreen(
                     ) {
                         Icon(imageVector = Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Editar")
+                        Text(stringResource(R.string.action_edit))
                     }
 
                     Button(
@@ -1149,13 +1179,13 @@ fun InicioScreen(
                     ) {
                         Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = palette.onBrand, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Borrar", color = palette.onBrand)
+                        Text(stringResource(R.string.action_delete), color = palette.onBrand)
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { contextMenuTransaction = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1166,9 +1196,9 @@ fun InicioScreen(
         val target = repeatedEditChoiceTransaction!!
         AlertDialog(
             onDismissRequest = { repeatedEditChoiceTransaction = null },
-            title = { Text("¿Editar movimiento repetido?") },
+            title = { Text(stringResource(R.string.inicio_repeat_edit_title)) },
             text = {
-                Text("¿Deseas aplicar los cambios solo a este movimiento o también a las repeticiones futuras?")
+                Text(stringResource(R.string.inicio_repeat_edit_body))
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1183,7 +1213,7 @@ fun InicioScreen(
                             repeatedEditChoiceTransaction = null
                         }
                     ) {
-                        Text("Solo este")
+                        Text(stringResource(R.string.inicio_repeat_only_this))
                     }
                     Button(
                         onClick = {
@@ -1196,13 +1226,13 @@ fun InicioScreen(
                             repeatedEditChoiceTransaction = null
                         }
                     ) {
-                        Text("Este y los siguientes")
+                        Text(stringResource(R.string.inicio_repeat_this_and_future))
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { repeatedEditChoiceTransaction = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1213,9 +1243,9 @@ fun InicioScreen(
         val target = repeatedDeleteChoiceTransaction!!
         AlertDialog(
             onDismissRequest = { repeatedDeleteChoiceTransaction = null },
-            title = { Text("¿Borrar movimiento repetido?") },
+            title = { Text(stringResource(R.string.inicio_repeat_delete_title)) },
             text = {
-                Text("Este movimiento forma parte de una repetición. ¿Deseas borrar solo esta ocurrencia o también todas las siguientes?")
+                Text(stringResource(R.string.inicio_repeat_delete_body))
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1225,7 +1255,7 @@ fun InicioScreen(
                             repeatedDeleteChoiceTransaction = null
                         }
                     ) {
-                        Text("Solo este")
+                        Text(stringResource(R.string.inicio_repeat_only_this))
                     }
                     Button(
                         onClick = {
@@ -1234,13 +1264,13 @@ fun InicioScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
                     ) {
-                        Text("Este y los siguientes", color = palette.onBrand)
+                        Text(stringResource(R.string.inicio_repeat_this_and_future), color = palette.onBrand)
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { repeatedDeleteChoiceTransaction = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1251,11 +1281,15 @@ fun InicioScreen(
         val tx = transactionToDelete!!
         AlertDialog(
             onDismissRequest = { transactionToDelete = null },
-            title = { Text("¿Borrar este movimiento?") },
+            title = { Text(stringResource(R.string.inicio_delete_tx_title)) },
             text = {
                 val amountStr = CurrencyUtils.formatAmount(tx.amount, settings.currencySymbol)
-                val descStr = if (tx.note.isNotBlank()) tx.note else (if (tx.type == "INCOME") "Ingreso" else if (tx.type.startsWith("SAVING")) "Ahorro" else "Gasto")
-                Text("Se eliminará permanentemente $descStr por $amountStr.")
+                val descStr = if (tx.note.isNotBlank()) tx.note else (
+                    if (tx.type == "INCOME") stringResource(R.string.inicio_type_income)
+                    else if (tx.type.startsWith("SAVING")) stringResource(R.string.inicio_type_saving)
+                    else stringResource(R.string.inicio_type_expense)
+                )
+                Text(stringResource(R.string.inicio_delete_tx_body_fmt, descStr, amountStr))
             },
             confirmButton = {
                 Button(
@@ -1266,14 +1300,31 @@ fun InicioScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = palette.gasto),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text("Borrar", color = palette.onBrand, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_delete), color = palette.onBrand, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { transactionToDelete = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
+        )
+    }
+
+    // Selector rápido de Mes y Año con resumen precalculado
+    if (showMonthPickerSheet) {
+        QuickMonthPickerSheet(
+            selectedYear = selectedCalendar.get(Calendar.YEAR),
+            selectedMonth = selectedCalendar.get(Calendar.MONTH),
+            currencySymbol = settings.currencySymbol,
+            languageCode = appLanguage,
+            yearlyMonthSummaries = yearlyMonthSummaries,
+            palette = palette,
+            onSelectMonthYear = { year, month ->
+                viewModel.setMonthYear(year, month)
+                showMonthPickerSheet = false
+            },
+            onDismiss = { showMonthPickerSheet = false }
         )
     }
 
@@ -1376,9 +1427,9 @@ private fun InicioListTransactionRow(
 
     val rawNote = transaction.note.trim()
     val defaultTitle = when {
-        isIncome -> "Ingreso"
-        isSaving -> if (isWithdraw) "Retiro de meta" else "Ahorro"
-        else -> "Gasto"
+        isIncome -> stringResource(R.string.inicio_type_income)
+        isSaving -> if (isWithdraw) stringResource(R.string.inicio_type_goal_withdraw) else stringResource(R.string.inicio_type_saving)
+        else -> stringResource(R.string.inicio_type_expense)
     }
     val title = if (rawNote.isNotBlank()) rawNote else defaultTitle
 
@@ -1495,9 +1546,9 @@ private fun InicioGridTransactionTile(
 
     val rawNote = transaction.note.trim()
     val defaultTitle = when {
-        isIncome -> "Ingreso"
-        isSaving -> if (isWithdraw) "Retiro de meta" else "Ahorro"
-        else -> "Gasto"
+        isIncome -> stringResource(R.string.inicio_type_income)
+        isSaving -> if (isWithdraw) stringResource(R.string.inicio_type_goal_withdraw) else stringResource(R.string.inicio_type_saving)
+        else -> stringResource(R.string.inicio_type_expense)
     }
     val title = if (rawNote.isNotBlank()) rawNote else defaultTitle
 
@@ -1557,3 +1608,134 @@ private fun InicioGridTransactionTile(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickMonthPickerSheet(
+    selectedYear: Int,
+    selectedMonth: Int,
+    currencySymbol: String,
+    languageCode: String,
+    yearlyMonthSummaries: Map<Int, List<YearMonthSummary>>,
+    palette: InicioPalette.Colors,
+    onSelectMonthYear: (year: Int, month: Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
+    var displayedYear by remember(selectedYear) { mutableIntStateOf(selectedYear) }
+    val monthNames = remember(languageCode) {
+        (0..11).map { LocaleDateHelper.formatMonthShort(it, languageCode) }
+    }
+    val summariesForYear = yearlyMonthSummaries[displayedYear]
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = palette.s1,
+        contentColor = palette.t1,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.inicio_quick_month_title),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.t1
+                )
+                YearStepperPill(
+                    year = displayedYear,
+                    palette = palette,
+                    onYearChange = { displayedYear = it }
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (rowIdx in 0 until 4) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for (colIdx in 0 until 3) {
+                            val monthIdx = rowIdx * 3 + colIdx
+                            val isSelected = displayedYear == selectedYear && monthIdx == selectedMonth
+                            val summary = summariesForYear?.getOrNull(monthIdx)
+                            val hasMovements = summary?.hasMovements == true
+
+                            Surface(
+                                onClick = {
+                                    alcanciaHaptics.tick()
+                                    onSelectMonthYear(displayedYear, monthIdx)
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isSelected) palette.brand.copy(alpha = 0.22f) else palette.s2,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 0.5.dp,
+                                    color = if (isSelected) palette.accent else palette.s3
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 76.dp)
+                                    .testTag("month_picker_item_${displayedYear}_${monthIdx}")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = monthNames[monthIdx],
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (isSelected) palette.accent else palette.t1,
+                                        maxLines = 1
+                                    )
+                                    if (hasMovements && summary != null) {
+                                        Text(
+                                            text = "+${CurrencyUtils.formatCompact(summary.income, currencySymbol)}",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.ingreso,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "-${CurrencyUtils.formatCompact(summary.expense, currencySymbol)}",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.gasto,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "—",
+                                            fontSize = 12.sp,
+                                            color = palette.t2,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

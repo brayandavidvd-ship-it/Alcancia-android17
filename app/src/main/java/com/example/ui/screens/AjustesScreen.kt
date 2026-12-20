@@ -1,6 +1,13 @@
 package com.example.ui.screens
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -49,6 +56,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -65,11 +74,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BottomNavMetrics
+import com.example.R
 import com.example.data.model.AppSettingsEntity
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
+import com.example.ui.viewmodel.AppTab
 
 enum class AjustesSection {
     PERSONALIZACION,
@@ -152,7 +163,7 @@ internal fun AjustesSubScreenTopBar(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Regresar",
+                    contentDescription = stringResource(R.string.action_back),
                     tint = palette.t1,
                     modifier = Modifier.size(20.dp)
                 )
@@ -295,7 +306,29 @@ fun AjustesScreen(
     val palette = resolveInicioPalette(settings)
     val isCompact = LocalIsCompactDensity.current
 
-    when (currentSection) {
+    LaunchedEffect(viewModel) {
+        viewModel.tabResetEvent.collect { tab ->
+            if (tab == AppTab.AJUSTES && currentSection != null) {
+                currentSection = null
+            }
+        }
+    }
+
+    AnimatedContent(
+        targetState = currentSection,
+        transitionSpec = {
+            val enteringSub = targetState != null && initialState == null
+            if (enteringSub) {
+                (slideInHorizontally(tween(220)) { it / 5 } + fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(tween(200)) { -it / 8 } + fadeOut(tween(140)))
+            } else {
+                (slideInHorizontally(tween(220)) { -it / 8 } + fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(tween(200)) { it / 5 } + fadeOut(tween(140)))
+            }
+        },
+        label = "ajustes_section_transition"
+    ) { activeSection ->
+    when (activeSection) {
         AjustesSection.PERSONALIZACION -> {
             AjustesPersonalizacionScreen(
                 viewModel = viewModel,
@@ -373,7 +406,7 @@ fun AjustesScreen(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = "Ajustes",
+                                text = stringResource(R.string.settings_title),
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.t1
@@ -391,8 +424,8 @@ fun AjustesScreen(
                         ) {
                             AjustesNavigationCard(
                                 icon = Icons.Default.Palette,
-                                title = "Personalización",
-                                subtitle = "Vista previa, tema y modo daltónico",
+                                title = stringResource(R.string.settings_personalization_title),
+                                subtitle = stringResource(R.string.settings_personalization_subtitle),
                                 palette = palette,
                                 badgeTint = palette.ahorro,
                                 testTag = "ajustes_item_personalizacion",
@@ -403,8 +436,8 @@ fun AjustesScreen(
                             )
                             AjustesNavigationCard(
                                 icon = Icons.Default.Vibration,
-                                title = "Preferencias de interfaz",
-                                subtitle = "Estilo visual, Material You y vibración háptica",
+                                title = stringResource(R.string.settings_interface_title),
+                                subtitle = stringResource(R.string.settings_interface_subtitle),
                                 palette = palette,
                                 testTag = "ajustes_item_interfaz",
                                 onClick = { currentSection = AjustesSection.INTERFAZ },
@@ -425,8 +458,8 @@ fun AjustesScreen(
                         ) {
                             AjustesNavigationCard(
                                 icon = Icons.Default.Security,
-                                title = "Seguridad",
-                                subtitle = "Bloqueo por huella digital y PIN de acceso",
+                                title = stringResource(R.string.settings_security_title),
+                                subtitle = stringResource(R.string.settings_security_subtitle),
                                 palette = palette,
                                 testTag = "ajustes_item_seguridad",
                                 onClick = { currentSection = AjustesSection.SEGURIDAD },
@@ -436,8 +469,8 @@ fun AjustesScreen(
                             )
                             AjustesNavigationCard(
                                 icon = Icons.Default.Notifications,
-                                title = "Recordatorios",
-                                subtitle = "Notificaciones locales para registrar gastos y metas",
+                                title = stringResource(R.string.settings_reminders_title),
+                                subtitle = stringResource(R.string.settings_reminders_subtitle),
                                 palette = palette,
                                 testTag = "ajustes_item_recordatorios",
                                 onClick = { currentSection = AjustesSection.RECORDATORIOS },
@@ -458,8 +491,8 @@ fun AjustesScreen(
                         ) {
                             AjustesNavigationCard(
                                 icon = Icons.Default.AutoAwesome,
-                                title = "IA de ahorros",
-                                subtitle = "Asistente en la nube (Gemini)",
+                                title = stringResource(R.string.settings_ai_title),
+                                subtitle = stringResource(R.string.settings_ai_subtitle),
                                 palette = palette,
                                 badgeTint = if (settings.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                     palette.accent
@@ -474,8 +507,8 @@ fun AjustesScreen(
                             )
                             AjustesNavigationCard(
                                 icon = Icons.Default.SettingsBackupRestore,
-                                title = "Copias de seguridad y datos",
-                                subtitle = "Moneda, respaldos y limpiar caché",
+                                title = stringResource(R.string.settings_backup_title),
+                                subtitle = stringResource(R.string.settings_backup_subtitle),
                                 palette = palette,
                                 testTag = "ajustes_item_datos",
                                 onClick = { currentSection = AjustesSection.COPIAS_Y_DATOS },
@@ -490,8 +523,8 @@ fun AjustesScreen(
                     item {
                         AjustesNavigationCard(
                             icon = Icons.Default.Info,
-                            title = "Info de la app",
-                            subtitle = "Privacidad, versión y créditos",
+                            title = stringResource(R.string.settings_info_title),
+                            subtitle = stringResource(R.string.settings_info_subtitle),
                             palette = palette,
                             testTag = "ajustes_item_info",
                             onClick = { currentSection = AjustesSection.INFO_APP },
@@ -501,6 +534,7 @@ fun AjustesScreen(
                 }
             }
         }
+    }
     }
 }
 

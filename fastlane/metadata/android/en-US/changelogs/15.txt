@@ -1,6 +1,5 @@
 What's new in Alcancía 1.4.0:
-• Adaptive Material You enabled by default on Android 12+ (toggle back to native dark blue anytime).
-• Draggable bottom navigation capsule with live tab switching and spring indicator.
-• Redesigned AI Assistant: active month chip, organic emblem, 2x2 suggestion grid, asymmetric bubbles, Confirm/Undo actions, and voice highlight.
-• Unified settings-aware haptics and smooth animations in Goals and Shopping.
-• Fixed withdrawal calculation in Goals.
+• Multi-API cloud AI (Gemini, OpenAI-compatible & OpenRouter) with Keystore-encrypted keys, live streaming & privacy notice.
+• Instant Spanish / English switch across the app (dates, currency & voice).
+• Stronger security: checks system lock & adds 4-digit PIN reset via BiometricPrompt.
+• Spring keypads & tabs with no white flash, rounded Shopping sheet & matching 24 dp cards.

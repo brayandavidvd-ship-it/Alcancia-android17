@@ -56,11 +56,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.repository.BackupSummary
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
@@ -97,8 +99,8 @@ fun AjustesDatosScreen(
                 val json = viewModel.createBackupJson()
                 viewModel.saveBackupToUri(uri, json) { success ->
                     scope.launch {
-                        if (success) snackbarHostState.showSnackbar("Respaldo guardado exitosamente")
-                        else snackbarHostState.showSnackbar("Error al guardar el respaldo")
+                        if (success) snackbarHostState.showSnackbar(context.getString(R.string.data_backup_saved))
+                        else snackbarHostState.showSnackbar(context.getString(R.string.data_backup_error))
                     }
                 }
             }
@@ -114,7 +116,7 @@ fun AjustesDatosScreen(
                     pendingRestoreSummary = bSummary
                     restoreMode = "COMBINE"
                 }.onFailure { err ->
-                    validationErrorMessage = err.message ?: "El archivo seleccionado no es un respaldo válido de Alcancía."
+                    validationErrorMessage = err.message ?: context.getString(R.string.data_invalid_backup_msg)
                 }
             }
         }
@@ -134,8 +136,8 @@ fun AjustesDatosScreen(
         },
         topBar = {
             AjustesSubScreenTopBar(
-                title = "Copias de seguridad y datos",
-                subtitle = "Moneda, respaldos y caché",
+                title = stringResource(R.string.settings_backup_title),
+                subtitle = stringResource(R.string.data_subtitle),
                 palette = palette,
                 onBack = onBack
             )
@@ -171,7 +173,7 @@ fun AjustesDatosScreen(
                             )
                             Spacer(modifier = Modifier.width(14.dp))
                             Text(
-                                text = "Respaldo de la app",
+                                text = stringResource(R.string.data_backup_card_title),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.t1
@@ -181,7 +183,7 @@ fun AjustesDatosScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "Guarda todo en un archivo dentro de tu celular y restáuralo cuando quieras.",
+                            text = stringResource(R.string.data_backup_card_desc),
                             fontSize = 13.sp,
                             color = palette.t2,
                             lineHeight = 19.sp
@@ -209,7 +211,7 @@ fun AjustesDatosScreen(
                             ) {
                                 Icon(imageVector = Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Guardar respaldo", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.data_save_backup), fontWeight = FontWeight.SemiBold)
                             }
 
                             OutlinedButton(
@@ -228,16 +230,16 @@ fun AjustesDatosScreen(
                             ) {
                                 Icon(imageVector = Icons.Default.Restore, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Restaurar respaldo", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.data_restore_backup), fontWeight = FontWeight.SemiBold)
                             }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
 
                         val backupDateLabel = if (lastBackupDate != null) {
-                            "Último respaldo: $lastBackupDate"
+                            stringResource(R.string.data_last_backup_fmt, lastBackupDate!!)
                         } else {
-                            "Aún no has hecho un respaldo"
+                            stringResource(R.string.data_no_backup)
                         }
 
                         Text(
@@ -270,13 +272,13 @@ fun AjustesDatosScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = "Moneda principal",
+                                    text = stringResource(R.string.data_currency_title),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.t1
                                 )
                                 Text(
-                                    text = "Símbolo actual: ${settings.currencySymbol} (${settings.currencyCode})",
+                                    text = stringResource(R.string.data_currency_sub_fmt, settings.currencySymbol, settings.currencyCode),
                                     fontSize = 13.sp,
                                     color = palette.t2
                                 )
@@ -293,13 +295,13 @@ fun AjustesDatosScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val currencies = listOf(
-                                Triple("MXN", "$", "Peso (MXN)"),
-                                Triple("USD", "$", "Dólar (USD)"),
-                                Triple("EUR", "€", "Euro (EUR)"),
-                                Triple("COP", "$", "Peso (COP)"),
-                                Triple("ARS", "$", "Peso (ARS)"),
-                                Triple("CLP", "$", "Peso (CLP)"),
-                                Triple("PEN", "S/", "Sol (PEN)")
+                                Triple("MXN", "$", stringResource(R.string.data_currency_peso_fmt, "MXN")),
+                                Triple("USD", "$", stringResource(R.string.data_currency_dollar_fmt, "USD")),
+                                Triple("EUR", "€", stringResource(R.string.data_currency_euro_fmt, "EUR")),
+                                Triple("COP", "$", stringResource(R.string.data_currency_peso_fmt, "COP")),
+                                Triple("ARS", "$", stringResource(R.string.data_currency_peso_fmt, "ARS")),
+                                Triple("CLP", "$", stringResource(R.string.data_currency_peso_fmt, "CLP")),
+                                Triple("PEN", "S/", stringResource(R.string.data_currency_sol_fmt, "PEN"))
                             )
                             for ((code, sym, label) in currencies) {
                                 val isSelected = settings.currencyCode == code
@@ -341,13 +343,13 @@ fun AjustesDatosScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = "Limpiar caché de la app",
+                                    text = stringResource(R.string.data_cache_title),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.t1
                                 )
                                 Text(
-                                    text = "Almacenamiento temporal usado: ${formatBytes(cacheSizeBytes)}",
+                                    text = stringResource(R.string.data_cache_used_fmt, formatBytes(cacheSizeBytes)),
                                     fontSize = 13.sp,
                                     color = palette.t2
                                 )
@@ -357,7 +359,7 @@ fun AjustesDatosScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "Libera espacio en tu dispositivo eliminando archivos temporales. Tus movimientos y metas de ahorro no se borrarán.",
+                            text = stringResource(R.string.data_cache_desc),
                             fontSize = 13.sp,
                             color = palette.t2,
                             lineHeight = 19.sp
@@ -371,7 +373,9 @@ fun AjustesDatosScreen(
                                     cacheSizeBytes = viewModel.getAppCacheSizeBytes(context)
                                     scope.launch {
                                         val freedStr = formatBytes(freedBytes)
-                                        snackbarHostState.showSnackbar("Caché limpiada: se liberaron $freedStr")
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.data_cache_cleared_fmt, freedStr)
+                                        )
                                     }
                                 }
                             },
@@ -387,7 +391,7 @@ fun AjustesDatosScreen(
                         ) {
                             Icon(imageVector = Icons.Default.DeleteSweep, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Limpiar memoria caché", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.data_cache_btn), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -396,7 +400,7 @@ fun AjustesDatosScreen(
             // Resumen y Estadísticas
             item {
                 Text(
-                    text = "RESUMEN Y ESTADÍSTICAS",
+                    text = stringResource(R.string.data_summary_header),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.accent,
@@ -413,7 +417,7 @@ fun AjustesDatosScreen(
                             .padding(18.dp)
                     ) {
                         Text(
-                            text = "Comparativa mensual (Últimos 6 meses)",
+                            text = stringResource(R.string.data_chart_title),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.t1
@@ -479,13 +483,13 @@ fun AjustesDatosScreen(
                         ) {
                             Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(palette.ingreso))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Ingresos", fontSize = 12.sp, color = palette.t2)
+                            Text(stringResource(R.string.inicio_income_label), fontSize = 12.sp, color = palette.t2)
 
                             Spacer(modifier = Modifier.width(18.dp))
 
                             Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(palette.gasto))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Gastos", fontSize = 12.sp, color = palette.t2)
+                            Text(stringResource(R.string.inicio_expense_label), fontSize = 12.sp, color = palette.t2)
                         }
                     }
                 }
@@ -500,14 +504,14 @@ fun AjustesDatosScreen(
             titleContentColor = palette.t1,
             textContentColor = palette.t2,
             icon = { Icon(Icons.Default.SettingsBackupRestore, contentDescription = null, tint = palette.gasto) },
-            title = { Text("Respaldo no válido", fontWeight = FontWeight.Bold, color = palette.t1) },
+            title = { Text(stringResource(R.string.data_invalid_backup_title), fontWeight = FontWeight.Bold, color = palette.t1) },
             text = { Text(validationErrorMessage!!, color = palette.t2) },
             confirmButton = {
                 Button(
                     onClick = { validationErrorMessage = null },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.brand, contentColor = palette.onBrand)
                 ) {
-                    Text("Aceptar")
+                    Text(stringResource(R.string.action_accept))
                 }
             }
         )
@@ -515,26 +519,26 @@ fun AjustesDatosScreen(
 
     if (pendingRestoreSummary != null) {
         val bSummary = pendingRestoreSummary!!
-        val movStr = if (bSummary.movementCount == 1) "1 movimiento" else "${bSummary.movementCount} movimientos"
-        val listStr = if (bSummary.listCount == 1) "1 lista de compras" else "${bSummary.listCount} listas de compras"
-        val goalStr = if (bSummary.goalCount == 1) "1 meta" else "${bSummary.goalCount} metas"
+        val movStr = if (bSummary.movementCount == 1) stringResource(R.string.data_mov_one) else stringResource(R.string.data_mov_many_fmt, bSummary.movementCount)
+        val listStr = if (bSummary.listCount == 1) stringResource(R.string.data_list_one) else stringResource(R.string.data_list_many_fmt, bSummary.listCount)
+        val goalStr = if (bSummary.goalCount == 1) stringResource(R.string.data_goal_one) else stringResource(R.string.data_goal_many_fmt, bSummary.goalCount)
 
         AlertDialog(
             onDismissRequest = { pendingRestoreSummary = null },
             containerColor = palette.s1,
             titleContentColor = palette.t1,
             textContentColor = palette.t2,
-            title = { Text("Restaurar respaldo de Alcancía", fontWeight = FontWeight.Bold, color = palette.t1) },
+            title = { Text(stringResource(R.string.data_restore_dialog_title), fontWeight = FontWeight.Bold, color = palette.t1) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "El archivo contiene: $movStr, $listStr y $goalStr.",
+                        text = stringResource(R.string.data_file_contains_fmt, movStr, listStr, goalStr),
                         fontSize = 14.sp,
                         color = palette.t2
                     )
 
                     Text(
-                        text = "Selecciona el método de restauración:",
+                        text = stringResource(R.string.data_select_method),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.accent
@@ -559,8 +563,8 @@ fun AjustesDatosScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
-                                Text("Combinar (recomendado)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = palette.t1)
-                                Text("Agrega los datos faltantes sin borrar los actuales.", fontSize = 12.sp, color = palette.t2)
+                                Text(stringResource(R.string.data_combine_title), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = palette.t1)
+                                Text(stringResource(R.string.data_combine_desc), fontSize = 12.sp, color = palette.t2)
                             }
                         }
                     }
@@ -584,8 +588,8 @@ fun AjustesDatosScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
-                                Text("Reemplazar todo", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = palette.gasto)
-                                Text("Borra los datos actuales y aplica únicamente el respaldo.", fontSize = 12.sp, color = palette.t2)
+                                Text(stringResource(R.string.data_replace_title), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = palette.gasto)
+                                Text(stringResource(R.string.data_replace_desc), fontSize = 12.sp, color = palette.t2)
                             }
                         }
                     }
@@ -599,8 +603,8 @@ fun AjustesDatosScreen(
                         viewModel.applyRestore(data, isReplace) { success ->
                             scope.launch {
                                 pendingRestoreSummary = null
-                                if (success) snackbarHostState.showSnackbar("Datos restaurados correctamente")
-                                else snackbarHostState.showSnackbar("Error al restaurar los datos")
+                                if (success) snackbarHostState.showSnackbar(context.getString(R.string.data_restored_ok))
+                                else snackbarHostState.showSnackbar(context.getString(R.string.data_restored_err))
                             }
                         }
                     },
@@ -610,12 +614,16 @@ fun AjustesDatosScreen(
                     ),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text(if (restoreMode == "REPLACE") "Reemplazar y restaurar" else "Combinar y restaurar")
+                    Text(
+                        stringResource(
+                            if (restoreMode == "REPLACE") R.string.data_replace_confirm else R.string.data_combine_confirm
+                        )
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingRestoreSummary = null }) {
-                    Text("Cancelar", color = palette.t2)
+                    Text(stringResource(R.string.action_cancel), color = palette.t2)
                 }
             }
         )

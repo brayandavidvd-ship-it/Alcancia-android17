@@ -1,12 +1,29 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Context
+import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,16 +34,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,20 +50,30 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.AppSettingsEntity
-import com.example.ui.components.AlcanciaCard
 import com.example.ui.viewmodel.AlcanciaViewModel
+
+private enum class LockScreenMode {
+    VERIFY_PIN,
+    CREATE_NEW_PIN,
+    CONFIRM_NEW_PIN
+}
 
 @Composable
 fun AppLockScreen(
@@ -57,8 +83,24 @@ fun AppLockScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var lockMode by remember { mutableStateOf(LockScreenMode.VERIFY_PIN) }
     var pinEntered by remember { mutableStateOf("") }
+    var newPinDraft by remember { mutableStateOf("") }
+    var failedPinAttempts by remember { mutableIntStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // Legacy device credential fallback for API 24-29 PIN reset
+    val confirmCredentialLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.vibrateDevice("MEDIUM")
+            lockMode = LockScreenMode.CREATE_NEW_PIN
+            pinEntered = ""
+            newPinDraft = ""
+            errorMessage = null
+        }
+    }
 
     fun authenticateWithBiometrics() {
         if (!settings.isFingerprintEnabled) return
@@ -66,10 +108,10 @@ fun AppLockScreen(
             try {
                 val cancellationSignal = CancellationSignal()
                 val prompt = BiometricPrompt.Builder(context)
-                    .setTitle("Alcancía")
-                    .setSubtitle("Usa tu huella digital para acceder")
-                    .setDescription("Verifica tu identidad para consultar tus finanzas")
-                    .setNegativeButton("Usar PIN", context.mainExecutor) { _, _ -> }
+                    .setTitle(context.getString(R.string.app_name))
+                    .setSubtitle(context.getString(R.string.lock_bio_subtitle))
+                    .setDescription(context.getString(R.string.lock_bio_desc))
+                    .setNegativeButton(context.getString(R.string.lock_use_pin), context.mainExecutor) { _, _ -> }
                     .build()
 
                 prompt.authenticate(
@@ -78,18 +120,68 @@ fun AppLockScreen(
                     object : BiometricPrompt.AuthenticationCallback() {
                         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
                             super.onAuthenticationSucceeded(result)
-                            viewModel.vibrateDevice()
+                            viewModel.vibrateDevice("MEDIUM")
                             onUnlock()
                         }
 
                         override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
                             super.onAuthenticationError(errorCode, errString)
-                            // User clicked cancel or fallback to PIN
                         }
                     }
                 )
             } catch (_: Exception) {
-                // Ignore biometric initialization errors
+            }
+        }
+    }
+
+    /** Launches system BiometricPrompt (or Keyguard credential fallback) strictly for PIN reset. */
+    fun launchResetVerification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val cancellationSignal = CancellationSignal()
+                val prompt = BiometricPrompt.Builder(context)
+                    .setTitle(context.getString(R.string.lock_reset_title))
+                    .setSubtitle(context.getString(R.string.lock_reset_subtitle))
+                    .setDescription(context.getString(R.string.lock_reset_desc))
+                    .setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    )
+                    .build()
+
+                prompt.authenticate(
+                    cancellationSignal,
+                    context.mainExecutor,
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                            super.onAuthenticationSucceeded(result)
+                            viewModel.vibrateDevice("MEDIUM")
+                            lockMode = LockScreenMode.CREATE_NEW_PIN
+                            pinEntered = ""
+                            newPinDraft = ""
+                            errorMessage = null
+                        }
+
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                            super.onAuthenticationError(errorCode, errString)
+                            errorMessage = context.getString(R.string.lock_reset_verify_failed)
+                        }
+                    }
+                )
+            } catch (_: Exception) {
+                errorMessage = context.getString(R.string.lock_reset_start_failed)
+            }
+        } else {
+            val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            @Suppress("DEPRECATION")
+            val intent = km?.createConfirmDeviceCredentialIntent(
+                context.getString(R.string.lock_reset_btn),
+                context.getString(R.string.lock_reset_legacy_desc)
+            )
+            if (intent != null) {
+                confirmCredentialLauncher.launch(intent)
+            } else {
+                errorMessage = context.getString(R.string.lock_reset_no_device_lock)
             }
         }
     }
@@ -113,7 +205,6 @@ fun AppLockScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Piggy bank / Lock Header
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -121,7 +212,11 @@ fun AppLockScreen(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Default.Savings,
+                        imageVector = if (lockMode == LockScreenMode.VERIFY_PIN) {
+                            Icons.Default.Savings
+                        } else {
+                            Icons.Default.LockReset
+                        },
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(40.dp)
@@ -132,7 +227,13 @@ fun AppLockScreen(
             Spacer(modifier = Modifier.height(18.dp))
 
             Text(
-                text = "Alcancía",
+                text = stringResource(
+                    when (lockMode) {
+                        LockScreenMode.VERIFY_PIN -> R.string.app_name
+                        LockScreenMode.CREATE_NEW_PIN -> R.string.lock_new_pin_title
+                        LockScreenMode.CONFIRM_NEW_PIN -> R.string.lock_confirm_pin_title
+                    }
+                ),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
@@ -140,11 +241,14 @@ fun AppLockScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            val promptText = if (settings.isPinEnabled && settings.pinCode.isNotEmpty()) {
-                "Ingresa tu código PIN para continuar"
-            } else {
-                "Toca el sensor de huella digital para desbloquear"
-            }
+            val promptText = stringResource(
+                when {
+                    lockMode == LockScreenMode.CREATE_NEW_PIN -> R.string.lock_prompt_new_pin
+                    lockMode == LockScreenMode.CONFIRM_NEW_PIN -> R.string.lock_prompt_confirm_pin
+                    settings.isPinEnabled && settings.pinCode.isNotEmpty() -> R.string.lock_prompt_enter_pin
+                    else -> R.string.lock_prompt_touch_fp
+                }
+            )
 
             Text(
                 text = promptText,
@@ -155,23 +259,32 @@ fun AppLockScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // PIN Dots (if PIN is enabled)
-            if (settings.isPinEnabled && settings.pinCode.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    for (i in 0 until 4) {
-                        val isFilled = i < pinEntered.length
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isFilled) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant
-                                )
-                        )
+            // PIN Dots with short one-shot AnimatedContent on digit entry
+            if ((settings.isPinEnabled && settings.pinCode.isNotEmpty()) || lockMode != LockScreenMode.VERIFY_PIN) {
+                AnimatedContent(
+                    targetState = pinEntered.length,
+                    transitionSpec = {
+                        (fadeIn(tween(100)) + slideInVertically(tween(110)) { it / 3 } + scaleIn(tween(110), initialScale = 0.9f)) togetherWith
+                            fadeOut(tween(70))
+                    },
+                    label = "pin_dots_anim"
+                ) { filledCount ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (i in 0 until 4) {
+                            val isFilled = i < filledCount
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isFilled) 18.dp else 16.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isFilled) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                            )
+                        }
                     }
                 }
 
@@ -182,15 +295,51 @@ fun AppLockScreen(
                         text = errorMessage!!,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
                     )
                 } else {
                     Spacer(modifier = Modifier.height(18.dp))
                 }
 
+                // 3-strike policy:
+                // - If app biometrics IS enabled: remind user to use fingerprint (NO reset button/modal).
+                // - If app biometrics is NOT enabled: offer "Restablecer PIN" via system BiometricPrompt/credential.
+                if (lockMode == LockScreenMode.VERIFY_PIN && failedPinAttempts >= 3) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (settings.isFingerprintEnabled) {
+                        TextButton(
+                            onClick = { authenticateWithBiometrics() },
+                            modifier = Modifier.testTag("pin_use_fingerprint_reminder_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fingerprint,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(stringResource(R.string.lock_fp_hint))
+                        }
+                    } else {
+                        Button(
+                            onClick = { launchResetVerification() },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.testTag("reset_pin_after_failures_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LockReset,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text(stringResource(R.string.lock_reset_btn))
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Keypad (3x4)
+                // Keypad (3x4) with unified 0.94f spring key depression
                 val keypadButtons = listOf(
                     listOf("1", "2", "3"),
                     listOf("4", "5", "6"),
@@ -206,13 +355,13 @@ fun AppLockScreen(
                         for (key in row) {
                             when (key) {
                                 "FP" -> {
-                                    if (settings.isFingerprintEnabled) {
+                                    if (settings.isFingerprintEnabled && lockMode == LockScreenMode.VERIFY_PIN) {
                                         KeypadIconButton(
                                             onClick = { authenticateWithBiometrics() }
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Fingerprint,
-                                                contentDescription = "Huella digital",
+                                                contentDescription = stringResource(R.string.lock_fp_desc),
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(28.dp)
                                             )
@@ -233,7 +382,7 @@ fun AppLockScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                            contentDescription = "Borrar",
+                                            contentDescription = stringResource(R.string.action_delete),
                                             tint = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.size(24.dp)
                                         )
@@ -249,13 +398,45 @@ fun AppLockScreen(
                                                 viewModel.vibrateDevice("LOW")
 
                                                 if (newPin.length == 4) {
-                                                    if (newPin == settings.pinCode) {
-                                                        viewModel.vibrateDevice("MEDIUM")
-                                                        onUnlock()
-                                                    } else {
-                                                        viewModel.vibrateDevice("HIGH")
-                                                        errorMessage = "PIN incorrecto. Inténtalo de nuevo."
-                                                        pinEntered = ""
+                                                    when (lockMode) {
+                                                        LockScreenMode.VERIFY_PIN -> {
+                                                            if (newPin == settings.pinCode) {
+                                                                viewModel.vibrateDevice("MEDIUM")
+                                                                failedPinAttempts = 0
+                                                                onUnlock()
+                                                            } else {
+                                                                viewModel.vibrateDevice("HIGH")
+                                                                failedPinAttempts += 1
+                                                                errorMessage = context.getString(
+                                                                    if (failedPinAttempts >= 3 && settings.isFingerprintEnabled) {
+                                                                        R.string.lock_err_wrong_pin_fp
+                                                                    } else {
+                                                                        R.string.lock_err_wrong_pin
+                                                                    }
+                                                                )
+                                                                pinEntered = ""
+                                                            }
+                                                        }
+                                                        LockScreenMode.CREATE_NEW_PIN -> {
+                                                            newPinDraft = newPin
+                                                            pinEntered = ""
+                                                            errorMessage = null
+                                                            lockMode = LockScreenMode.CONFIRM_NEW_PIN
+                                                        }
+                                                        LockScreenMode.CONFIRM_NEW_PIN -> {
+                                                            if (newPin == newPinDraft) {
+                                                                viewModel.vibrateDevice("MEDIUM")
+                                                                viewModel.setPinSecurity(true, newPin)
+                                                                failedPinAttempts = 0
+                                                                onUnlock()
+                                                            } else {
+                                                                viewModel.vibrateDevice("HIGH")
+                                                                errorMessage = context.getString(R.string.lock_err_mismatch)
+                                                                newPinDraft = ""
+                                                                pinEntered = ""
+                                                                lockMode = LockScreenMode.CREATE_NEW_PIN
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -268,7 +449,6 @@ fun AppLockScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             } else if (settings.isFingerprintEnabled) {
-                // If only fingerprint is enabled
                 Spacer(modifier = Modifier.height(20.dp))
                 Surface(
                     shape = CircleShape,
@@ -281,7 +461,7 @@ fun AppLockScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Fingerprint,
-                            contentDescription = "Reintentar huella digital",
+                            contentDescription = stringResource(R.string.lock_retry_fp_desc),
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(46.dp)
                         )
@@ -289,7 +469,7 @@ fun AppLockScreen(
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "Toca para reintentar huella",
+                    text = stringResource(R.string.lock_retry_fp_label),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -304,13 +484,41 @@ private fun KeypadDigitButton(
     digit: String,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "pin_digit_scale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isPressed) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = tween(durationMillis = 80),
+        label = "pin_digit_bg"
+    )
+
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = bgColor,
         modifier = Modifier
             .size(68.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
-            .clickable { onClick() }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
@@ -329,13 +537,41 @@ private fun KeypadIconButton(
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "pin_icon_scale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isPressed) {
+            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
+        },
+        animationSpec = tween(durationMillis = 80),
+        label = "pin_icon_bg"
+    )
+
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
+        color = bgColor,
         modifier = Modifier
             .size(68.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
-            .clickable { onClick() }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
     ) {
         Box(contentAlignment = Alignment.Center) {
             content()

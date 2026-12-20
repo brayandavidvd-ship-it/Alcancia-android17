@@ -1,11 +1,12 @@
-Alcancía es una aplicación minimalista, rápida y privada de finanzas personales para Android, diseñada con Jetpack Compose, Material 3 y un entorno oscuro enfocado en la claridad.
+Alcancía es una aplicación de finanzas personales para Android rápida, minimalista y privada, construida con Jetpack Compose, Material 3 y Material You. Tus datos permanecen en tu dispositivo y no incluye anuncios, rastreadores ni cuentas obligatorias.
 
 Características principales:
-• Control financiero 100% offline: tus movimientos de ingresos, gastos y ahorros se guardan localmente en tu dispositivo con SQLite (Room), sin cuentas obligatorias ni servidores propios.
-• Metas de ahorro con anillo de progreso: crea, fija tu meta principal en Inicio, registra aportes o retiros con teclado numérico integrado y consulta tu historial completo.
-• Listas de compras inteligentes: organiza múltiples listas, asigna presupuestos por lista, marca productos comprados, reutiliza precios recientes y registra el total como gasto con un toque.
-• Asistente en la nube con Gemini (opcional): activa o desactiva el asistente cuando lo desees con tu propia clave API para registrar movimientos, metas o productos mediante texto o dictado por voz.
-• Accesibilidad y personalización: modo daltónico y temas claro, oscuro o del sistema.
-• Seguridad integrada: bloqueo biométrico por huella digital y código PIN configurable.
-• Recordatorios locales personalizables: configura hora, frecuencia (diaria, días hábiles o fines de semana) y edita el mensaje de tus notificaciones.
-• Software libre sin anuncios ni rastreadores: código abierto, cero publicidad, cero analítica oculta y respaldos completos en formato JSON bajo tu control.
+• Control financiero 100% offline: registra ingresos, gastos y ahorros con guardado local en SQLite (Room), historial agrupado por día, selector de mes, movimientos recurrentes y gráfica de 6 meses.
+• Metas de ahorro con anillo de progreso: crea metas, fija tu meta prioritaria en Inicio, aporta o retira con teclado numérico integrado y revisa el historial completo (con cálculo corregido de retiros).
+• Listas de compras inteligentes: administra múltiples listas, define presupuestos, ajusta cantidades con controles rápidos, reutiliza precios recientes, abre opciones desde un panel inferior redondeado y registra el total como gasto con un toque.
+• Asistente IA en la nube opcional (multi-API): desactivado por defecto. Si decides activarlo, elige entre Gemini, OpenAI compatible (endpoint HTTPS propio) u OpenRouter, con cada clave API cifrada por separado en Android Keystore (AES-256/GCM) y aviso explícito de privacidad. Incluye streaming en vivo, chip de mes activo, grilla 2×2 de sugerencias, propuestas con Confirmar/Deshacer y dictado por voz del sistema (RecognizerIntent).
+• Español e inglés instantáneo: cambia de idioma en Ajustes y actualiza al instante toda la interfaz, fechas, meses, Hoy/Ayer, formato numérico, gráficas y el idioma del dictado por voz.
+• Material You y diseño fluido: modo oscuro, claro o sistema, colores dinámicos en Android 12+ (o paleta azul oscuro nativa), modo daltónico accesible, barra inferior deslizable, tarjetas simétricas de 24 dp, teclados y pestañas con animación elástica one-shot sin destello blanco y háptica configurable.
+• Seguridad local: verifica que el dispositivo tenga biometría o bloqueo del sistema antes de activar el bloqueo de app. Soporta huella digital y PIN de 4 dígitos, con opción de restablecer el PIN mediante BiometricPrompt tras 3 intentos fallidos cuando la biometría de la app no está activa.
+• Recordatorios y respaldos: notificaciones locales personalizables (hora, frecuencia y mensaje) y copias de seguridad completas en formato JSON.
+• Software libre: código abierto bajo licencia Apache 2.0, sin publicidad, sin Firebase y sin telemetría.

@@ -61,9 +61,8 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -94,6 +93,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -104,6 +104,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BottomNavMetrics
+import com.example.R
 import com.example.data.model.ShoppingItemEntity
 import com.example.data.model.ShoppingListEntity
 import com.example.ui.components.CurrencyUtils
@@ -139,8 +140,9 @@ fun ComprasScreen(
     val palette = resolveInicioPalette(settings)
 
     val numberFont = LocalNumberFontFamily.current
+    val shoppingVoicePrompt = stringResource(R.string.shopping_voice_prompt)
     val launchVoiceInput = rememberVoiceDictationLauncher(
-        prompt = "Dime qué comprar…",
+        prompt = shoppingVoicePrompt,
         onResult = { transcript -> viewModel.openAssistantChatWithVoice(transcript) },
         onUnavailable = { viewModel.openAssistantChatWithVoice(null) }
     )
@@ -222,7 +224,7 @@ fun ComprasScreen(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = "Compras",
+                                text = stringResource(R.string.shopping_title),
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.t1,
@@ -250,92 +252,32 @@ fun ComprasScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.Share,
-                                        contentDescription = "Compartir lista como texto",
+                                        contentDescription = stringResource(R.string.shopping_share_desc),
                                         tint = palette.accent,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
 
-                            Box {
-                                Surface(
-                                    onClick = { showListOptionsMenu = true },
-                                    shape = CircleShape,
-                                    color = palette.s2,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .testTag("compras_menu_btn")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.MoreVert,
-                                            contentDescription = "Opciones de lista",
-                                            tint = palette.accent,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-
-                                DropdownMenu(
-                                    expanded = showListOptionsMenu,
-                                    onDismissRequest = { showListOptionsMenu = false },
-                                    modifier = Modifier.background(palette.s2)
-                                ) {
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(Icons.Default.ContentCopy, contentDescription = null, tint = palette.t1)
-                                        },
-                                        text = { Text("Duplicar lista", color = palette.t1) },
-                                        onClick = {
-                                            if (currentList != null) {
-                                                viewModel.duplicateShoppingList(currentList.id)
-                                                scope.launch { snackbarHostState.showSnackbar("Lista duplicada") }
-                                            }
-                                            showListOptionsMenu = false
-                                        }
+                            Surface(
+                                onClick = {
+                                    alcanciaHaptics.tick()
+                                    showListOptionsMenu = true
+                                },
+                                shape = CircleShape,
+                                color = palette.s2,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(40.dp)
+                                    .testTag("compras_menu_btn")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = stringResource(R.string.shopping_options_desc),
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(Icons.Default.Edit, contentDescription = null, tint = palette.t1)
-                                        },
-                                        text = { Text("Renombrar", color = palette.t1) },
-                                        onClick = {
-                                            showRenameListDialog = true
-                                            showListOptionsMenu = false
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = palette.t1)
-                                        },
-                                        text = { Text("Presupuesto de la lista", color = palette.t1) },
-                                        onClick = {
-                                            showBudgetSheet = true
-                                            showListOptionsMenu = false
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(Icons.Default.Add, contentDescription = null, tint = palette.t1)
-                                        },
-                                        text = { Text("Nueva lista", color = palette.t1) },
-                                        onClick = {
-                                            showNewListDialog = true
-                                            showListOptionsMenu = false
-                                        }
-                                    )
-                                    if (shoppingLists.size > 1 && currentList != null) {
-                                        DropdownMenuItem(
-                                            leadingIcon = {
-                                                Icon(Icons.Default.Delete, contentDescription = null, tint = palette.gasto)
-                                            },
-                                            text = { Text("Eliminar lista", color = palette.gasto) },
-                                            onClick = {
-                                                listToDelete = currentList
-                                                showListOptionsMenu = false
-                                            }
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -355,7 +297,7 @@ fun ComprasScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = currentList?.name ?: "Mi lista",
+                                text = currentList?.name ?: stringResource(R.string.shopping_default_list_name),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.accent,
@@ -365,7 +307,7 @@ fun ComprasScreen(
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = "Seleccionar lista",
+                                contentDescription = stringResource(R.string.shopping_select_list_desc),
                                 tint = palette.accent,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -395,7 +337,7 @@ fun ComprasScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Total en vivo",
+                                    text = stringResource(R.string.shopping_live_total),
                                     fontSize = 12.sp,
                                     color = palette.t2
                                 )
@@ -415,14 +357,14 @@ fun ComprasScreen(
 
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = "Comprado: ${CurrencyUtils.formatAmount(purchasedAmount, settings.currencySymbol)}",
+                                    text = stringResource(R.string.shopping_purchased_fmt, CurrencyUtils.formatAmount(purchasedAmount, settings.currencySymbol)),
                                     fontSize = 12.sp,
                                     fontFamily = numberFont,
                                     color = palette.ingreso,
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = "Por comprar: ${CurrencyUtils.formatAmount(pendingAmount, settings.currencySymbol)}",
+                                    text = stringResource(R.string.shopping_pending_fmt, CurrencyUtils.formatAmount(pendingAmount, settings.currencySymbol)),
                                     fontSize = 12.sp,
                                     fontFamily = numberFont,
                                     color = palette.t2,
@@ -472,16 +414,16 @@ fun ComprasScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Presupuesto ${CurrencyUtils.formatAmount(budget, settings.currencySymbol)}",
+                                    text = stringResource(R.string.shopping_budget_fmt, CurrencyUtils.formatAmount(budget, settings.currencySymbol)),
                                     fontSize = 12.sp,
                                     fontFamily = numberFont,
                                     color = palette.t2
                                 )
                                 Text(
                                     text = if (isOverBudget) {
-                                        "Te pasaste por ${CurrencyUtils.formatAmount(diff, settings.currencySymbol)}"
+                                        stringResource(R.string.shopping_over_budget_fmt, CurrencyUtils.formatAmount(diff, settings.currencySymbol))
                                     } else {
-                                        "Te quedan ${CurrencyUtils.formatAmount(diff, settings.currencySymbol)}"
+                                        stringResource(R.string.shopping_remaining_budget_fmt, CurrencyUtils.formatAmount(diff, settings.currencySymbol))
                                     },
                                     fontSize = 12.sp,
                                     fontFamily = numberFont,
@@ -535,7 +477,7 @@ fun ComprasScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Registrar como gasto",
+                                        text = stringResource(R.string.shopping_register_expense),
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = palette.onBrand
@@ -557,7 +499,7 @@ fun ComprasScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Por comprar (${pendingItems.size})",
+                        text = stringResource(R.string.shopping_pending_header_fmt, pendingItems.size),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Medium,
                         color = palette.t1
@@ -577,7 +519,7 @@ fun ComprasScreen(
             if (pendingItems.isEmpty()) {
                 item(key = "empty_pending") {
                     Text(
-                        text = "Lista vacía. Agrega productos desde la barra de abajo.",
+                        text = stringResource(R.string.shopping_empty_pending),
                         fontSize = 14.sp,
                         color = palette.t2,
                         modifier = Modifier.padding(vertical = 4.dp)
@@ -631,7 +573,7 @@ fun ComprasScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Comprado (${purchasedItems.size})",
+                            text = stringResource(R.string.shopping_purchased_header_fmt, purchasedItems.size),
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Medium,
                             color = palette.ingreso
@@ -722,13 +664,13 @@ fun ComprasScreen(
             ) {
                 Icon(
                     imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = "Asistente de IA",
+                    contentDescription = stringResource(R.string.label_ai_assistant),
                     tint = InicioPalette.AiSparkle,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Dime qué comprar…",
+                    text = stringResource(R.string.shopping_voice_prompt),
                     fontSize = 14.sp,
                     color = palette.t2,
                     maxLines = 1,
@@ -744,7 +686,7 @@ fun ComprasScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 AiAddActionButton(
                     palette = palette,
-                    contentDescription = "Añadir producto",
+                    contentDescription = stringResource(R.string.shopping_add_product_desc),
                     onClick = { showAddProductSheet = true },
                     modifier = Modifier.testTag("add_item_bar_btn")
                 )
@@ -783,6 +725,38 @@ fun ComprasScreen(
     }
 
     // B9. Selector de listas (hoja inferior)
+    if (showListOptionsMenu) {
+        ListOptionsBottomSheet(
+            listName = currentList?.name.orEmpty(),
+            canDelete = shoppingLists.size > 1 && currentList != null,
+            palette = palette,
+            onDuplicate = {
+                if (currentList != null) {
+                    viewModel.duplicateShoppingList(currentList.id)
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.shopping_list_duplicated)) }
+                }
+                showListOptionsMenu = false
+            },
+            onRename = {
+                showRenameListDialog = true
+                showListOptionsMenu = false
+            },
+            onBudget = {
+                showBudgetSheet = true
+                showListOptionsMenu = false
+            },
+            onNewList = {
+                showNewListDialog = true
+                showListOptionsMenu = false
+            },
+            onDelete = {
+                listToDelete = currentList
+                showListOptionsMenu = false
+            },
+            onDismiss = { showListOptionsMenu = false }
+        )
+    }
+
     if (showListSelectorSheet) {
         ListSelectorBottomSheet(
             shoppingLists = shoppingLists,
@@ -809,8 +783,8 @@ fun ComprasScreen(
             containerColor = palette.s1,
             titleContentColor = palette.t1,
             textContentColor = palette.t2,
-            title = { Text("¿Eliminar lista?") },
-            text = { Text("Se eliminará \"${target.name}\" y todos sus productos.") },
+            title = { Text(stringResource(R.string.shopping_delete_list_title)) },
+            text = { Text(stringResource(R.string.shopping_delete_list_body_fmt, target.name)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -820,12 +794,12 @@ fun ComprasScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = palette.gasto),
                     shape = CircleShape
                 ) {
-                    Text("Eliminar", color = palette.onBrand, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.action_remove), color = palette.onBrand, fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { listToDelete = null }) {
-                    Text("Cancelar", color = palette.t2)
+                    Text(stringResource(R.string.action_cancel), color = palette.t2)
                 }
             }
         )
@@ -907,7 +881,7 @@ fun ComprasScreen(
                                         Spacer(modifier = Modifier.width(4.dp))
                                     }
                                     Text(
-                                        text = "Editar",
+                                        text = stringResource(R.string.action_edit),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = palette.t1,
@@ -922,7 +896,7 @@ fun ComprasScreen(
                                 onClick = {
                                     viewModel.duplicateShoppingItem(item)
                                     itemContextMenu = null
-                                    scope.launch { snackbarHostState.showSnackbar("Producto duplicado") }
+                                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.shopping_item_duplicated)) }
                                 },
                                 shape = CircleShape,
                                 color = palette.s3,
@@ -947,7 +921,7 @@ fun ComprasScreen(
                                         Spacer(modifier = Modifier.width(4.dp))
                                     }
                                     Text(
-                                        text = "Duplicar",
+                                        text = stringResource(R.string.action_duplicate),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = palette.t1,
@@ -987,7 +961,7 @@ fun ComprasScreen(
                                         Spacer(modifier = Modifier.width(4.dp))
                                     }
                                     Text(
-                                        text = "Eliminar",
+                                        text = stringResource(R.string.action_remove),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = palette.gasto,
@@ -1011,7 +985,7 @@ fun ComprasScreen(
                             modifier = Modifier.heightIn(min = 40.dp)
                         ) {
                             Text(
-                                text = "Cancelar",
+                                text = stringResource(R.string.action_cancel),
                                 fontSize = 14.sp,
                                 color = palette.t2
                             )
@@ -1030,8 +1004,8 @@ fun ComprasScreen(
             containerColor = palette.s1,
             titleContentColor = palette.t1,
             textContentColor = palette.t2,
-            title = { Text("¿Borrar ${target.name}?") },
-            text = { Text("Se quitará de la lista de compras.") },
+            title = { Text(stringResource(R.string.shopping_delete_item_title_fmt, target.name)) },
+            text = { Text(stringResource(R.string.shopping_delete_item_body)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1040,12 +1014,12 @@ fun ComprasScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
                 ) {
-                    Text("Borrar", color = palette.onBrand, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_delete), color = palette.onBrand, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { itemToDelete = null }) {
-                    Text("Cancelar", color = palette.t2)
+                    Text(stringResource(R.string.action_cancel), color = palette.t2)
                 }
             }
         )
@@ -1077,14 +1051,14 @@ fun ComprasScreen(
             containerColor = palette.s1,
             titleContentColor = palette.t1,
             textContentColor = palette.t2,
-            title = { Text("Nueva lista de compras") },
+            title = { Text(stringResource(R.string.shopping_new_list_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = listNameInput,
                         onValueChange = { listNameInput = it },
-                        label = { Text("Nombre de la lista") },
-                        placeholder = { Text("Ej. Despensa semanal, Farmacia") },
+                        label = { Text(stringResource(R.string.shopping_list_name_label)) },
+                        placeholder = { Text(stringResource(R.string.shopping_list_name_placeholder)) },
                         shape = RoundedCornerShape(16.dp),
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1100,8 +1074,8 @@ fun ComprasScreen(
                     OutlinedTextField(
                         value = listBudgetInput,
                         onValueChange = { listBudgetInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Presupuesto opcional (${settings.currencySymbol})") },
-                        placeholder = { Text("Ej. 1000") },
+                        label = { Text(stringResource(R.string.shopping_budget_optional_fmt, settings.currencySymbol)) },
+                        placeholder = { Text(stringResource(R.string.shopping_budget_placeholder)) },
                         shape = RoundedCornerShape(16.dp),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1129,12 +1103,12 @@ fun ComprasScreen(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.brand, contentColor = palette.onBrand)
                 ) {
-                    Text("Crear lista")
+                    Text(stringResource(R.string.shopping_create_list))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showNewListDialog = false }) {
-                    Text("Cancelar", color = palette.t2)
+                    Text(stringResource(R.string.action_cancel), color = palette.t2)
                 }
             }
         )
@@ -1148,12 +1122,12 @@ fun ComprasScreen(
             containerColor = palette.s1,
             titleContentColor = palette.t1,
             textContentColor = palette.t2,
-            title = { Text("Renombrar lista") },
+            title = { Text(stringResource(R.string.shopping_rename_list_title)) },
             text = {
                 OutlinedTextField(
                     value = renameInput,
                     onValueChange = { renameInput = it },
-                    label = { Text("Nombre") },
+                    label = { Text(stringResource(R.string.shopping_name_label)) },
                     shape = RoundedCornerShape(16.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1178,12 +1152,12 @@ fun ComprasScreen(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.brand, contentColor = palette.onBrand)
                 ) {
-                    Text("Guardar")
+                    Text(stringResource(R.string.action_save))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showRenameListDialog = false }) {
-                    Text("Cancelar", color = palette.t2)
+                    Text(stringResource(R.string.action_cancel), color = palette.t2)
                 }
             }
         )
@@ -1208,7 +1182,7 @@ fun ComprasScreen(
                     timeString = timeString,
                     onSuccess = {
                         showRegisterExpenseSheet = false
-                        scope.launch { snackbarHostState.showSnackbar("Gasto registrado en Inicio correctamente") }
+                        scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.shopping_expense_registered)) }
                     }
                 )
             }
@@ -1319,7 +1293,7 @@ private fun ShoppingItemRow(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Check,
-                                contentDescription = "Marcar pendiente",
+                                contentDescription = stringResource(R.string.shopping_mark_pending),
                                 tint = palette.onBrand,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1360,7 +1334,7 @@ private fun ShoppingItemRow(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Remove,
-                        contentDescription = "Menos",
+                        contentDescription = stringResource(R.string.shopping_qty_minus),
                         tint = palette.t2,
                         modifier = Modifier.size(16.dp)
                     )
@@ -1375,7 +1349,7 @@ private fun ShoppingItemRow(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "Más",
+                        contentDescription = stringResource(R.string.shopping_qty_plus),
                         tint = palette.t2,
                         modifier = Modifier.size(16.dp)
                     )
@@ -1389,6 +1363,99 @@ private fun ShoppingItemRow(
                     fontWeight = FontWeight.Medium,
                     fontFamily = numberFont,
                     color = if (isPurchased) palette.t2 else palette.t1
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ListOptionsBottomSheet(
+    listName: String,
+    canDelete: Boolean,
+    palette: InicioPalette.Colors,
+    onDuplicate: () -> Unit,
+    onRename: () -> Unit,
+    onBudget: () -> Unit,
+    onNewList: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptics = LocalAlcanciaHaptics.current
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = palette.s1,
+        contentColor = palette.t1
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = listName.ifBlank { stringResource(R.string.shopping_options_desc) },
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.t1,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+            )
+
+            @Composable
+            fun OptionRow(
+                icon: androidx.compose.ui.graphics.vector.ImageVector,
+                label: String,
+                tint: Color = palette.t1,
+                onClick: () -> Unit
+            ) {
+                Surface(
+                    onClick = {
+                        haptics.tick()
+                        onClick()
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    color = palette.s2,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = label,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = tint
+                        )
+                    }
+                }
+            }
+
+            OptionRow(icon = Icons.Default.ContentCopy, label = stringResource(R.string.shopping_opt_duplicate_list), onClick = onDuplicate)
+            OptionRow(icon = Icons.Default.Edit, label = stringResource(R.string.shopping_rename_list_title), onClick = onRename)
+            OptionRow(icon = Icons.Default.ShoppingCart, label = stringResource(R.string.shopping_opt_budget), onClick = onBudget)
+            OptionRow(icon = Icons.Default.Add, label = stringResource(R.string.shopping_opt_new_list), onClick = onNewList)
+            if (canDelete) {
+                OptionRow(
+                    icon = Icons.Default.Delete,
+                    label = stringResource(R.string.shopping_opt_delete_list),
+                    tint = palette.gasto,
+                    onClick = onDelete
                 )
             }
         }
@@ -1443,7 +1510,7 @@ private fun AddProductBottomSheet(
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                text = "Añadir producto",
+                text = stringResource(R.string.shopping_add_product_desc),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
                 color = palette.t1
@@ -1462,7 +1529,7 @@ private fun AddProductBottomSheet(
                         }
                     }
                 },
-                label = { Text("Producto") },
+                label = { Text(stringResource(R.string.shopping_product_label)) },
                 shape = RoundedCornerShape(16.dp),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -1532,7 +1599,7 @@ private fun AddProductBottomSheet(
                 OutlinedTextField(
                     value = newProductQty,
                     onValueChange = { newProductQty = it },
-                    label = { Text("Cant.") },
+                    label = { Text(stringResource(R.string.shopping_qty_short)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(16.dp),
                     singleLine = true,
@@ -1554,7 +1621,7 @@ private fun AddProductBottomSheet(
                 OutlinedTextField(
                     value = newProductPrice,
                     onValueChange = { newProductPrice = it },
-                    label = { Text("Precio U.") },
+                    label = { Text(stringResource(R.string.shopping_unit_price_short)) },
                     placeholder = { Text("0.00", color = palette.t2) },
                     prefix = { Text(currencySymbol, color = palette.t2) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1597,7 +1664,7 @@ private fun AddProductBottomSheet(
                     .testTag("add_item_btn")
             ) {
                 Text(
-                    text = "Agregar",
+                    text = stringResource(R.string.shopping_add_action),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     color = palette.onBrand
@@ -1655,14 +1722,14 @@ private fun ListBudgetBottomSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Presupuesto de la lista",
+                text = stringResource(R.string.shopping_opt_budget),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
                 color = palette.t1
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Dinero exacto que quieres gastar en esta lista",
+                text = stringResource(R.string.shopping_budget_sheet_subtitle),
                 fontSize = 12.sp,
                 color = palette.t2,
                 textAlign = TextAlign.Center
@@ -1743,7 +1810,7 @@ private fun ListBudgetBottomSheet(
                                     if (key == "DEL") {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                            contentDescription = "Borrar",
+                                            contentDescription = stringResource(R.string.action_delete),
                                             tint = palette.t1,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -1779,7 +1846,7 @@ private fun ListBudgetBottomSheet(
                     .height(50.dp)
             ) {
                 Text(
-                    text = "Guardar",
+                    text = stringResource(R.string.action_save),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     color = palette.onBrand
@@ -1801,7 +1868,7 @@ private fun ListBudgetBottomSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Quitar presupuesto",
+                            text = stringResource(R.string.shopping_remove_budget),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             color = palette.t1
@@ -1877,7 +1944,7 @@ private fun ListSelectorBottomSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "$count productos",
+                                text = stringResource(R.string.shopping_item_count_fmt, count),
                                 fontSize = 11.sp,
                                 color = palette.t2
                             )
@@ -1886,7 +1953,7 @@ private fun ListSelectorBottomSheet(
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Default.Check,
-                                contentDescription = "Lista activa",
+                                contentDescription = stringResource(R.string.shopping_active_list_desc),
                                 tint = palette.accent,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -1916,7 +1983,7 @@ private fun ListSelectorBottomSheet(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Nueva lista",
+                    text = stringResource(R.string.shopping_opt_new_list),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = palette.onBrand
@@ -1943,13 +2010,13 @@ private fun EditShoppingItemDialog(
         containerColor = palette.s1,
         titleContentColor = palette.t1,
         textContentColor = palette.t2,
-        title = { Text("Editar producto") },
+        title = { Text(stringResource(R.string.shopping_edit_item_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Producto") },
+                    label = { Text(stringResource(R.string.shopping_product_label)) },
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = palette.t1,
@@ -1964,7 +2031,7 @@ private fun EditShoppingItemDialog(
                 OutlinedTextField(
                     value = qtyStr,
                     onValueChange = { qtyStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Cantidad") },
+                    label = { Text(stringResource(R.string.shopping_qty_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1980,7 +2047,7 @@ private fun EditShoppingItemDialog(
                 OutlinedTextField(
                     value = priceStr,
                     onValueChange = { priceStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Precio Unitario ($currencySymbol)") },
+                    label = { Text(stringResource(R.string.shopping_unit_price_fmt, currencySymbol)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -2007,12 +2074,12 @@ private fun EditShoppingItemDialog(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.brand, contentColor = palette.onBrand)
             ) {
-                Text("Guardar")
+                Text(stringResource(R.string.action_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = palette.t2)
+                Text(stringResource(R.string.action_cancel), color = palette.t2)
             }
         }
     )
@@ -2026,11 +2093,11 @@ private fun shareListAsText(
     currencySymbol: String
 ) {
     val sb = StringBuilder()
-    sb.append("🛒 Lista de compras: ${list.name}\n\n")
+    sb.append(context.getString(R.string.shopping_share_header_fmt, list.name))
 
     val pending = items.filter { !it.isPurchased }
     if (pending.isNotEmpty()) {
-        sb.append("📋 Por comprar:\n")
+        sb.append(context.getString(R.string.shopping_share_pending))
         for (item in pending) {
             val qty = if (item.quantity % 1.0 == 0.0) item.quantity.toInt().toString() else item.quantity.toString()
             val price = CurrencyUtils.formatAmount(item.unitPrice, currencySymbol)
@@ -2042,7 +2109,7 @@ private fun shareListAsText(
 
     val purchased = items.filter { it.isPurchased }
     if (purchased.isNotEmpty()) {
-        sb.append("✅ Comprado:\n")
+        sb.append(context.getString(R.string.shopping_share_purchased))
         for (item in purchased) {
             val qty = if (item.quantity % 1.0 == 0.0) item.quantity.toInt().toString() else item.quantity.toString()
             val sub = CurrencyUtils.formatAmount(item.subtotal, currencySymbol)
@@ -2051,17 +2118,17 @@ private fun shareListAsText(
         sb.append("\n")
     }
 
-    sb.append("Total: ${CurrencyUtils.formatAmount(total, currencySymbol)}\n")
+    sb.append(context.getString(R.string.shopping_share_total_fmt, CurrencyUtils.formatAmount(total, currencySymbol)))
     if (list.budget != null && list.budget > 0) {
-        sb.append("Presupuesto: ${CurrencyUtils.formatAmount(list.budget, currencySymbol)}\n")
+        sb.append(context.getString(R.string.shopping_share_budget_fmt, CurrencyUtils.formatAmount(list.budget, currencySymbol)))
     }
 
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "Lista: ${list.name}")
+        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.shopping_share_subject_fmt, list.name))
         putExtra(Intent.EXTRA_TEXT, sb.toString())
     }
-    val chooser = Intent.createChooser(intent, "Compartir lista de compras")
+    val chooser = Intent.createChooser(intent, context.getString(R.string.shopping_share_chooser))
     chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     context.startActivity(chooser)
 }

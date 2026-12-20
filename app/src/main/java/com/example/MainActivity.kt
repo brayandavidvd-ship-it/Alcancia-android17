@@ -1,8 +1,11 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,10 +57,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.repository.SettingsRepository
+import com.example.data.security.AppPreferences
 import com.example.ui.screens.AjustesScreen
 import com.example.ui.screens.AppLockScreen
 import com.example.ui.screens.AssistantChatScreen
@@ -73,6 +81,20 @@ import com.example.util.LocalAlcanciaHaptics
 class MainActivity : ComponentActivity() {
     private val viewModel: AlcanciaViewModel by viewModels()
 
+    override fun attachBaseContext(newBase: Context) {
+        val savedLanguage = AppPreferences.getAppLanguage(newBase)
+        AppPreferences.applyDefaultLocale(savedLanguage)
+        super.attachBaseContext(newBase)
+        val locale = AppPreferences.localeFor(savedLanguage)
+        val overrideConfig = android.content.res.Configuration().apply {
+            setLocale(locale)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                setLocales(android.os.LocaleList(locale))
+            }
+        }
+        applyOverrideConfiguration(overrideConfig)
+    }
+
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,15 +107,26 @@ class MainActivity : ComponentActivity() {
         setContent {
             val initialSettings = remember { SettingsRepository.getCachedSettings(applicationContext) }
             val settings by viewModel.settingsState.collectAsStateWithLifecycle(initialValue = initialSettings)
+            val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
             val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
             val isAssistantChatOpen by viewModel.isAssistantChatOpen.collectAsStateWithLifecycle()
+
+            val localizedContext = remember(appLanguage, this) {
+                AppPreferences.createLocalizedContext(this, appLanguage)
+            }
 
             // Lock state: require authentication if fingerprint or PIN is enabled
             val isSecurityEnabled = settings.isFingerprintEnabled || (settings.isPinEnabled && settings.pinCode.isNotEmpty())
             var isUnlocked by remember { mutableStateOf(!isSecurityEnabled) }
 
-            AlcanciaTheme(settings = settings) {
-                val palette = resolveInicioPalette(settings)
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+                LocalActivityResultRegistryOwner provides this@MainActivity,
+                LocalOnBackPressedDispatcherOwner provides this@MainActivity
+            ) {
+                AlcanciaTheme(settings = settings) {
+                    val palette = resolveInicioPalette(settings)
 
                 if (isSecurityEnabled && !isUnlocked) {
                     AppLockScreen(
@@ -131,10 +164,12 @@ class MainActivity : ComponentActivity() {
                             currentTab = currentTab,
                             palette = palette,
                             onTabSelected = { viewModel.selectTab(it) },
+                            onTabRetapped = { viewModel.onTabTapped(it) },
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
                 }
+            }
             }
         }
     }
@@ -151,6 +186,7 @@ fun AlcanciaBottomNavigation(
     currentTab: AppTab,
     palette: InicioPalette.Colors,
     onTabSelected: (AppTab) -> Unit,
+    onTabRetapped: (AppTab) -> Unit = onTabSelected,
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalAlcanciaHaptics.current
@@ -248,10 +284,10 @@ fun AlcanciaBottomNavigation(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val items = listOf(
-                        Triple(AppTab.INICIO, "Inicio" to "tab_inicio", Icons.Filled.Savings to Icons.Outlined.Savings),
-                        Triple(AppTab.METAS, "Metas" to "tab_metas", Icons.Filled.Flag to Icons.Outlined.Flag),
-                        Triple(AppTab.COMPRAS, "Compras" to "tab_compras", Icons.Filled.ShoppingCart to Icons.Outlined.ShoppingCart),
-                        Triple(AppTab.AJUSTES, "Ajustes" to "tab_ajustes", Icons.Filled.Settings to Icons.Outlined.Settings)
+                        Triple(AppTab.INICIO, stringResource(R.string.nav_home) to "tab_inicio", Icons.Filled.Savings to Icons.Outlined.Savings),
+                        Triple(AppTab.METAS, stringResource(R.string.nav_goals) to "tab_metas", Icons.Filled.Flag to Icons.Outlined.Flag),
+                        Triple(AppTab.COMPRAS, stringResource(R.string.nav_shopping) to "tab_compras", Icons.Filled.ShoppingCart to Icons.Outlined.ShoppingCart),
+                        Triple(AppTab.AJUSTES, stringResource(R.string.nav_settings) to "tab_ajustes", Icons.Filled.Settings to Icons.Outlined.Settings)
                     )
                     for ((tab, labelAndTag, icons) in items) {
                         val (label, tag) = labelAndTag
@@ -269,9 +305,11 @@ fun AlcanciaBottomNavigation(
                                 unselectedIcon = unselectedIcon,
                                 palette = palette,
                                 onClick = {
+                                    haptics.tick()
                                     if (currentTab != tab) {
-                                        haptics.tick()
                                         onTabSelected(tab)
+                                    } else {
+                                        onTabRetapped(tab)
                                     }
                                 },
                                 modifier = Modifier.testTag(tag)

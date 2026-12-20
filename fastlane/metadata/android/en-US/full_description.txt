@@ -1,11 +1,12 @@
-Alcancía is a fast, private, minimalist personal finance app for Android, built with Jetpack Compose and Material 3.
+Alcancía is a fast, private, minimalist personal finance app for Android built with Jetpack Compose, Material 3, and Material You. Your records stay on your device, with zero ads, zero trackers, and no account required.
 
 Key features:
-• 100% offline finance tracking: income, expenses, and savings transactions stored locally on your device using SQLite (Room), with no required accounts.
-• Savings goals with progress ring: pin your priority goal on Home, log deposits or withdrawals with an integrated keypad, and review your full goal history.
-• Smart shopping lists: organize multiple lists, set per-list budgets, check off items, reuse recent prices, and log totals as expenses with one tap.
-• Optional Gemini cloud assistant: enable when desired using your own API key to log transactions, goals, or shopping items via text or voice dictation.
-• Accessibility & customization: colorblind mode and light, dark or system themes.
-• Built-in security: biometric fingerprint lock and configurable PIN code.
-• Customizable local reminders: schedule time, frequency (daily, weekdays, or weekends), and edit your notification message.
-• Free & open-source with zero ads or trackers: no hidden analytics and full local JSON backups under your control.
+• 100% offline finance tracking: log income, expenses, and savings locally in SQLite (Room) with day-grouped history, month switcher, recurring entries, and a 6-month chart.
+• Savings goals with progress rings: create goals, pin your top goal to Home, make deposits or withdrawals with a built-in numeric keypad, and review your full goal history (including fixed withdrawal math).
+• Smart shopping lists: manage multiple lists, set per-list budgets, adjust item quantities with quick steppers, reuse recent prices, access actions from a rounded bottom sheet, and log totals as an expense in one tap.
+• Optional multi-API cloud AI assistant: turned off by default. When enabled, choose Gemini, OpenAI-compatible (custom HTTPS endpoint), or OpenRouter—each with its own API key encrypted separately via Android Keystore (AES-256/GCM) and an explicit external-server privacy notice. Features live streaming, active month chip, 2×2 quick suggestion cards, Confirm/Undo action proposals, and system voice dictation (RecognizerIntent).
+• Instant English & Spanish support: switch languages in Settings to immediately update every screen, dates, months, Today/Yesterday labels, number formatting, charts, and voice dictation language.
+• Material You & smooth design: dark, light, or system theme, Android 12+ dynamic colors (or Alcancía's native dark blue palette), colorblind-friendly mode, draggable bottom navigation capsule, matching 24 dp card corners, one-shot spring keypads and tabs without harsh white flashes, and settings-aware haptics.
+• Local security: checks for device biometrics or system screen lock before enabling app lock. Supports fingerprint unlock and a 4-digit PIN, with PIN reset via BiometricPrompt after 3 failed attempts when in-app biometrics is off.
+• Reminders & backups: customizable local notifications (time, frequency, and message) plus full local JSON backup export and import.
+• Free & open-source: licensed under Apache 2.0 with no ads, no Firebase, and no background telemetry.

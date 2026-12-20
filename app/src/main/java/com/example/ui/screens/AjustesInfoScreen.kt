@@ -22,10 +22,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.AppSettingsEntity
 import com.example.ui.theme.LocalIsCompactDensity
 
@@ -45,8 +47,8 @@ fun AjustesInfoScreen(
             .background(palette.bg)
     ) {
         AjustesSubScreenTopBar(
-            title = "Info de la app",
-            subtitle = "Privacidad, versión y créditos",
+            title = stringResource(R.string.settings_info_title),
+            subtitle = stringResource(R.string.settings_info_subtitle),
             palette = palette,
             onBack = onBack
         )
@@ -64,8 +66,8 @@ fun AjustesInfoScreen(
             item {
                 InfoTrustCard(
                     icon = Icons.Default.Info,
-                    title = "Almacenamiento de datos",
-                    description = "Tus datos se guardan en tu celular. Si activas la IA en la nube, se envían a Google únicamente los datos necesarios para responder.",
+                    title = stringResource(R.string.info_storage_title),
+                    description = stringResource(R.string.info_storage_desc),
                     palette = palette
                 )
             }
@@ -73,8 +75,8 @@ fun AjustesInfoScreen(
             item {
                 InfoTrustCard(
                     icon = Icons.Default.Block,
-                    title = "Sin anuncios ni rastreadores",
-                    description = "Esta aplicación está 100% libre de publicidad, rastreadores y servicios de analítica en segundo plano. Cero consumo innecesario de batería o datos móviles.",
+                    title = stringResource(R.string.info_no_ads_title),
+                    description = stringResource(R.string.info_no_ads_desc),
                     palette = palette
                 )
             }
@@ -82,8 +84,8 @@ fun AjustesInfoScreen(
             item {
                 InfoTrustCard(
                     icon = Icons.Default.WifiOff,
-                    title = "Tus datos son tuyos: respáldalos cuando quieras",
-                    description = "Puedes crear respaldos completos de tus cuentas en formato JSON en cualquier momento.",
+                    title = stringResource(R.string.info_backup_title),
+                    description = stringResource(R.string.info_backup_desc),
                     palette = palette
                 )
             }
@@ -95,7 +97,7 @@ fun AjustesInfoScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Creado por PixelX_O y Google Studio",
+                        text = stringResource(R.string.info_credits),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.t1.copy(alpha = 0.85f),
@@ -103,7 +105,7 @@ fun AjustesInfoScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Alcancía / Versión 1.4.0",
+                        text = stringResource(R.string.info_version),
                         fontSize = 12.sp,
                         color = palette.t2.copy(alpha = 0.75f),
                         textAlign = TextAlign.Center

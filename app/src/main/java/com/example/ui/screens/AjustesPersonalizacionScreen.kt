@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.SettingsBrightness
@@ -39,15 +40,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.theme.LocalNumberFontFamily
 import com.example.ui.viewmodel.AlcanciaViewModel
+import com.example.util.LocalAlcanciaHaptics
 
 @Composable
 fun AjustesPersonalizacionScreen(
@@ -57,6 +61,8 @@ fun AjustesPersonalizacionScreen(
 ) {
     BackHandler(onBack = onBack)
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
+    val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
+    val haptics = LocalAlcanciaHaptics.current
     val palette = resolveInicioPalette(settings)
     val numberFont = LocalNumberFontFamily.current
     val isCompact = LocalIsCompactDensity.current
@@ -67,8 +73,8 @@ fun AjustesPersonalizacionScreen(
             .background(palette.bg)
     ) {
         AjustesSubScreenTopBar(
-            title = "Personalización",
-            subtitle = "Vista previa, tema y accesibilidad",
+            title = stringResource(R.string.settings_personalization_title),
+            subtitle = stringResource(R.string.settings_personalization_subtitle),
             palette = palette,
             onBack = onBack
         )
@@ -86,7 +92,7 @@ fun AjustesPersonalizacionScreen(
             // 1. VISTA PREVIA EN VIVO
             item {
                 Text(
-                    text = "VISTA PREVIA EN VIVO",
+                    text = stringResource(R.string.personalization_preview_header),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.accent,
@@ -107,7 +113,7 @@ fun AjustesPersonalizacionScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Alcancía Demo",
+                                text = stringResource(R.string.personalization_demo_name),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.t1
@@ -173,7 +179,87 @@ fun AjustesPersonalizacionScreen(
                 }
             }
 
-            // 2. MODO DE TEMA (Sistema / Claro / Oscuro)
+            // 2. IDIOMA (Español / English — cambio inmediato)
+            item {
+                AjustesPaletteCard(palette = palette) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AjustesIconBadge(
+                                icon = Icons.Default.Language,
+                                containerColor = palette.s2,
+                                iconTint = palette.accent,
+                                size = 40.dp,
+                                iconSize = 20.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.personalization_language_title),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.t1
+                                )
+                                Text(
+                                    text = stringResource(R.string.personalization_language_subtitle),
+                                    fontSize = 13.sp,
+                                    color = palette.t2
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val languages = listOf(
+                                "es" to stringResource(R.string.personalization_language_es),
+                                "en" to stringResource(R.string.personalization_language_en)
+                            )
+                            for ((code, label) in languages) {
+                                val isSelected = appLanguage == code
+                                Surface(
+                                    onClick = {
+                                        if (!isSelected) {
+                                            haptics.tick()
+                                            viewModel.setAppLanguage(code)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (isSelected) palette.s3 else palette.s2,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) palette.accent else palette.s3
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("language_option_$code")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 12.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) palette.t1 else palette.t2,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. MODO DE TEMA (Sistema / Claro / Oscuro)
             item {
                 AjustesPaletteCard(palette = palette) {
                     Column(
@@ -182,14 +268,14 @@ fun AjustesPersonalizacionScreen(
                             .padding(18.dp)
                     ) {
                         Text(
-                            text = "Modo de tema",
+                            text = stringResource(R.string.personalization_theme_title),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.t1
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Elige la apariencia de toda la aplicación",
+                            text = stringResource(R.string.personalization_theme_subtitle),
                             fontSize = 13.sp,
                             color = palette.t2
                         )
@@ -200,9 +286,9 @@ fun AjustesPersonalizacionScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val modes = listOf(
-                                Triple("SYSTEM", "Sistema", Icons.Default.SettingsBrightness),
-                                Triple("LIGHT", "Claro", Icons.Default.LightMode),
-                                Triple("DARK", "Oscuro", Icons.Default.DarkMode)
+                                Triple("SYSTEM", stringResource(R.string.personalization_theme_system), Icons.Default.SettingsBrightness),
+                                Triple("LIGHT", stringResource(R.string.personalization_theme_light), Icons.Default.LightMode),
+                                Triple("DARK", stringResource(R.string.personalization_theme_dark), Icons.Default.DarkMode)
                             )
                             for ((modeKey, modeTitle, modeIcon) in modes) {
                                 val isSelected = settings.themeMode == modeKey
@@ -277,13 +363,13 @@ fun AjustesPersonalizacionScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Modo daltónico accesible",
+                                        text = stringResource(R.string.personalization_colorblind_title),
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.t1
                                     )
                                     Text(
-                                        text = "Usa Azul para Ingresos y Naranja para Gastos",
+                                        text = stringResource(R.string.personalization_colorblind_subtitle),
                                         fontSize = 13.sp,
                                         color = palette.t2
                                     )
@@ -309,9 +395,9 @@ fun AjustesPersonalizacionScreen(
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceAround
                             ) {
-                                FinancialColorDot("Ingreso", palette.ingreso, palette.t2)
-                                FinancialColorDot("Gasto", palette.gasto, palette.t2)
-                                FinancialColorDot("Ahorro", palette.ahorro, palette.t2)
+                                FinancialColorDot(stringResource(R.string.label_income), palette.ingreso, palette.t2)
+                                FinancialColorDot(stringResource(R.string.label_expense), palette.gasto, palette.t2)
+                                FinancialColorDot(stringResource(R.string.label_saving), palette.ahorro, palette.t2)
                             }
                         }
                     }

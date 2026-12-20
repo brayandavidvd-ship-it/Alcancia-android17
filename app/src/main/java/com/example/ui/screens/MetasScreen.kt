@@ -1,19 +1,34 @@
 package com.example.ui.screens
 
-import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -69,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,10 +95,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,6 +111,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BottomNavMetrics
+import com.example.R
 import com.example.data.model.GoalEntity
 import com.example.data.model.TransactionEntity
 import com.example.ui.components.CurrencyUtils
@@ -101,10 +121,8 @@ import com.example.ui.theme.LocalNumberFontFamily
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.ui.viewmodel.GoalWithProgress
 import com.example.util.LocalAlcanciaHaptics
-import java.text.SimpleDateFormat
+import com.example.util.LocaleDateHelper
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,6 +136,7 @@ fun MetasScreen(
     val isGridView by viewModel.isGoalsGridView.collectAsStateWithLifecycle()
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
     val pinnedGoalId by viewModel.pinnedGoalId.collectAsStateWithLifecycle()
+    val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
 
     // Palette resolution (Material You or native dark blue)
     val palette = resolveInicioPalette(settings)
@@ -154,14 +173,37 @@ fun MetasScreen(
     // Completed goals accordion state
     var isCompletedExpanded by remember { mutableStateOf(false) }
 
-    // Secondary Screen: Goal Detail View
-    if (selectedGoalId != null) {
-        val selectedGoalProgress = goalsWithProgress.find { it.goal.id == selectedGoalId }
+    LaunchedEffect(viewModel) {
+        viewModel.tabResetEvent.collect { tab ->
+            if (tab == com.example.ui.viewmodel.AppTab.METAS && selectedGoalId != null) {
+                selectedGoalId = null
+            }
+        }
+    }
+
+    // Secondary Screen: Goal Detail View with one-shot horizontal slide + fade
+    AnimatedContent(
+        targetState = selectedGoalId,
+        transitionSpec = {
+            val enteringDetail = targetState != null && initialState == null
+            if (enteringDetail) {
+                (slideInHorizontally(tween(220)) { it / 5 } + fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(tween(200)) { -it / 8 } + fadeOut(tween(140)))
+            } else {
+                (slideInHorizontally(tween(220)) { -it / 8 } + fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(tween(200)) { it / 5 } + fadeOut(tween(140)))
+            }
+        },
+        label = "metas_detail_transition"
+    ) { activeGoalId ->
+    if (activeGoalId != null) {
+        val selectedGoalProgress = goalsWithProgress.find { it.goal.id == activeGoalId }
         if (selectedGoalProgress != null) {
             GoalDetailView(
                 goalWithProgress = selectedGoalProgress,
                 isPinned = (pinnedGoalId == selectedGoalProgress.goal.id),
                 currencySymbol = settings.currencySymbol,
+                languageCode = appLanguage,
                 palette = palette,
                 onBack = { selectedGoalId = null },
                 onTogglePin = { togglePin(selectedGoalProgress.goal.id) },
@@ -250,7 +292,7 @@ fun MetasScreen(
                                 )
                             }
                             Text(
-                                text = "Metas",
+                                text = stringResource(R.string.goals_title),
                                 fontSize = 28.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.t1
@@ -266,7 +308,7 @@ fun MetasScreen(
                         ) {
                             Icon(
                                 imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                                contentDescription = "Cambiar vista",
+                                contentDescription = stringResource(R.string.goals_change_view),
                                 tint = palette.t2,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -329,13 +371,13 @@ fun MetasScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Sin metas activas",
+                                    text = stringResource(R.string.goals_empty_title),
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.t1
                                 )
                                 Text(
-                                    text = "Crea tu primera meta de ahorro con el botón de abajo.",
+                                    text = stringResource(R.string.goals_empty_body),
                                     fontSize = 13.sp,
                                     color = palette.t2,
                                     textAlign = TextAlign.Center
@@ -349,7 +391,7 @@ fun MetasScreen(
                 if (otherGoals.isNotEmpty()) {
                     item(key = "otras_metas_header") {
                         Text(
-                            text = "OTRAS METAS",
+                            text = stringResource(R.string.goals_other_header),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.t2,
@@ -425,14 +467,14 @@ fun MetasScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Completadas · ${completedGoals.size}",
+                                        text = stringResource(R.string.goals_completed_fmt, completedGoals.size),
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.t1
                                     )
                                     Icon(
                                         imageVector = if (isCompletedExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.ChevronRight,
-                                        contentDescription = "Expandir completadas",
+                                        contentDescription = stringResource(R.string.goals_expand_completed),
                                         tint = palette.t2,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -540,7 +582,7 @@ fun MetasScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Nueva meta",
+                            text = stringResource(R.string.goals_new_goal),
                             color = palette.onBrand,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
@@ -549,6 +591,7 @@ fun MetasScreen(
                 }
             }
         }
+    }
     }
 
     // Modal Sheet: Aportar / Retirar Keypad (C2 & C3)
@@ -588,6 +631,7 @@ fun MetasScreen(
         GoalEditorDialog(
             goalToEdit = goalToEdit,
             currencySymbol = settings.currencySymbol,
+            languageCode = appLanguage,
             palette = palette,
             onDismiss = {
                 showCreateGoalDialog = false
@@ -620,8 +664,8 @@ fun MetasScreen(
             containerColor = palette.s1,
             titleContentColor = palette.t1,
             textContentColor = palette.t2,
-            title = { Text("¿Eliminar la meta \"${target.name}\"?") },
-            text = { Text("Se eliminará la meta y los ahorros registrados volverán a reflejarse como saldo disponible.") },
+            title = { Text(stringResource(R.string.goals_delete_dialog_title_fmt, target.name)) },
+            text = { Text(stringResource(R.string.goals_delete_dialog_body)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -633,12 +677,12 @@ fun MetasScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
                 ) {
-                    Text("Eliminar", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_remove), color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { goalToDelete = null }) {
-                    Text("Cancelar", color = palette.t2)
+                    Text(stringResource(R.string.action_cancel), color = palette.t2)
                 }
             }
         )
@@ -778,7 +822,7 @@ private fun HeroGoalCard(
                                         .rotate(45f)
                                 )
                                 Text(
-                                    text = "Fijada",
+                                    text = stringResource(R.string.goals_pinned_badge),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.chipLight
@@ -799,7 +843,11 @@ private fun HeroGoalCard(
 
                     // Target Amounts
                     Text(
-                        text = "${CurrencyUtils.formatCompact(saved, currencySymbol)} de ${CurrencyUtils.formatCompact(target, currencySymbol)}",
+                        text = stringResource(
+                            R.string.inicio_progress_of_fmt,
+                            CurrencyUtils.formatCompact(saved, currencySymbol),
+                            CurrencyUtils.formatCompact(target, currencySymbol)
+                        ),
                         fontSize = 13.sp,
                         color = palette.t2,
                         modifier = Modifier.padding(top = 2.dp)
@@ -807,7 +855,11 @@ private fun HeroGoalCard(
 
                     // Remaining
                     Text(
-                        text = if (goalWithProgress.isCompleted) "Meta completada 🎉" else "Faltan ${CurrencyUtils.formatCompact(remaining, currencySymbol)}",
+                        text = if (goalWithProgress.isCompleted) {
+                            stringResource(R.string.goals_completed_label)
+                        } else {
+                            stringResource(R.string.goals_remaining_fmt, CurrencyUtils.formatCompact(remaining, currencySymbol))
+                        },
                         fontSize = 13.sp,
                         color = palette.t2,
                         modifier = Modifier.padding(top = 2.dp)
@@ -822,50 +874,76 @@ private fun HeroGoalCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onAportar() },
-                    shape = RoundedCornerShape(16.dp),
-                    color = palette.s2
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "+ Aportar",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.t1
-                        )
-                    }
-                }
+                GoalActionPillButton(
+                    label = stringResource(R.string.goals_deposit_chip),
+                    palette = palette,
+                    height = 44.dp,
+                    onClick = onAportar,
+                    modifier = Modifier.weight(1f)
+                )
 
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onRetirar() },
-                    shape = RoundedCornerShape(16.dp),
-                    color = palette.s2
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "− Retirar",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.t1
-                        )
-                    }
-                }
+                GoalActionPillButton(
+                    label = stringResource(R.string.goals_withdraw_chip),
+                    palette = palette,
+                    height = 44.dp,
+                    onClick = onRetirar,
+                    modifier = Modifier.weight(1f)
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun GoalActionPillButton(
+    label: String,
+    palette: InicioPalette.Colors,
+    height: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "goal_action_pill_scale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isPressed) palette.s3 else palette.s2,
+        animationSpec = tween(durationMillis = 80),
+        label = "goal_action_pill_bg"
+    )
+
+    Surface(
+        modifier = modifier
+            .height(height)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(16.dp),
+        color = bgColor
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.t1
+            )
         }
     }
 }
@@ -923,7 +1001,7 @@ private fun OtherGoalGridCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.PushPin,
-                        contentDescription = "Fijar meta",
+                        contentDescription = stringResource(R.string.goals_pin_goal_desc),
                         tint = palette.t2, // C6: color t2
                         modifier = Modifier
                             .size(18.dp)
@@ -946,7 +1024,11 @@ private fun OtherGoalGridCard(
 
             // Amounts
             Text(
-                text = "${CurrencyUtils.formatCompact(goalWithProgress.savedAmount, currencySymbol)} de ${CurrencyUtils.formatCompact(goal.targetAmount, currencySymbol)}",
+                text = stringResource(
+                    R.string.inicio_progress_of_fmt,
+                    CurrencyUtils.formatCompact(goalWithProgress.savedAmount, currencySymbol),
+                    CurrencyUtils.formatCompact(goal.targetAmount, currencySymbol)
+                ),
                 fontSize = 12.sp,
                 color = palette.t2,
                 modifier = Modifier.padding(top = 2.dp),
@@ -1044,7 +1126,11 @@ private fun OtherGoalListCard(
                             color = palette.t1
                         )
                         Text(
-                            text = "${CurrencyUtils.formatCompact(goalWithProgress.savedAmount, currencySymbol)} de ${CurrencyUtils.formatCompact(goal.targetAmount, currencySymbol)}",
+                            text = stringResource(
+                                R.string.inicio_progress_of_fmt,
+                                CurrencyUtils.formatCompact(goalWithProgress.savedAmount, currencySymbol),
+                                CurrencyUtils.formatCompact(goal.targetAmount, currencySymbol)
+                            ),
                             fontSize = 12.sp,
                             color = palette.t2
                         )
@@ -1066,7 +1152,7 @@ private fun OtherGoalListCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.PushPin,
-                            contentDescription = "Fijar meta",
+                            contentDescription = stringResource(R.string.goals_pin_goal_desc),
                             tint = palette.t2, // C6: color t2
                             modifier = Modifier
                                 .size(18.dp)
@@ -1104,6 +1190,7 @@ private fun GoalDetailView(
     goalWithProgress: GoalWithProgress,
     isPinned: Boolean,
     currencySymbol: String,
+    languageCode: String,
     palette: InicioPalette.Colors,
     onBack: () -> Unit,
     onTogglePin: () -> Unit,
@@ -1145,7 +1232,7 @@ private fun GoalDetailView(
                 IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Volver",
+                        contentDescription = stringResource(R.string.action_back),
                         tint = palette.t1
                     )
                 }
@@ -1166,7 +1253,7 @@ private fun GoalDetailView(
                 IconButton(onClick = onTogglePin, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.Default.PushPin,
-                        contentDescription = "Fijar",
+                        contentDescription = stringResource(R.string.goals_pin_action),
                         tint = if (isPinned) palette.ahorro else palette.t2,
                         modifier = Modifier
                             .size(20.dp)
@@ -1178,7 +1265,7 @@ private fun GoalDetailView(
                 IconButton(onClick = onEditGoal, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.Default.Edit,
-                        contentDescription = "Editar",
+                        contentDescription = stringResource(R.string.action_edit),
                         tint = palette.t2,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1188,7 +1275,7 @@ private fun GoalDetailView(
                 IconButton(onClick = onDeleteGoal, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Eliminar",
+                        contentDescription = stringResource(R.string.action_remove),
                         tint = palette.gasto,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1233,7 +1320,7 @@ private fun GoalDetailView(
 
                         // Subtitle
                         Text(
-                            text = "de ${CurrencyUtils.formatCompact(target, currencySymbol)} objetivo",
+                            text = stringResource(R.string.goals_target_subtitle_fmt, CurrencyUtils.formatCompact(target, currencySymbol)),
                             fontSize = 14.sp,
                             color = palette.t2,
                             modifier = Modifier.padding(top = 2.dp)
@@ -1248,7 +1335,11 @@ private fun GoalDetailView(
                             border = BorderStroke(1.dp, palette.s3)
                         ) {
                             Text(
-                                text = if (goalWithProgress.isCompleted) "Meta cumplida 🎉" else "Faltan ${CurrencyUtils.formatCompact(remaining, currencySymbol)}",
+                                text = if (goalWithProgress.isCompleted) {
+                                    stringResource(R.string.goals_met_label)
+                                } else {
+                                    stringResource(R.string.goals_remaining_fmt, CurrencyUtils.formatCompact(remaining, currencySymbol))
+                                },
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.ahorro,
@@ -1263,55 +1354,27 @@ private fun GoalDetailView(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onOpenKeypad(false)
-                                    },
-                                shape = RoundedCornerShape(16.dp),
-                                color = palette.s2
-                            ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "+ Aportar",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.t1
-                                    )
-                                }
-                            }
+                            GoalActionPillButton(
+                                label = stringResource(R.string.goals_deposit_chip),
+                                palette = palette,
+                                height = 46.dp,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onOpenKeypad(false)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
 
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onOpenKeypad(true)
-                                    },
-                                shape = RoundedCornerShape(16.dp),
-                                color = palette.s2
-                            ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "− Retirar",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.t1
-                                    )
-                                }
-                            }
+                            GoalActionPillButton(
+                                label = stringResource(R.string.goals_withdraw_chip),
+                                palette = palette,
+                                height = 46.dp,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onOpenKeypad(true)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -1319,7 +1382,7 @@ private fun GoalDetailView(
                 // Section Header: HISTORIAL
                 item(key = "historial_header") {
                     Text(
-                        text = "HISTORIAL",
+                        text = stringResource(R.string.goals_history_header),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.t2,
@@ -1338,7 +1401,7 @@ private fun GoalDetailView(
                             border = BorderStroke(1.dp, palette.s3)
                         ) {
                             Text(
-                                text = "Sin aportes registrados aún.",
+                                text = stringResource(R.string.goals_history_empty),
                                 fontSize = 13.sp,
                                 color = palette.t2,
                                 textAlign = TextAlign.Center,
@@ -1347,7 +1410,6 @@ private fun GoalDetailView(
                         }
                     }
                 } else {
-                    val dateFormat = SimpleDateFormat("d MMM yyyy", Locale("es", "MX"))
                     items(transactions, key = { it.id }) { tx ->
                         val isWithdraw = tx.type == "SAVING_WITHDRAW"
                         Surface(
@@ -1389,10 +1451,14 @@ private fun GoalDetailView(
                                     }
 
                                     Column {
-                                        val displayTitle = if (tx.note.isNotBlank() && !tx.note.startsWith("Aporte a") && !tx.note.startsWith("Retiro de")) {
+                                        val isDefaultNote = tx.note.startsWith("Aporte a") ||
+                                            tx.note.startsWith("Retiro de") ||
+                                            tx.note.startsWith("Deposit to") ||
+                                            tx.note.startsWith("Withdraw from")
+                                        val displayTitle = if (tx.note.isNotBlank() && !isDefaultNote) {
                                             tx.note
                                         } else {
-                                            if (isWithdraw) "Retiro" else "Aporte"
+                                            if (isWithdraw) stringResource(R.string.goals_withdraw_short) else stringResource(R.string.goals_deposit_short)
                                         }
 
                                         Text(
@@ -1403,7 +1469,7 @@ private fun GoalDetailView(
                                         )
 
                                         Text(
-                                            text = dateFormat.format(Date(tx.dateMillis)),
+                                            text = LocaleDateHelper.formatShortDate(tx.dateMillis, languageCode),
                                             fontSize = 12.sp,
                                             color = palette.t2
                                         )
@@ -1436,11 +1502,11 @@ private fun GoalDetailView(
             textContentColor = palette.t2,
             title = {
                 Text(
-                    text = "${if (isWithdraw) "Retiro" else "Aporte"} • ${CurrencyUtils.formatAmount(target.amount, currencySymbol)}",
+                    text = "${if (isWithdraw) stringResource(R.string.goals_withdraw_short) else stringResource(R.string.goals_deposit_short)} • ${CurrencyUtils.formatAmount(target.amount, currencySymbol)}",
                     fontWeight = FontWeight.Bold
                 )
             },
-            text = { Text("¿Deseas eliminar este registro del historial?") },
+            text = { Text(stringResource(R.string.goals_tx_ctx_body)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1451,12 +1517,12 @@ private fun GoalDetailView(
                 ) {
                     Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Borrar", color = Color.White)
+                    Text(stringResource(R.string.action_delete), color = Color.White)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { txToEdit = null }) {
-                    Text("Cerrar", color = palette.t2)
+                    Text(stringResource(R.string.action_close), color = palette.t2)
                 }
             }
         )
@@ -1470,8 +1536,8 @@ private fun GoalDetailView(
             containerColor = palette.s1,
             titleContentColor = palette.t1,
             textContentColor = palette.t2,
-            title = { Text("¿Borrar este movimiento?") },
-            text = { Text("Se eliminará del historial y el saldo disponible se ajustará correspondientemente.") },
+            title = { Text(stringResource(R.string.goals_tx_delete_title)) },
+            text = { Text(stringResource(R.string.goals_tx_delete_body)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1480,12 +1546,12 @@ private fun GoalDetailView(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
                 ) {
-                    Text("Borrar", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_delete), color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { txToDelete = null }) {
-                    Text("Cancelar", color = palette.t2)
+                    Text(stringResource(R.string.action_cancel), color = palette.t2)
                 }
             }
         )
@@ -1551,7 +1617,7 @@ private fun GoalKeypadBottomSheet(
 
             // Subtitle: % · $saved de $target
             Text(
-                text = "$percentage% · ${CurrencyUtils.formatCompact(saved, currencySymbol)} de ${CurrencyUtils.formatCompact(target, currencySymbol)}",
+                text = "$percentage% · ${stringResource(R.string.inicio_progress_of_fmt, CurrencyUtils.formatCompact(saved, currencySymbol), CurrencyUtils.formatCompact(target, currencySymbol))}",
                 fontSize = 13.sp,
                 color = palette.t2,
                 modifier = Modifier.padding(top = 2.dp)
@@ -1559,62 +1625,130 @@ private fun GoalKeypadBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Segmented Control Toggle: Aportar / Retirar
+            // Draggable + Tappable Segmented Control: Aportar / Retirar
+            val currentWithdrawState by rememberUpdatedState(isWithdrawal)
+            val hapticState by rememberUpdatedState(haptic)
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = palette.s2,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(4.dp)
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    val targetWithdraw = offset.x >= size.width / 2f
+                                    if (targetWithdraw != currentWithdrawState) {
+                                        hapticState.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isWithdrawal = targetWithdraw
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    val targetWithdraw = change.position.x >= size.width / 2f
+                                    if (targetWithdraw != currentWithdrawState) {
+                                        hapticState.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isWithdrawal = targetWithdraw
+                                    }
+                                }
+                            )
+                        }
                 ) {
-                    // Aportar Tab
-                    Surface(
+                    val halfWidth = maxWidth / 2f
+                    val pillOffset by animateDpAsState(
+                        targetValue = if (isWithdrawal) halfWidth else 0.dp,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "goal_tab_pill_offset"
+                    )
+
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
+                            .offset(x = pillOffset)
+                            .width(halfWidth)
                             .height(38.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                isWithdrawal = false
-                            },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (!isWithdrawal) palette.s3 else Color.Transparent
-                    ) {
+                            .background(palette.s3)
+                    )
+
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        val depInteraction = remember { MutableInteractionSource() }
+                        val depPressed by depInteraction.collectIsPressedAsState()
+                        val depScale by animateFloatAsState(
+                            targetValue = if (depPressed) 0.95f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessHigh
+                            ),
+                            label = "goal_dep_tab_scale"
+                        )
                         Box(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .graphicsLayer {
+                                    scaleX = depScale
+                                    scaleY = depScale
+                                    alpha = if (depPressed) 0.85f else 1f
+                                }
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(
+                                    interactionSource = depInteraction,
+                                    indication = null
+                                ) {
+                                    if (isWithdrawal) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        isWithdrawal = false
+                                    }
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Aportar",
+                                text = stringResource(R.string.goals_deposit_label),
                                 fontSize = 14.sp,
                                 fontWeight = if (!isWithdrawal) FontWeight.Bold else FontWeight.Medium,
                                 color = if (!isWithdrawal) palette.t1 else palette.t2
                             )
                         }
-                    }
 
-                    // Retirar Tab
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                isWithdrawal = true
-                            },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isWithdrawal) palette.s3 else Color.Transparent
-                    ) {
+                        val wdInteraction = remember { MutableInteractionSource() }
+                        val wdPressed by wdInteraction.collectIsPressedAsState()
+                        val wdScale by animateFloatAsState(
+                            targetValue = if (wdPressed) 0.95f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessHigh
+                            ),
+                            label = "goal_wd_tab_scale"
+                        )
                         Box(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .graphicsLayer {
+                                    scaleX = wdScale
+                                    scaleY = wdScale
+                                    alpha = if (wdPressed) 0.85f else 1f
+                                }
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(
+                                    interactionSource = wdInteraction,
+                                    indication = null
+                                ) {
+                                    if (!isWithdrawal) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        isWithdrawal = true
+                                    }
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Retirar",
+                                text = stringResource(R.string.goals_withdraw_label),
                                 fontSize = 14.sp,
                                 fontWeight = if (isWithdrawal) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isWithdrawal) palette.t1 else palette.t2
@@ -1628,28 +1762,38 @@ private fun GoalKeypadBottomSheet(
 
             // Helper text
             Text(
-                text = if (isWithdrawal) "Se devolverá a tu saldo del mes" else "Se descontará de tu saldo del mes",
+                text = stringResource(if (isWithdrawal) R.string.goals_helper_withdraw else R.string.goals_helper_deposit),
                 fontSize = 13.sp,
                 color = palette.t2
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Big Amount Display (+$0 / -$0, C3: color ahorro #8FA4BF)
+            // Big Amount Display with short one-shot AnimatedContent
             val displaySign = if (isWithdrawal) "−" else "+"
-            Text(
-                text = "$displaySign$currencySymbol$amountString",
-                fontSize = 44.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = numberFont,
-                color = if (isWithdrawalExceeded) palette.gasto else palette.ahorro,
-                textAlign = TextAlign.Center,
+            AnimatedContent(
+                targetState = "$displaySign$currencySymbol$amountString",
+                transitionSpec = {
+                    (fadeIn(tween(110)) + slideInVertically(tween(120)) { it / 4 } + scaleIn(tween(120), initialScale = 0.96f)) togetherWith
+                        fadeOut(tween(80))
+                },
+                label = "goal_amount_anim",
                 modifier = Modifier.fillMaxWidth()
-            )
+            ) { displayed ->
+                Text(
+                    text = displayed,
+                    fontSize = 44.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = numberFont,
+                    color = if (isWithdrawalExceeded) palette.gasto else palette.ahorro,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             if (isWithdrawalExceeded) {
                 Text(
-                    text = "El retiro supera el saldo ahorrado (${CurrencyUtils.formatCompact(saved, currencySymbol)})",
+                    text = stringResource(R.string.goals_withdraw_exceed_fmt, CurrencyUtils.formatCompact(saved, currencySymbol)),
                     fontSize = 12.sp,
                     color = palette.gasto,
                     modifier = Modifier.padding(top = 4.dp)
@@ -1676,12 +1820,34 @@ private fun GoalKeypadBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         for (key in row) {
+                            val keyInteraction = remember { MutableInteractionSource() }
+                            val keyPressed by keyInteraction.collectIsPressedAsState()
+                            val keyScale by animateFloatAsState(
+                                targetValue = if (keyPressed) 0.94f else 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessHigh
+                                ),
+                                label = "goal_key_scale"
+                            )
+                            val keyBg by animateColorAsState(
+                                targetValue = if (keyPressed) palette.s3 else palette.s2,
+                                animationSpec = tween(durationMillis = 80),
+                                label = "goal_key_bg"
+                            )
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(52.dp)
+                                    .graphicsLayer {
+                                        scaleX = keyScale
+                                        scaleY = keyScale
+                                    }
                                     .clip(RoundedCornerShape(16.dp))
-                                    .clickable {
+                                    .clickable(
+                                        interactionSource = keyInteraction,
+                                        indication = null
+                                    ) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         when (key) {
                                             "DEL" -> {
@@ -1711,7 +1877,7 @@ private fun GoalKeypadBottomSheet(
                                         }
                                     },
                                 shape = RoundedCornerShape(16.dp),
-                                color = palette.s2
+                                color = keyBg
                             ) {
                                 Box(
                                     modifier = Modifier.fillMaxSize(),
@@ -1720,7 +1886,7 @@ private fun GoalKeypadBottomSheet(
                                     if (key == "DEL") {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                            contentDescription = "Borrar",
+                                            contentDescription = stringResource(R.string.action_delete),
                                             tint = palette.t1,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -1746,7 +1912,7 @@ private fun GoalKeypadBottomSheet(
                 value = noteText,
                 onValueChange = { noteText = it },
                 placeholder = {
-                    Text("Nota (opcional)", color = palette.t2, fontSize = 14.sp)
+                    Text(stringResource(R.string.goals_note_optional), color = palette.t2, fontSize = 14.sp)
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
@@ -1763,12 +1929,15 @@ private fun GoalKeypadBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            val defaultWithdrawNote = stringResource(R.string.goals_default_withdraw_note_fmt, goal.name)
+            val defaultDepositNote = stringResource(R.string.goals_default_deposit_note_fmt, goal.name)
+
             // Confirm Button (C2: fondo brand #5B708B, texto onBrand #EEF2F8; si parsedAmount == 0 no hace nada, sin deshabilitar)
             Button(
                 onClick = {
                     if (parsedAmount <= 0.0 || isWithdrawalExceeded) return@Button
                     val note = if (noteText.isBlank()) {
-                        if (isWithdrawal) "Retiro de ${goal.name}" else "Aporte a ${goal.name}"
+                        if (isWithdrawal) defaultWithdrawNote else defaultDepositNote
                     } else {
                         noteText.trim()
                     }
@@ -1784,7 +1953,7 @@ private fun GoalKeypadBottomSheet(
                 )
             ) {
                 Text(
-                    text = if (isWithdrawal) "Confirmar retiro" else "Confirmar aporte",
+                    text = stringResource(if (isWithdrawal) R.string.goals_confirm_withdraw else R.string.goals_confirm_deposit),
                     color = palette.onBrand,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
@@ -1799,15 +1968,16 @@ private fun GoalKeypadBottomSheet(
 private fun GoalEditorDialog(
     goalToEdit: GoalEntity?,
     currencySymbol: String,
+    languageCode: String,
     palette: InicioPalette.Colors,
     onDismiss: () -> Unit,
     onSave: (name: String, emoji: String, targetAmount: Double, deadlineDateMillis: Long?) -> Unit
 ) {
-    val context = LocalContext.current
     var name by remember { mutableStateOf(goalToEdit?.name ?: "") }
     var emoji by remember { mutableStateOf(goalToEdit?.emoji ?: "🎯") }
     var targetStr by remember { mutableStateOf(if (goalToEdit != null) goalToEdit.targetAmount.toString() else "") }
     var deadlineDateMillis by remember { mutableStateOf(goalToEdit?.deadlineDateMillis) }
+    var showDeadlinePicker by remember { mutableStateOf(false) }
 
     val emojis = listOf("🎯", "🏖️", "💻", "🚗", "🏠", "💍", "🎓", "📱", "✈️", "💰", "🎮", "🚴")
     val targetVal = targetStr.toDoubleOrNull() ?: 0.0
@@ -1819,7 +1989,7 @@ private fun GoalEditorDialog(
         textContentColor = palette.t2,
         title = {
             Text(
-                text = if (goalToEdit != null) "Editar meta" else "Nueva meta",
+                text = stringResource(if (goalToEdit != null) R.string.goals_edit_goal else R.string.goals_new_goal),
                 fontWeight = FontWeight.Bold
             )
         },
@@ -1834,8 +2004,8 @@ private fun GoalEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nombre de la meta", color = palette.t2) },
-                    placeholder = { Text("Ej. Viaje, Laptop...", color = palette.t2.copy(alpha = 0.6f)) },
+                    label = { Text(stringResource(R.string.goals_name_label), color = palette.t2) },
+                    placeholder = { Text(stringResource(R.string.goals_name_placeholder), color = palette.t2.copy(alpha = 0.6f)) },
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = palette.t1,
@@ -1848,7 +2018,7 @@ private fun GoalEditorDialog(
 
                 // Emoji Row
                 Text(
-                    text = "Icono",
+                    text = stringResource(R.string.goals_icon_label),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.t2
@@ -1878,8 +2048,8 @@ private fun GoalEditorDialog(
                 OutlinedTextField(
                     value = targetStr,
                     onValueChange = { targetStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Monto objetivo ($currencySymbol)", color = palette.t2) },
-                    placeholder = { Text("Ej. 5000", color = palette.t2.copy(alpha = 0.6f)) },
+                    label = { Text(stringResource(R.string.goals_target_amount_fmt, currencySymbol), color = palette.t2) },
+                    placeholder = { Text(stringResource(R.string.goals_target_placeholder), color = palette.t2.copy(alpha = 0.6f)) },
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = palette.t1,
@@ -1897,14 +2067,14 @@ private fun GoalEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Fecha límite (opcional)",
+                        text = stringResource(R.string.goals_deadline_optional),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.t2
                     )
                     if (deadlineDateMillis != null) {
                         Text(
-                            text = "Quitar",
+                            text = stringResource(R.string.goals_remove_deadline),
                             fontSize = 12.sp,
                             color = palette.brand,
                             modifier = Modifier.clickable { deadlineDateMillis = null }
@@ -1913,22 +2083,7 @@ private fun GoalEditorDialog(
                 }
 
                 OutlinedButton(
-                    onClick = {
-                        val cal = Calendar.getInstance().apply {
-                            if (deadlineDateMillis != null) timeInMillis = deadlineDateMillis!!
-                            else add(Calendar.MONTH, 6)
-                        }
-                        DatePickerDialog(
-                            context,
-                            { _, year, month, day ->
-                                val newCal = Calendar.getInstance().apply { set(year, month, day, 12, 0) }
-                                deadlineDateMillis = newCal.timeInMillis
-                            },
-                            cal.get(Calendar.YEAR),
-                            cal.get(Calendar.MONTH),
-                            cal.get(Calendar.DAY_OF_MONTH)
-                        ).show()
-                    },
+                    onClick = { showDeadlinePicker = true },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1940,9 +2095,9 @@ private fun GoalEditorDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     val label = if (deadlineDateMillis != null) {
-                        SimpleDateFormat("d 'de' MMMM, yyyy", Locale("es", "MX")).format(Date(deadlineDateMillis!!))
+                        LocaleDateHelper.formatLongDate(deadlineDateMillis!!, languageCode)
                     } else {
-                        "Seleccionar fecha límite"
+                        stringResource(R.string.goals_select_deadline)
                     }
                     Text(label, color = palette.t1)
                 }
@@ -1962,13 +2117,29 @@ private fun GoalEditorDialog(
                     disabledContainerColor = palette.s3
                 )
             ) {
-                Text("Guardar", fontWeight = FontWeight.Bold, color = palette.onBrand)
+                Text(stringResource(R.string.action_save), fontWeight = FontWeight.Bold, color = palette.onBrand)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = palette.t2)
+                Text(stringResource(R.string.action_cancel), color = palette.t2)
             }
         }
     )
+
+    if (showDeadlinePicker) {
+        val defaultMillis = deadlineDateMillis ?: Calendar.getInstance().apply { add(Calendar.MONTH, 6) }.timeInMillis
+        com.example.ui.components.CustomDatePickerSheet(
+            initialDateMillis = defaultMillis,
+            palette = palette,
+            title = stringResource(R.string.goals_deadline_picker_title),
+            showQuickShortcuts = false,
+            onDismiss = { showDeadlinePicker = false },
+            onConfirm = { year, month, day ->
+                val newCal = Calendar.getInstance().apply { set(year, month, day, 12, 0) }
+                deadlineDateMillis = newCal.timeInMillis
+                showDeadlinePicker = false
+            }
+        )
+    }
 }

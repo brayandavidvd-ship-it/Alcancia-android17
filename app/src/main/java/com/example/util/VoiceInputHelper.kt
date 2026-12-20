@@ -40,7 +40,8 @@ fun rememberVoiceDictationLauncher(
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-MX")
+                val langTag = if (java.util.Locale.getDefault().language == "en") "en-US" else "es-MX"
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
                 putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
             }
             try {

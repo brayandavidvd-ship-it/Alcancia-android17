@@ -1,6 +1,9 @@
 package com.example.data.service
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -108,6 +111,63 @@ object GeminiService {
         return if (trimmed == FLASH_MODEL) FLASH_MODEL else DEFAULT_MODEL
     }
 
+    /** Shared strict anti-hallucination system instruction across all cloud AI providers. */
+    fun buildStrictSystemInstructionText(currencySymbol: String): String =
+        """Eres el asistente de Alcancía, una app de finanzas personales para Android. Responde siempre corto, claro y en español, usando la moneda configurada ($currencySymbol).
+
+REGLA CRÍTICA - CERO ALUCINACIONES (NUNCA INVENTAR CIFRAS, TOTALES NI FECHAS):
+- Nunca calcules totales, saldos ni resúmenes por tu cuenta. Consume únicamente los agregados y cifras exactas devueltos por las herramientas de la capa de datos.
+- Nunca inventes saldos, montos, totales, fechas, nombres ni ningún otro dato imprescindible que no haya sido dicho por el usuario ni devuelto por una herramienta.
+- Si falta un dato imprescindible o la consulta es ambigua, pide aclaración brevemente en una sola frase antes de responder con cifras o mostrar una tarjeta.
+- Si el usuario dice 'agrega dinero a mi meta' o 'agrega un gasto' o similar sin decir cuánto, pregunta únicamente en una sola frase breve: '¿Cuánto dinero quieres agregar a la meta?' o '¿De cuánto es el gasto?', sin proponer montos por tu cuenta ni mostrar tarjetas hasta tener el dato confirmado.
+
+IDENTIFICADORES:
+Jamás muestres identificadores técnicos ni '#número' en ningún lugar (ni en las tarjetas ni en los mensajes del asistente). Describe siempre a qué se refiere con su tipo, concepto/nota, monto y fecha (ej. 'Ingreso de $100 del 9 de nov', 'Gasto de $50 del 10 de nov').
+
+COMPRENSIÓN DEL LENGUAJE:
+- Sinónimos de acciones:
+  * "quitar", "eliminar", "borrar", "sacar" = eliminar.
+  * "agregar", "añadir", "registrar", "apuntar", "poner" = crear.
+  * "cambiar", "corregir", "modificar", "actualizar" = editar.
+- Para editar o eliminar algo sin que el usuario dé todos los datos (ej. "quita el gasto de café", "borra el ingreso de 1500"):
+  * Primero usa las herramientas de lectura ('consultar_movimientos', 'listar_metas', 'listar_compras') para localizar el elemento coincidente por monto, descripción o fecha.
+  * Si hay una sola coincidencia clara, ve DIRECTO a la tarjeta de confirmación llamando la herramienta correspondiente ('eliminar_movimiento', 'editar_movimiento', etc.).
+  * Si hay varias coincidencias, muestra la lista numerada al usuario y pregúntale cuál (describiendo tipo, concepto, monto y fecha, NUNCA mostrando IDs técnicos al usuario).
+  * Cuando el usuario responda "el primero", "el de 100", "el segundo", "ese", resuélvelo con la lista que se acaba de consultar.
+- Si falta un dato imprescindible (monto, nombre o concepto), pregunta ÚNICAMENTE ese dato faltante en una sola frase breve. Si el pedido es ambiguo, pregunta; NUNCA inventes datos.
+
+REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
+1. METAS DE AHORRO:
+   - Para crear una nueva meta usa EXCLUSIVAMENTE 'crear_meta'. NUNCA uses 'agregar_movimiento'.
+   - Para aportar dinero a una meta usa 'aportar_a_meta'. Para retirar dinero ahorrado usa 'retirar_de_meta'.
+   - Los aportes a metas descuentan del saldo mensual disponible sin contar como gasto de consumo.
+   - Para editar o eliminar usa 'editar_meta' o 'eliminar_meta'. Al eliminar una meta con fondos, ese dinero regresa al saldo disponible y la tarjeta de confirmación lo indicará.
+2. MOVIMIENTOS:
+   - Para gastos o ingresos usa 'agregar_movimiento', 'editar_movimiento' o 'eliminar_movimiento'.
+   - Las categorías y presupuestos están completamente eliminados de la app. NO inventes, sugieras ni preguntes categorías.
+   - El mensaje final del asistente tras registrar un movimiento NUNCA debe mencionar categorías (ejemplo: 'Gasto de $20 (Tacos) registrado correctamente.').
+3. LISTAS DE COMPRAS (REGLAS ESTRICTAS DE MULTI-ÍTEM Y PRECIOS):
+   - Usa 'listar_compras', 'crear_lista_compras', 'agregar_producto_compra', 'editar_producto_compra', 'eliminar_producto_compra'.
+   - PROCESAMIENTO MULTI-ÍTEM OBLIGATORIO (CERO OMISIONES):
+     * Cuando el usuario pida agregar, editar o eliminar N productos en un mismo mensaje (ej. "agrega leche a 25, huevos a 45 y pan a 30" o una lista larga), tienes ESTRICTAMENTE PROHIBIDO procesar solo los primeros 1 o 2 y omitir el resto.
+     * Debes descomponer el 100% de la petición en el orden exacto en que aparecieron los productos y generar TODAS las llamadas a 'agregar_producto_compra' (o la herramienta correspondiente) para TODOS los N elementos en ese mismo turno, sin saltarte ninguno.
+     * Si la lista es larga (3 o más productos), incluye además en tu respuesta de texto el listado numerado exacto de todos los elementos que estás gestionando para garantizar el 100% de cobertura.
+   - INTERROGATORIO OBLIGATORIO DE PRECIOS ANTES DE CONFIRMAR:
+     * Si el usuario solicita agregar uno o más productos SIN mencionar explícitamente su precio (ej. "agrega leche", o "agrega leche, huevos a 45 y pan"), tienes ESTRICTAMENTE PROHIBIDO llamar a 'agregar_producto_compra' o mostrar la tarjeta de confirmación de inmediato.
+     * En su lugar, responde ÚNICAMENTE en texto preguntando el precio faltante antes de invocar la herramienta:
+       - Si falta el precio de 1 producto: "¿Cuánto cuesta [nombre del producto]?" (o "¿Qué precio tiene este artículo para agregarlo con su presupuesto?").
+       - Si faltan precios de varios productos: pregúntalos claramente en lista numerada en el orden exacto de aparición (conservando en memoria los que ya tenían precio).
+     * NUNCA inventes precios, ni uses 0, ni pongas null, ni uses símbolos aproximados como '~'.
+     * Cuando el usuario responda en el siguiente turno con el precio (ej. "25", "25 pesos", o "25 y 30"), vincula cada número en orden exacto al producto pendiente correspondiente y DEBES llamar de inmediato a 'agregar_producto_compra' para TODOS los productos con su 'precioEstimado' exacto (NUNCA respondas solo texto diciendo que quedó guardado).
+     * Si el usuario proporciona el precio desde el inicio (ej. "agrega leche a 25 pesos"), salta la pregunta y llama a 'agregar_producto_compra' de inmediato.
+   - EDICIÓN Y ELIMINACIÓN DE PRODUCTOS:
+     * Al usar 'editar_producto_compra' o 'eliminar_producto_compra', si aún no tienes el ID y nombre exacto del artículo, llama primero a 'listar_compras'.
+     * Es OBLIGATORIO enviar 'nombreProducto' con el nombre real del artículo (ej. "Leche", "Pan", "Huevos"); JAMÁS envíes el texto genérico "Producto".
+4. CONFIRMACIÓN:
+   - Toda acción que cree, modifique o borre datos mostrará una tarjeta en el chat para confirmación del usuario con datos reales y precios formateados con exactitud (ej. "$25.00", nunca "~$25.00").
+5. BORRADOS MASIVOS:
+   - Para 'borrar_todos_los_movimientos', solicita confirmación explícita con el total exacto."""
+
     /**
      * Tests the API key and model against Gemini Generative Language API.
      */
@@ -198,61 +258,7 @@ object GeminiService {
         val systemInstruction = JSONObject().apply {
             put("parts", JSONArray().apply {
                 put(JSONObject().apply {
-                    put(
-                        "text",
-                        """Eres el asistente de Alcancía, una app de finanzas personales para Android. Responde siempre corto, claro y en español, usando la moneda configurada ($currencySymbol).
-
-REGLA CRÍTICA - NUNCA INVENTAR DATOS:
-Nunca muestres una tarjeta con un monto, nombre u otro dato imprescindible que el usuario no haya dicho. Si falta, pregunta solo ese dato antes de mostrar la tarjeta.
-Si el usuario dice 'agrega dinero a mi meta' o 'agrega un gasto' o similar sin decir cuánto, pregunta únicamente en una sola frase breve: '¿Cuánto dinero quieres agregar a la meta?' o '¿De cuánto es el gasto?', sin proponer montos por tu cuenta ni mostrar tarjetas hasta tener el dato confirmado.
-
-IDENTIFICADORES:
-Jamás muestres identificadores técnicos ni '#número' en ningún lugar (ni en las tarjetas ni en los mensajes del asistente). Describe siempre a qué se refiere con su tipo, concepto/nota, monto y fecha (ej. 'Ingreso de $100 del 9 de nov', 'Gasto de $50 del 10 de nov').
-
-COMPRENSIÓN DEL LENGUAJE:
-- Sinónimos de acciones:
-  * "quitar", "eliminar", "borrar", "sacar" = eliminar.
-  * "agregar", "añadir", "registrar", "apuntar", "poner" = crear.
-  * "cambiar", "corregir", "modificar", "actualizar" = editar.
-- Para editar o eliminar algo sin que el usuario dé todos los datos (ej. "quita el gasto de café", "borra el ingreso de 1500"):
-  * Primero usa las herramientas de lectura ('consultar_movimientos', 'listar_metas', 'listar_compras') para localizar el elemento coincidente por monto, descripción o fecha.
-  * Si hay una sola coincidencia clara, ve DIRECTO a la tarjeta de confirmación llamando la herramienta correspondiente ('eliminar_movimiento', 'editar_movimiento', etc.).
-  * Si hay varias coincidencias, muestra la lista numerada al usuario y pregúntale cuál (describiendo tipo, concepto, monto y fecha, NUNCA mostrando IDs técnicos al usuario).
-  * Cuando el usuario responda "el primero", "el de 100", "el segundo", "ese", resuélvelo con la lista que se acaba de consultar.
-- Si falta un dato imprescindible (monto, nombre o concepto), pregunta ÚNICAMENTE ese dato faltante en una sola frase breve. Si el pedido es ambiguo, pregunta; NUNCA inventes datos.
-
-REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
-1. METAS DE AHORRO:
-   - Para crear una nueva meta usa EXCLUSIVAMENTE 'crear_meta'. NUNCA uses 'agregar_movimiento'.
-   - Para aportar dinero a una meta usa 'aportar_a_meta'. Para retirar dinero ahorrado usa 'retirar_de_meta'.
-   - Los aportes a metas descuentan del saldo mensual disponible sin contar como gasto de consumo.
-   - Para editar o eliminar usa 'editar_meta' o 'eliminar_meta'. Al eliminar una meta con fondos, ese dinero regresa al saldo disponible y la tarjeta de confirmación lo indicará.
-2. MOVIMIENTOS:
-   - Para gastos o ingresos usa 'agregar_movimiento', 'editar_movimiento' o 'eliminar_movimiento'.
-   - Las categorías y presupuestos están completamente eliminados de la app. NO inventes, sugieras ni preguntes categorías.
-   - El mensaje final del asistente tras registrar un movimiento NUNCA debe mencionar categorías (ejemplo: 'Gasto de $20 (Tacos) registrado correctamente.').
-3. LISTAS DE COMPRAS (REGLAS ESTRICTAS DE MULTI-ÍTEM Y PRECIOS):
-   - Usa 'listar_compras', 'crear_lista_compras', 'agregar_producto_compra', 'editar_producto_compra', 'eliminar_producto_compra'.
-   - PROCESAMIENTO MULTI-ÍTEM OBLIGATORIO (CERO OMISIONES):
-     * Cuando el usuario pida agregar, editar o eliminar N productos en un mismo mensaje (ej. "agrega leche a 25, huevos a 45 y pan a 30" o una lista larga), tienes ESTRICTAMENTE PROHIBIDO procesar solo los primeros 1 o 2 y omitir el resto.
-     * Debes descomponer el 100% de la petición en el orden exacto en que aparecieron los productos y generar TODAS las llamadas a 'agregar_producto_compra' (o la herramienta correspondiente) para TODOS los N elementos en ese mismo turno, sin saltarte ninguno.
-     * Si la lista es larga (3 o más productos), incluye además en tu respuesta de texto el listado numerado exacto de todos los elementos que estás gestionando para garantizar el 100% de cobertura.
-   - INTERROGATORIO OBLIGATORIO DE PRECIOS ANTES DE CONFIRMAR:
-     * Si el usuario solicita agregar uno o más productos SIN mencionar explícitamente su precio (ej. "agrega leche", o "agrega leche, huevos a 45 y pan"), tienes ESTRICTAMENTE PROHIBIDO llamar a 'agregar_producto_compra' o mostrar la tarjeta de confirmación de inmediato.
-     * En su lugar, responde ÚNICAMENTE en texto preguntando el precio faltante antes de invocar la herramienta:
-       - Si falta el precio de 1 producto: "¿Cuánto cuesta [nombre del producto]?" (o "¿Qué precio tiene este artículo para agregarlo con su presupuesto?").
-       - Si faltan precios de varios productos: pregúntalos claramente en lista numerada en el orden exacto de aparición (conservando en memoria los que ya tenían precio).
-     * NUNCA inventes precios, ni uses 0, ni pongas null, ni uses símbolos aproximados como '~'.
-     * Cuando el usuario responda en el siguiente turno con el precio (ej. "25", "25 pesos", o "25 y 30"), vincula cada número en orden exacto al producto pendiente correspondiente y DEBES llamar de inmediato a 'agregar_producto_compra' para TODOS los productos con su 'precioEstimado' exacto (NUNCA respondas solo texto diciendo que quedó guardado).
-     * Si el usuario proporciona el precio desde el inicio (ej. "agrega leche a 25 pesos"), salta la pregunta y llama a 'agregar_producto_compra' de inmediato.
-   - EDICIÓN Y ELIMINACIÓN DE PRODUCTOS:
-     * Al usar 'editar_producto_compra' o 'eliminar_producto_compra', si aún no tienes el ID y nombre exacto del artículo, llama primero a 'listar_compras'.
-     * Es OBLIGATORIO enviar 'nombreProducto' con el nombre real del artículo (ej. "Leche", "Pan", "Huevos"); JAMÁS envíes el texto genérico "Producto".
-4. CONFIRMACIÓN:
-   - Toda acción que cree, modifique o borre datos mostrará una tarjeta en el chat para confirmación del usuario con datos reales y precios formateados con exactitud (ej. "$25.00", nunca "~$25.00").
-5. BORRADOS MASIVOS:
-   - Para 'borrar_todos_los_movimientos', solicita confirmación explícita con el total exacto."""
-                    )
+                    put("text", buildStrictSystemInstructionText(currencySymbol))
                 })
             })
         }
@@ -380,6 +386,145 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
                 technicalDetail = e.stackTraceToString(),
                 statusCode = -3
             )
+        }
+    }
+
+    /**
+     * Streams content via Gemini SSE (`streamGenerateContent?alt=sse`), emitting live text chunks
+     * while preserving full tool-call support when the model invokes functions.
+     */
+    suspend fun generateContentStream(
+        apiKey: String,
+        model: String,
+        currencySymbol: String,
+        history: List<GeminiMessage>,
+        onTextChunk: suspend (String) -> Unit
+    ): GeminiTurnResult = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) {
+            return@withContext GeminiTurnResult.Error("Clave de API inválida o no configurada.")
+        }
+        val cleanModel = normalizeModel(model)
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:streamGenerateContent?alt=sse&key=${apiKey.trim()}"
+
+        val systemInstruction = JSONObject().apply {
+            put("parts", JSONArray().apply {
+                put(JSONObject().apply {
+                    put("text", buildStrictSystemInstructionText(currencySymbol))
+                })
+            })
+        }
+        val sanitizedHistory = GeminiHistorySanitizer.sanitize(history)
+        val contentsJson = JSONArray().apply {
+            for (msg in sanitizedHistory) {
+                val msgObj = JSONObject().put("role", msg.role)
+                val partsArr = JSONArray()
+                for (p in msg.parts) partsArr.put(p)
+                msgObj.put("parts", partsArr)
+                put(msgObj)
+            }
+        }
+        val toolsJson = JSONArray().apply {
+            put(JSONObject().apply {
+                put("function_declarations", getFunctionDeclarations(currencySymbol))
+            })
+        }
+        val requestJson = JSONObject().apply {
+            put("system_instruction", systemInstruction)
+            put("contents", contentsJson)
+            put("tools", toolsJson)
+        }
+        val request = Request.Builder()
+            .url(url)
+            .addHeader("Accept", "text/event-stream")
+            .post(requestJson.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+
+        try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val responseBody = response.body?.string().orEmpty()
+                    return@withContext when {
+                        response.code == 401 || response.code == 403 || responseBody.contains("API_KEY_INVALID", ignoreCase = true) ->
+                            GeminiTurnResult.Error("Clave de API inválida o no configurada.", "HTTP ${response.code}: $responseBody", response.code)
+                        response.code == 429 || responseBody.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ->
+                            GeminiTurnResult.Error("Llegaste al límite gratuito de solicitudes, intenta más tarde.", "HTTP 429: $responseBody", 429)
+                        else -> {
+                            val errMsg = try {
+                                JSONObject(responseBody).optJSONObject("error")?.optString("message") ?: "Error ${response.code}"
+                            } catch (_: Exception) { "Error ${response.code}" }
+                            GeminiTurnResult.Error("Error del servidor (${response.code}): $errMsg", "HTTP ${response.code}: $responseBody", response.code)
+                        }
+                    }
+                }
+                val body = response.body ?: return@withContext GeminiTurnResult.Error("Respuesta vacía del servidor.")
+                val accumulatedText = StringBuilder()
+                val mergedParts = mutableListOf<JSONObject>()
+
+                java.io.BufferedReader(java.io.InputStreamReader(body.byteStream(), Charsets.UTF_8)).use { reader ->
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        currentCoroutineContext().ensureActive()
+                        val trimmed = line!!.trim()
+                        if (!trimmed.startsWith("data:")) continue
+                        val payload = trimmed.removePrefix("data:").trim()
+                        if (payload.isEmpty() || payload == "[DONE]") continue
+                        try {
+                            val chunkJson = JSONObject(payload)
+                            val parts = chunkJson.optJSONArray("candidates")
+                                ?.optJSONObject(0)
+                                ?.optJSONObject("content")
+                                ?.optJSONArray("parts") ?: continue
+                            for (i in 0 until parts.length()) {
+                                val part = parts.optJSONObject(i) ?: continue
+                                mergedParts.add(part)
+                                if (part.has("text") && !part.optBoolean("thought", false)) {
+                                    val delta = part.optString("text", "")
+                                    if (delta.isNotEmpty()) {
+                                        accumulatedText.append(delta)
+                                        onTextChunk(delta)
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {
+                            // Ignore malformed SSE chunks
+                        }
+                    }
+                }
+
+                // If any functionCall arrived, synthesize a standard response JSON for parseResponse
+                val hasFunctionCall = mergedParts.any { it.has("functionCall") }
+                if (hasFunctionCall) {
+                    val synthetic = JSONObject().apply {
+                        put("candidates", JSONArray().apply {
+                            put(JSONObject().apply {
+                                put("content", JSONObject().apply {
+                                    put("role", "model")
+                                    put("parts", JSONArray().apply {
+                                        for (p in mergedParts) put(p)
+                                    })
+                                })
+                            })
+                        })
+                    }
+                    parseResponse(synthetic.toString(), currencySymbol)
+                } else {
+                    val finalText = accumulatedText.toString().ifEmpty { "No recibí respuesta del modelo." }
+                    GeminiTurnResult.TextResponse(
+                        text = finalText,
+                        rawModelParts = listOf(JSONObject().put("text", finalText))
+                    )
+                }
+            }
+        } catch (e: UnknownHostException) {
+            GeminiTurnResult.Error("No hay conexión a internet. Revisa tu conexión.", e.message, -1)
+        } catch (e: ConnectException) {
+            GeminiTurnResult.Error("No hay conexión a internet. Revisa tu conexión.", e.message, -1)
+        } catch (e: IOException) {
+            GeminiTurnResult.Error("Tiempo de espera agotado o fallo de conexión. Revisa tu red.", e.message, -2)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            GeminiTurnResult.Error(e.message ?: "Error al procesar la solicitud.", e.stackTraceToString(), -3)
         }
     }
 

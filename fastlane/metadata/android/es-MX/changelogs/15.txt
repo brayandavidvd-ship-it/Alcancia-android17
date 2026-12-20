@@ -1,6 +1,5 @@
 Novedades de Alcancía 1.4.0:
-• Material You adaptativo por defecto en Android 12+ (opción para volver al azul oscuro nativo).
-• Barra inferior deslizable con cambio de pestaña en vivo y animación elástica.
-• Asistente IA rediseñado: chip de mes activo, emblema orgánico, grilla 2x2, burbujas asimétricas, Confirmar/Deshacer y resalte de voz.
-• Háptica unificada que respeta Ajustes y animaciones fluidas en Metas y Compras.
-• Corrección en el cálculo de retiros en Metas.
+• IA multi-API (Gemini, OpenAI compatible y OpenRouter) con claves cifradas (Keystore), streaming en vivo y aviso de privacidad.
+• Cambio instantáneo Español / English en toda la app (fechas, moneda y voz).
+• Seguridad reforzada: valida bloqueo del sistema y restablece el PIN con BiometricPrompt.
+• Teclados y pestañas elásticas sin destello blanco, menú redondeado en Compras y tarjetas simétricas (24 dp).
