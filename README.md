@@ -37,11 +37,11 @@
     </td>
     <td align="center" width="33%">
       <img src="fastlane/metadata/android/es-MX/images/phoneScreenshots/2.png" alt="Nuevo movimiento — Alcancía" width="250" /><br />
-      <sub><b>Compras / Shopping</b></sub>
+      <sub><b>Metas / objective</b></sub>
     </td>
     <td align="center" width="33%">
       <img src="fastlane/metadata/android/es-MX/images/phoneScreenshots/3.png" alt="Metas de ahorro — Alcancía" width="250" /><br />
-      <sub><b>Metas / Goals</b></sub>
+      <sub><b>Compras / Shopping</b></sub>
     </td>
   </tr>
   <tr>
