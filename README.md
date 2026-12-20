@@ -47,11 +47,11 @@
   <tr>
     <td align="center" width="33%">
       <img src="fastlane/metadata/android/es-MX/images/phoneScreenshots/4.png" alt="Listas de compras — Alcancía" width="250" /><br />
-      <sub><b>Compras / Shopping</b></sub>
+      <sub><b>Ajustes / Settings</b></sub>
     </td>
     <td align="center" width="33%">
       <img src="fastlane/metadata/android/es-MX/images/phoneScreenshots/5.png" alt="Ajustes — Alcancía" width="250" /><br />
-      <sub><b>Ajustes / Settings</b></sub>
+      <sub><b>Teclado numérico / numeric keypad </b></sub>
     </td>
     <td align="center" width="33%">&nbsp;</td>
   </tr>
