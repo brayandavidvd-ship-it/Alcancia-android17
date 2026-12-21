@@ -11,7 +11,7 @@ Thanks for your interest in contributing to **Alcancía**! This project is free 
 ### Principios del proyecto
 - **Sin anuncios ni rastreadores:** No se aceptan SDKs de publicidad, telemetría ni analítica de terceros.
 - **Privacidad y funcionamiento local primero:** Los datos financieros deben permanecer en SQLite (Room) en el dispositivo.
-- **Compatibilidad F-Droid:** Evitar dependencias propietarias cerradas (como Google Play Services o Firebase) para funciones centrales.
+- **Compatibilidad:** Evitar dependencias propietarias cerradas (como Google Play Services o Firebase) para funciones centrales.
 - **Accesibilidad y rendimiento:** Respetar áreas táctiles mínimas (`48.dp`), soporte de tema oscuro / Material You y fluidez en listas largas.
 
 ### Cómo contribuir
