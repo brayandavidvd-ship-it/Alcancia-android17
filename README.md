@@ -18,8 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="#español">Español</a> ·
-  <a href="#english">English</a> ·
+  <a href="#español">Español</a>
   <a href="#capturas-de-pantalla--screenshots">Capturas / Screenshots</a> ·
   <a href="#licencia--license">Licencia / License</a>
 </p>
