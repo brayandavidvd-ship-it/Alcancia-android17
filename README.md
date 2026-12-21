@@ -12,7 +12,8 @@
   <img src="https://img.shields.io/badge/idiomas-es--MX%20%7C%20en--US-F59E0B?style=flat-square" alt="Idiomas es-MX y en-US" />
   <img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="Licencia Apache 2.0" />
 </p>
-https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png]](https://rookieenough.github.io/Orion-Data/app/?id=alcancia-android17)
+https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png
+https://rookieenough.github.io/Orion-Data/app/?id=alcancia-android17
 
 <p align="center">
   <a href="#español">Español</a> ·
