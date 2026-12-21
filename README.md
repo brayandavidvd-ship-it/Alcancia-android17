@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="Alcancía — Finanzas personales privadas" width="100%" />
+  <img src="docs/images/banner.svg" alt="Alcancía — Finanzas personales privadas" width="150%" />
 </p>
 
 <p align="center">
