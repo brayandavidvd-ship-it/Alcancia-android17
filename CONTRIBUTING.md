@@ -2,7 +2,7 @@
 
 ¡Gracias por tu interés en contribuir a **Alcancía**! Este proyecto es software libre bajo licencia Apache 2.0 y busca mantenerse simple, privado, rápido.
 
-Thanks for your interest in contributing to **Alcancía**! This project is free and open-source software under the Apache 2.0 License, focused on staying simple, private, fast, and F-Droid friendly.
+Thanks for your interest in contributing to **Alcancía**! This project is free and open-source software under the Apache 2.0 License, focused on staying simple, private and fast.
 
 ---
 
