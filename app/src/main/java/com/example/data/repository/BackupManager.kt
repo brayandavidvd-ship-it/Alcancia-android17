@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
 import com.example.data.db.AppDatabase
 import com.example.data.model.AppSettingsEntity
 import com.example.data.model.CategoryEntity
@@ -351,60 +352,23 @@ class BackupManager(
 
     suspend fun applyRestore(data: BackupData, replaceAll: Boolean): Boolean = withContext(Dispatchers.IO) {
         try {
-            if (replaceAll) {
-                database.transactionDao().clearAllTransactions()
-                database.goalDao().clearAllGoals()
-                database.shoppingDao().clearAllShoppingLists()
-                database.shoppingDao().clearAllShoppingItems()
+            database.withTransaction {
+                if (replaceAll) {
+                    database.transactionDao().clearAllTransactions()
+                    database.goalDao().clearAllGoals()
+                    database.shoppingDao().clearAllShoppingLists()
+                    database.shoppingDao().clearAllShoppingItems()
 
-                val goalOldToNewId = mutableMapOf<Long, Long>()
-                for (g in data.goals) {
-                    val oldId = g.id
-                    val newId = database.goalDao().insertGoal(g.copy(id = 0L))
-                    if (oldId > 0L) {
-                        goalOldToNewId[oldId] = newId
-                    }
-                }
-
-                for (tx in data.transactions) {
-                    val mappedGoalId = if (tx.goalId != null && goalOldToNewId.containsKey(tx.goalId)) {
-                        goalOldToNewId[tx.goalId]
-                    } else {
-                        tx.goalId
-                    }
-                    database.transactionDao().insertTransaction(tx.copy(id = 0L, goalId = mappedGoalId))
-                }
-
-                for ((list, items) in data.shoppingListsWithItems) {
-                    val newListId = database.shoppingDao().insertShoppingList(list.copy(id = 0L))
-                    for (item in items) {
-                        database.shoppingDao().insertShoppingItem(item.copy(id = 0L, listId = newListId))
-                    }
-                }
-            } else {
-                // Combinar
-                val existingGoals = database.goalDao().getAllGoalsSync()
-                val existingGoalNames = existingGoals.map { it.name.trim().lowercase() }.toSet()
-                val goalOldToNewId = mutableMapOf<Long, Long>()
-                for (g in data.goals) {
-                    if (!existingGoalNames.contains(g.name.trim().lowercase())) {
+                    val goalOldToNewId = mutableMapOf<Long, Long>()
+                    for (g in data.goals) {
+                        val oldId = g.id
                         val newId = database.goalDao().insertGoal(g.copy(id = 0L))
-                        if (g.id > 0L) {
-                            goalOldToNewId[g.id] = newId
-                        }
-                    } else {
-                        val matched = existingGoals.find { it.name.trim().equals(g.name.trim(), ignoreCase = true) }
-                        if (matched != null && g.id > 0L) {
-                            goalOldToNewId[g.id] = matched.id
+                        if (oldId > 0L) {
+                            goalOldToNewId[oldId] = newId
                         }
                     }
-                }
 
-                val existingTx = database.transactionDao().getAllTransactionsList()
-                val existingSignatures = existingTx.map { "${it.type}_${it.amount}_${it.dateMillis}_${it.note}" }.toSet()
-                for (tx in data.transactions) {
-                    val sig = "${tx.type}_${tx.amount}_${tx.dateMillis}_${tx.note}"
-                    if (!existingSignatures.contains(sig)) {
+                    for (tx in data.transactions) {
                         val mappedGoalId = if (tx.goalId != null && goalOldToNewId.containsKey(tx.goalId)) {
                             goalOldToNewId[tx.goalId]
                         } else {
@@ -412,25 +376,81 @@ class BackupManager(
                         }
                         database.transactionDao().insertTransaction(tx.copy(id = 0L, goalId = mappedGoalId))
                     }
+
+                    for ((list, items) in data.shoppingListsWithItems) {
+                        val newListId = database.shoppingDao().insertShoppingList(list.copy(id = 0L))
+                        for (item in items) {
+                            database.shoppingDao().insertShoppingItem(item.copy(id = 0L, listId = newListId))
+                        }
+                    }
+                } else {
+                    // Combinar
+                    val existingGoals = database.goalDao().getAllGoalsSync()
+                    val existingGoalNames = existingGoals.map { it.name.trim().lowercase() }.toSet()
+                    val goalOldToNewId = mutableMapOf<Long, Long>()
+                    for (g in data.goals) {
+                        if (!existingGoalNames.contains(g.name.trim().lowercase())) {
+                            val newId = database.goalDao().insertGoal(g.copy(id = 0L))
+                            if (g.id > 0L) {
+                                goalOldToNewId[g.id] = newId
+                            }
+                        } else {
+                            val matched = existingGoals.find { it.name.trim().equals(g.name.trim(), ignoreCase = true) }
+                            if (matched != null && g.id > 0L) {
+                                goalOldToNewId[g.id] = matched.id
+                            }
+                        }
+                    }
+
+                    val existingTx = database.transactionDao().getAllTransactionsList()
+                    val existingSignatures = existingTx.map { "${it.type}_${it.amount}_${it.dateMillis}_${it.note}" }.toSet()
+                    for (tx in data.transactions) {
+                        val sig = "${tx.type}_${tx.amount}_${tx.dateMillis}_${tx.note}"
+                        if (!existingSignatures.contains(sig)) {
+                            val mappedGoalId = if (tx.goalId != null && goalOldToNewId.containsKey(tx.goalId)) {
+                                goalOldToNewId[tx.goalId]
+                            } else {
+                                tx.goalId
+                            }
+                            database.transactionDao().insertTransaction(tx.copy(id = 0L, goalId = mappedGoalId))
+                        }
+                    }
+
+                    val existingLists = database.shoppingDao().getAllShoppingListsSync()
+                    val existingListNames = existingLists.map { it.name.trim().lowercase() }.toSet()
+                    for ((list, items) in data.shoppingListsWithItems) {
+                        val listName = if (existingListNames.contains(list.name.trim().lowercase())) {
+                            "${list.name} (Respaldo)"
+                        } else {
+                            list.name
+                        }
+                        val newListId = database.shoppingDao().insertShoppingList(list.copy(id = 0L, name = listName))
+                        for (item in items) {
+                            database.shoppingDao().insertShoppingItem(item.copy(id = 0L, listId = newListId))
+                        }
+                    }
                 }
 
-                val existingLists = database.shoppingDao().getAllShoppingListsSync()
-                val existingListNames = existingLists.map { it.name.trim().lowercase() }.toSet()
-                for ((list, items) in data.shoppingListsWithItems) {
-                    val listName = if (existingListNames.contains(list.name.trim().lowercase())) {
-                        "${list.name} (Respaldo)"
+                if (data.settings != null) {
+                    val currentSettings = database.settingsDao().getSettingsSync()
+                    val settingsToSave = if (currentSettings != null) {
+                        data.settings.copy(
+                            isFingerprintEnabled = currentSettings.isFingerprintEnabled,
+                            isPinEnabled = currentSettings.isPinEnabled,
+                            pinCode = currentSettings.pinCode,
+                            remindersEnabled = currentSettings.remindersEnabled,
+                            reminderTime = currentSettings.reminderTime,
+                            reminderFrequency = currentSettings.reminderFrequency,
+                            hapticLevel = currentSettings.hapticLevel
+                        )
                     } else {
-                        list.name
+                        data.settings
                     }
-                    val newListId = database.shoppingDao().insertShoppingList(list.copy(id = 0L, name = listName))
-                    for (item in items) {
-                        database.shoppingDao().insertShoppingItem(item.copy(id = 0L, listId = newListId))
-                    }
+                    database.settingsDao().setSettings(settingsToSave)
                 }
             }
 
             if (data.settings != null) {
-                database.settingsDao().setSettings(data.settings)
                 prefs.edit()
                     .putBoolean("movements_grid_view", data.movementsGridView)
                     .putBoolean("goals_grid_view", data.goalsGridView)
