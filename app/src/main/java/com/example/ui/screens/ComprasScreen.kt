@@ -50,7 +50,6 @@ import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -66,6 +65,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -196,7 +196,7 @@ fun ComprasScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = statusBarTop + 8.dp,
-                bottom = navBarBottom + BottomNavMetrics.NavBarTotalOffset + 12.dp + 56.dp + 16.dp
+                bottom = navBarBottom + BottomNavMetrics.NavBarTotalOffset + if (isOfflineMode) 16.dp else (12.dp + 56.dp + 16.dp)
             ),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -491,6 +491,35 @@ fun ComprasScreen(
                 }
             }
 
+            // Botón manual "Añadir producto" (siempre visible, con o sin IA)
+            item(key = "shopping_add_product_btn") {
+                FilledTonalButton(
+                    onClick = { showAddProductSheet = true },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = palette.s2,
+                        contentColor = palette.accent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .height(48.dp)
+                        .testTag("add_product_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.shopping_add_product_desc),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
             // B6. Sección "Por comprar ({n})"
             item(key = "section_pending_header") {
                 Row(
@@ -636,59 +665,12 @@ fun ComprasScreen(
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
-                    bottom = BottomNavMetrics.NavBarTotalOffset + 12.dp + 56.dp + 8.dp
+                    bottom = BottomNavMetrics.NavBarTotalOffset + if (isOfflineMode) 8.dp else (12.dp + 56.dp + 8.dp)
                 )
         )
 
-        // B5. Barra de IA flotante (o barra simple sin IA en modo 100% offline)
-        if (isOfflineMode) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        bottom = BottomNavMetrics.NavBarTotalOffset + 12.dp
-                    )
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .testTag("offline_bar_compras"),
-                shape = CircleShape,
-                color = palette.s1,
-                border = BorderStroke(1.dp, palette.s3)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 16.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CloudOff,
-                        contentDescription = stringResource(R.string.offline_mode_title),
-                        tint = palette.t2,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.offline_mode_bar_label),
-                        fontSize = 14.sp,
-                        color = palette.t2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    AiAddActionButton(
-                        palette = palette,
-                        contentDescription = stringResource(R.string.shopping_add_product_desc),
-                        onClick = { showAddProductSheet = true },
-                        modifier = Modifier.testTag("add_item_bar_btn")
-                    )
-                }
-            }
-        } else {
+        // B5. Barra de IA flotante (oculta en modo 100% offline)
+        if (!isOfflineMode) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -732,13 +714,6 @@ fun ComprasScreen(
                         palette = palette,
                         onClick = { launchVoiceInput() },
                         modifier = Modifier.testTag("mic_bar_compras_btn")
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    AiAddActionButton(
-                        palette = palette,
-                        contentDescription = stringResource(R.string.shopping_add_product_desc),
-                        onClick = { showAddProductSheet = true },
-                        modifier = Modifier.testTag("add_item_bar_btn")
                     )
                 }
             }

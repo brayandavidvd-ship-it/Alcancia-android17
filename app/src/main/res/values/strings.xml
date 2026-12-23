@@ -62,8 +62,8 @@
     <string name="ai_disabled_default">Apagado por defecto</string>
     <string name="ai_disabled_snackbar">IA en la nube desactivada.</string>
     <string name="ai_enabled_snackbar">IA en la nube activada (%1$s). Se mostrará el botón ✨ en tus pantallas principales.</string>
-    <string name="ai_consent_title">Aviso de privacidad — IA externa</string>
-    <string name="ai_consent_body">Al activar esta función se usará una API externa (%1$s). Tus mensajes y los datos de la app necesarios para responder se enviarán a los servidores externos de ese proveedor. Actívala solo si estás de acuerdo.</string>
+    <string name="ai_consent_title">Antes de activar la IA</string>
+    <string name="ai_consent_body">Al activar el asistente se conectará con %1$s. Tus mensajes y los datos necesarios para responder se enviarán a ese servicio. Tus claves se guardan solo en este teléfono y nunca se incluyen en respaldos.</string>
     <string name="ai_provider_title">Proveedor de IA</string>
     <string name="ai_provider_subtitle">Cada proveedor guarda su clave cifrada por separado</string>
     <string name="ai_credentials_title">Credenciales y modelo</string>

@@ -62,8 +62,8 @@
     <string name="ai_disabled_default">Off by default</string>
     <string name="ai_disabled_snackbar">Cloud AI turned off.</string>
     <string name="ai_enabled_snackbar">Cloud AI enabled (%1$s). The ✨ button will appear on main screens.</string>
-    <string name="ai_consent_title">Privacy notice — External AI</string>
-    <string name="ai_consent_body">Enabling this feature uses an external API (%1$s). Your messages and the app data needed to answer will be sent to that provider\'s external servers. Only turn it on if you agree.</string>
+    <string name="ai_consent_title">Before enabling AI</string>
+    <string name="ai_consent_body">Enabling the assistant connects to %1$s. Your messages and the data needed to reply are sent to that service. Your keys stay encrypted on this device and are never included in backups.</string>
     <string name="ai_provider_title">AI provider</string>
     <string name="ai_provider_subtitle">Each provider stores its own encrypted API key separately</string>
     <string name="ai_credentials_title">Credentials &amp; model</string>
