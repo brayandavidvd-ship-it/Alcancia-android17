@@ -514,4 +514,26 @@
     <string name="chat_error_hide_detail">Ocultar detalle técnico ▴</string>
     <string name="chat_error_show_detail">Ver detalle técnico ▾</string>
     <string name="chat_date_today_short_fmt">hoy, %1$s</string>
+
+    <!-- Ayuda y comentarios -->
+    <string name="settings_help_title">Ayuda y comentarios</string>
+    <string name="settings_help_subtitle">Reportar problemas, ideas o contactar</string>
+    <string name="help_sheet_subtitle">Se abrirá tu app de correo con un borrador listo para editar.</string>
+    <string name="help_option_bug_title">Reportar un problema</string>
+    <string name="help_option_bug_subtitle">Cuéntanos qué falló o qué no funcionó como esperabas</string>
+    <string name="help_option_suggestion_title">Sugerir una mejora</string>
+    <string name="help_option_suggestion_subtitle">Comparte una idea para mejorar Alcancía</string>
+    <string name="help_option_contact_title">Contactar al desarrollador</string>
+    <string name="help_option_contact_subtitle">Escríbenos directamente para cualquier duda</string>
+    <string name="help_include_tech_title">Incluir datos técnicos</string>
+    <string name="help_include_tech_subtitle">Solo versión de la app, Android y modelo del teléfono</string>
+    <string name="help_privacy_note">Nunca se adjuntan tus movimientos, metas, listas ni claves API.</string>
+    <string name="help_email_subject_bug">[Alcancía] Reporte de problema</string>
+    <string name="help_email_subject_suggestion">[Alcancía] Sugerencia de mejora</string>
+    <string name="help_email_subject_contact">[Alcancía] Contacto</string>
+    <string name="help_email_body_bug">Describe qué pasó y los pasos para repetirlo:\n\n</string>
+    <string name="help_email_body_suggestion">Cuéntanos tu idea o sugerencia:\n\n</string>
+    <string name="help_email_body_contact">Escribe tu mensaje:\n\n</string>
+    <string name="help_email_tech_info_fmt">\n---\nDatos técnicos:\n• Versión de la app: %1$s\n• Android: %2$s (API %3$d)\n• Dispositivo: %4$s</string>
+    <string name="help_no_email_app">No se encontró una app de correo disponible.</string>
 </resources>

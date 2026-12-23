@@ -514,4 +514,26 @@
     <string name="chat_error_hide_detail">Hide technical details ▴</string>
     <string name="chat_error_show_detail">Show technical details ▾</string>
     <string name="chat_date_today_short_fmt">today, %1$s</string>
+
+    <!-- Help & feedback -->
+    <string name="settings_help_title">Help &amp; feedback</string>
+    <string name="settings_help_subtitle">Report issues, share ideas, or get in touch</string>
+    <string name="help_sheet_subtitle">Opens your email app with a draft ready for you to edit.</string>
+    <string name="help_option_bug_title">Report a problem</string>
+    <string name="help_option_bug_subtitle">Tell us what broke or didn\'t work as expected</string>
+    <string name="help_option_suggestion_title">Suggest an improvement</string>
+    <string name="help_option_suggestion_subtitle">Share an idea to make Alcancía better</string>
+    <string name="help_option_contact_title">Contact the developer</string>
+    <string name="help_option_contact_subtitle">Send a message directly for any questions</string>
+    <string name="help_include_tech_title">Include technical details</string>
+    <string name="help_include_tech_subtitle">Only app version, Android version, and phone model</string>
+    <string name="help_privacy_note">Your transactions, goals, lists, and API keys are never attached.</string>
+    <string name="help_email_subject_bug">[Alcancía] Bug report</string>
+    <string name="help_email_subject_suggestion">[Alcancía] Feature suggestion</string>
+    <string name="help_email_subject_contact">[Alcancía] Contact</string>
+    <string name="help_email_body_bug">Describe what happened and how to reproduce it:\n\n</string>
+    <string name="help_email_body_suggestion">Share your idea or suggestion:\n\n</string>
+    <string name="help_email_body_contact">Write your message:\n\n</string>
+    <string name="help_email_tech_info_fmt">\n---\nTechnical details:\n• App version: %1$s\n• Android: %2$s (API %3$d)\n• Device: %4$s</string>
+    <string name="help_no_email_app">No email app is available on this device.</string>
 </resources>
