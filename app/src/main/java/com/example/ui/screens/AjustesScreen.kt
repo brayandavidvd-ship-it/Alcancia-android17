@@ -806,8 +806,12 @@ private fun openSupportEmail(
     body: String,
     onNoEmailApp: () -> Unit
 ) {
-    val intent = Intent(Intent.ACTION_SENDTO).apply {
-        data = Uri.parse("mailto:${AppConfig.SUPPORT_EMAIL}")
+    val mailtoUri = Uri.parse(
+        "mailto:${Uri.encode(AppConfig.SUPPORT_EMAIL)}" +
+            "?subject=${Uri.encode(subject)}" +
+            "&body=${Uri.encode(body)}"
+    )
+    val intent = Intent(Intent.ACTION_SENDTO, mailtoUri).apply {
         putExtra(Intent.EXTRA_SUBJECT, subject)
         putExtra(Intent.EXTRA_TEXT, body)
     }
