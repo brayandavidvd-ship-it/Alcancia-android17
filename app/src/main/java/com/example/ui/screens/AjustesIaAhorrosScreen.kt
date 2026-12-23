@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Info
@@ -95,6 +96,7 @@ fun AjustesIaAhorrosScreen(
     val openAiBaseUrl by viewModel.openAiBaseUrl.collectAsStateWithLifecycle()
     val openAiModel by viewModel.openAiModel.collectAsStateWithLifecycle()
     val openRouterModel by viewModel.openRouterModel.collectAsStateWithLifecycle()
+    val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
 
     val palette = resolveInicioPalette(settings)
     val isCompact = LocalIsCompactDensity.current
@@ -247,6 +249,102 @@ fun AjustesIaAhorrosScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Switch "Modo 100% offline"
+            item {
+                AjustesPaletteCard(palette = palette) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AjustesIconBadge(
+                                icon = Icons.Default.CloudOff,
+                                containerColor = palette.s2,
+                                iconTint = if (isOfflineMode) palette.accent else palette.t2,
+                                size = 44.dp,
+                                iconSize = 22.dp
+                            )
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.offline_mode_title),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.t1
+                                )
+                                Text(
+                                    text = stringResource(R.string.offline_mode_subtitle),
+                                    fontSize = 13.sp,
+                                    color = palette.t2
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = isOfflineMode,
+                            colors = ajustesSwitchColors(palette),
+                            onCheckedChange = { enabled ->
+                                haptics.tick()
+                                if (enabled) {
+                                    showConsentDialog = false
+                                }
+                                viewModel.setOfflineMode(enabled)
+                            },
+                            modifier = Modifier.testTag("switch_offline_mode")
+                        )
+                    }
+                }
+            }
+
+            if (isOfflineMode) {
+                item {
+                    AjustesPaletteCard(
+                        palette = palette,
+                        containerColor = palette.s2,
+                        borderColor = palette.s3
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp)
+                                .testTag("offline_mode_info_card"),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = stringResource(R.string.offline_mode_active_title),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.t1
+                                )
+                                Text(
+                                    text = stringResource(R.string.offline_mode_active_body),
+                                    fontSize = 13.sp,
+                                    color = palette.t2,
+                                    lineHeight = 19.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
             item {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -792,6 +890,7 @@ fun AjustesIaAhorrosScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

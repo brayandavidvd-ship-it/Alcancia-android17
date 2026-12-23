@@ -80,6 +80,14 @@
     <string name="ai_testing_connection">Testing connection…</string>
     <string name="ai_test_error_fallback">Could not connect to the AI provider.</string>
     <string name="ai_security_footnote">Your API keys are stored encrypted separately on this device using Android Keystore (AES-256/GCM) and are only used to query the selected provider when AI is enabled.</string>
+    <string name="offline_mode_title">100% offline mode</string>
+    <string name="offline_mode_subtitle">Use the app without AI or network requests</string>
+    <string name="offline_mode_active_title">100% offline mode is on</string>
+    <string name="offline_mode_active_body">Alcancía runs locally only, with no AI or internet requests. Your API keys, provider, model, and settings are kept intact until you turn this mode off.</string>
+    <string name="offline_mode_bar_label">Local offline mode</string>
+    <string name="offline_mode_blocked_msg">100% offline mode is on. Turn it off in Settings → Savings AI to use the assistant.</string>
+    <string name="ai_disabled_blocked_msg">Cloud AI is turned off or the privacy notice hasn\'t been accepted in Settings → Savings AI.</string>
+    <string name="ai_missing_key_msg">Please set your API key for the selected provider in Settings → Savings AI.</string>
 
     <!-- App Info -->
     <string name="info_storage_title">Storage &amp; data</string>

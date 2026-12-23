@@ -8,8 +8,10 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.data.db.AppDatabase
 import com.example.data.model.AppSettingsEntity
 import com.example.data.model.CategoryEntity
@@ -206,6 +208,27 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     fun setAppLanguage(languageCode: String) {
         AppPreferences.setAppLanguage(getApplication(), languageCode)
         _appLanguage.value = AppPreferences.getAppLanguage(getApplication())
+        vibrateDevice("LOW")
+    }
+
+    // 100% offline mode (stored outside Room; preserves AI keys and settings)
+    private val _isOfflineMode = MutableStateFlow(AppPreferences.isOfflineMode(application))
+    val isOfflineMode: StateFlow<Boolean> = _isOfflineMode.asStateFlow()
+
+    fun setOfflineMode(enabled: Boolean) {
+        AppPreferences.setOfflineMode(getApplication(), enabled)
+        _isOfflineMode.value = enabled
+        if (enabled) {
+            chatJob?.cancel()
+            chatJob = null
+            _isChatTyping.value = false
+            _chatMessages.update { list ->
+                list.map { if (it.isStreaming) it.copy(isStreaming = false) else it }
+            }
+            if (_isAssistantChatOpen.value) {
+                closeAssistantChat()
+            }
+        }
         vibrateDevice("LOW")
     }
 
@@ -1108,7 +1131,37 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun localizedString(resId: Int): String {
+        return AppPreferences.createLocalizedContext(getApplication(), _appLanguage.value)
+            .getString(resId)
+    }
+
+    private fun checkAiAccessBlockMessage(
+        requireApiKey: Boolean = false,
+        explicitApiKey: String? = null
+    ): String? {
+        if (_isOfflineMode.value) {
+            return localizedString(R.string.offline_mode_blocked_msg)
+        }
+        val currentSettings = settingsState.value
+        if (!currentSettings.isCloudAiEnabled || !currentSettings.cloudAiConsentAccepted) {
+            return localizedString(R.string.ai_disabled_blocked_msg)
+        }
+        if (requireApiKey) {
+            val keyToCheck = explicitApiKey ?: getApiKey(_activeAiProvider.value)
+            if (keyToCheck.isBlank()) {
+                return localizedString(R.string.ai_missing_key_msg)
+            }
+        }
+        return null
+    }
+
     fun testGeminiConnection(apiKey: String, model: String, onResult: (Result<String>) -> Unit) {
+        val blockMsg = checkAiAccessBlockMessage(requireApiKey = true, explicitApiKey = apiKey)
+        if (blockMsg != null) {
+            onResult(Result.failure(Exception(blockMsg)))
+            return
+        }
         viewModelScope.launch {
             val result = GeminiService.testConnection(apiKey, model)
             onResult(result)
@@ -1122,6 +1175,11 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         baseUrl: String,
         onResult: (Result<String>) -> Unit
     ) {
+        val blockMsg = checkAiAccessBlockMessage(requireApiKey = true, explicitApiKey = apiKey)
+        if (blockMsg != null) {
+            onResult(Result.failure(Exception(blockMsg)))
+            return
+        }
         viewModelScope.launch {
             val result = CloudAiService.testConnection(
                 provider = provider,
@@ -1144,11 +1202,25 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     val shouldFocusVoiceInputOnOpen: StateFlow<Boolean> = _shouldFocusVoiceInputOnOpen.asStateFlow()
 
     fun openAssistantChat() {
+        val blockMsg = checkAiAccessBlockMessage()
+        if (blockMsg != null) {
+            _chatErrorMessage.value = blockMsg
+            _chatErrorDetail.value = blockMsg
+            Toast.makeText(getApplication(), blockMsg, Toast.LENGTH_SHORT).show()
+            return
+        }
         _isAssistantChatOpen.value = true
         vibrateDevice()
     }
 
     fun openAssistantChatWithVoice(transcript: String? = null) {
+        val blockMsg = checkAiAccessBlockMessage()
+        if (blockMsg != null) {
+            _chatErrorMessage.value = blockMsg
+            _chatErrorDetail.value = blockMsg
+            Toast.makeText(getApplication(), blockMsg, Toast.LENGTH_SHORT).show()
+            return
+        }
         _pendingVoiceTranscript.value = transcript?.trim()?.takeIf { it.isNotEmpty() }
         _shouldFocusVoiceInputOnOpen.value = true
         _isAssistantChatOpen.value = true
@@ -1291,6 +1363,14 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         val trimmed = userText.trim()
         if (trimmed.isEmpty() || _isChatTyping.value) return
 
+        val blockMsg = checkAiAccessBlockMessage(requireApiKey = true)
+        if (blockMsg != null) {
+            _chatErrorMessage.value = blockMsg
+            _chatErrorDetail.value = blockMsg
+            _isChatTyping.value = false
+            return
+        }
+
         // Rule 4: If a confirmation card was pending, resolve it as cancelled first
         val pendingMsg = _chatMessages.value.firstOrNull { it.actionProposal?.status == ActionStatus.PENDING }
         if (pendingMsg != null && pendingMsg.actionProposal != null) {
@@ -1357,6 +1437,13 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun runGeminiChatTurn(maxSteps: Int = 6, isRetry: Boolean = false) {
+        val blockMsg = checkAiAccessBlockMessage(requireApiKey = true)
+        if (blockMsg != null) {
+            _chatErrorMessage.value = blockMsg
+            _chatErrorDetail.value = blockMsg
+            _isChatTyping.value = false
+            return
+        }
         chatJob?.cancel()
         chatJob = viewModelScope.launch {
             _isChatTyping.value = true

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -136,6 +137,7 @@ fun ComprasScreen(
     val productSuggestions by viewModel.productSuggestions.collectAsStateWithLifecycle()
     val categories by viewModel.categoriesState.collectAsStateWithLifecycle()
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
+    val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
 
     val palette = resolveInicioPalette(settings)
 
@@ -638,58 +640,107 @@ fun ComprasScreen(
                 )
         )
 
-        // B5. Barra de IA flotante sobre la cápsula de navegación (separación 12.dp)
-        Surface(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = BottomNavMetrics.NavBarTotalOffset + 12.dp
-                )
-                .fillMaxWidth()
-                .height(56.dp)
-                .testTag("ai_bar_compras"),
-            shape = CircleShape,
-            color = palette.s1,
-            border = BorderStroke(1.5.dp, Brush.horizontalGradient(InicioPalette.AiGradient)),
-            onClick = { viewModel.openAssistantChat() }
-        ) {
-            Row(
+        // B5. Barra de IA flotante (o barra simple sin IA en modo 100% offline)
+        if (isOfflineMode) {
+            Surface(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 16.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = BottomNavMetrics.NavBarTotalOffset + 12.dp
+                    )
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .testTag("offline_bar_compras"),
+                shape = CircleShape,
+                color = palette.s1,
+                border = BorderStroke(1.dp, palette.s3)
             ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = stringResource(R.string.label_ai_assistant),
-                    tint = InicioPalette.AiSparkle,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.shopping_voice_prompt),
-                    fontSize = 14.sp,
-                    color = palette.t2,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                AiVoiceMicButton(
-                    palette = palette,
-                    onClick = { launchVoiceInput() },
-                    modifier = Modifier.testTag("mic_bar_compras_btn")
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                AiAddActionButton(
-                    palette = palette,
-                    contentDescription = stringResource(R.string.shopping_add_product_desc),
-                    onClick = { showAddProductSheet = true },
-                    modifier = Modifier.testTag("add_item_bar_btn")
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CloudOff,
+                        contentDescription = stringResource(R.string.offline_mode_title),
+                        tint = palette.t2,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.offline_mode_bar_label),
+                        fontSize = 14.sp,
+                        color = palette.t2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    AiAddActionButton(
+                        palette = palette,
+                        contentDescription = stringResource(R.string.shopping_add_product_desc),
+                        onClick = { showAddProductSheet = true },
+                        modifier = Modifier.testTag("add_item_bar_btn")
+                    )
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = BottomNavMetrics.NavBarTotalOffset + 12.dp
+                    )
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .testTag("ai_bar_compras"),
+                shape = CircleShape,
+                color = palette.s1,
+                border = BorderStroke(1.5.dp, Brush.horizontalGradient(InicioPalette.AiGradient)),
+                onClick = { viewModel.openAssistantChat() }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = stringResource(R.string.label_ai_assistant),
+                        tint = InicioPalette.AiSparkle,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.shopping_voice_prompt),
+                        fontSize = 14.sp,
+                        color = palette.t2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    AiVoiceMicButton(
+                        palette = palette,
+                        onClick = { launchVoiceInput() },
+                        modifier = Modifier.testTag("mic_bar_compras_btn")
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    AiAddActionButton(
+                        palette = palette,
+                        contentDescription = stringResource(R.string.shopping_add_product_desc),
+                        onClick = { showAddProductSheet = true },
+                        modifier = Modifier.testTag("add_item_bar_btn")
+                    )
+                }
             }
         }
     }

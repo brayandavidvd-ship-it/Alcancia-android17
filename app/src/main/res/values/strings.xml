@@ -80,6 +80,14 @@
     <string name="ai_testing_connection">Probando conexión…</string>
     <string name="ai_test_error_fallback">Error al conectar con el proveedor de IA.</string>
     <string name="ai_security_footnote">Tus claves de API se guardan cifradas por separado en este dispositivo con Android Keystore (AES-256/GCM) y solo se usan para consultar al proveedor elegido cuando la IA está activada.</string>
+    <string name="offline_mode_title">Modo 100% offline</string>
+    <string name="offline_mode_subtitle">Usa la app sin IA ni peticiones de red</string>
+    <string name="offline_mode_active_title">Modo 100% offline activo</string>
+    <string name="offline_mode_active_body">Alcancía funciona solo en local, sin IA ni conexiones a internet. Tus claves API, proveedor, modelo y ajustes se conservan intactos para cuando decidas desactivar este modo.</string>
+    <string name="offline_mode_bar_label">Modo local sin conexión</string>
+    <string name="offline_mode_blocked_msg">El modo 100% offline está activo. Desactívalo en Ajustes → IA de ahorros para usar el asistente.</string>
+    <string name="ai_disabled_blocked_msg">La IA en la nube está desactivada o falta aceptar el aviso de privacidad en Ajustes → IA de ahorros.</string>
+    <string name="ai_missing_key_msg">Falta configurar la clave API para el proveedor elegido en Ajustes → IA de ahorros.</string>
 
     <!-- App Info -->
     <string name="info_storage_title">Almacenamiento y datos</string>

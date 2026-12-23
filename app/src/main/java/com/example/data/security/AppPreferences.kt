@@ -22,6 +22,7 @@ object AppPreferences {
     private const val KEY_OPENAI_BASE_URL = "openai_base_url"
     private const val KEY_OPENAI_MODEL = "openai_model"
     private const val KEY_OPENROUTER_MODEL = "openrouter_model"
+    private const val KEY_OFFLINE_MODE = "offline_mode_enabled"
 
     const val DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
     const val DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
@@ -126,6 +127,18 @@ object AppPreferences {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_OPENROUTER_MODEL, model.trim())
+            .apply()
+    }
+
+    fun isOfflineMode(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_OFFLINE_MODE, false)
+    }
+
+    fun setOfflineMode(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_OFFLINE_MODE, enabled)
             .apply()
     }
 }

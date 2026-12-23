@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
@@ -369,6 +370,7 @@ fun InicioScreen(
     val pinnedGoalId by viewModel.pinnedGoalId.collectAsStateWithLifecycle()
     val yearlyMonthSummaries by viewModel.yearlyMonthSummariesState.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
+    val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
 
     // Resuelve paleta adaptativa (Material You o estilo nativo azul oscuro)
     val palette = resolveInicioPalette(settings)
@@ -837,59 +839,108 @@ fun InicioScreen(
                 }
             }
 
-            // 4.4 Barra de IA (altura 56.dp, forma de cápsula)
+            // 4.4 Barra de IA (o barra simple sin IA en modo 100% offline)
             item(key = "ai_bar") {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .testTag("ai_bar_inicio"),
-                    shape = CircleShape,
-                    color = palette.s1,
-                    border = BorderStroke(1.5.dp, Brush.horizontalGradient(InicioPalette.AiGradient)),
-                    onClick = { viewModel.openAssistantChat() }
-                ) {
-                    Row(
+                if (isOfflineMode) {
+                    Surface(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(start = 16.dp, end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .testTag("offline_bar_inicio"),
+                        shape = CircleShape,
+                        color = palette.s1,
+                        border = BorderStroke(1.dp, palette.s3)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = stringResource(R.string.label_ai_assistant),
-                            tint = InicioPalette.AiSparkle,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.inicio_voice_prompt),
-                            fontSize = 14.sp,
-                            color = palette.t2,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        AiVoiceMicButton(
-                            palette = palette,
-                            onClick = { launchVoiceInput() },
-                            modifier = Modifier.testTag("mic_bar_inicio_btn")
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        AiAddActionButton(
-                            palette = palette,
-                            contentDescription = stringResource(R.string.inicio_new_movement),
-                            onClick = {
-                                editingTransaction = null
-                                isEditFutureMode = false
-                                preselectedType = "EXPENSE"
-                                suggestedAmount = null
-                                suggestedNote = null
-                                showAddSheet = true
-                            },
-                            modifier = Modifier.testTag("add_movement_btn")
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(start = 16.dp, end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudOff,
+                                contentDescription = stringResource(R.string.offline_mode_title),
+                                tint = palette.t2,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(R.string.offline_mode_bar_label),
+                                fontSize = 14.sp,
+                                color = palette.t2,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            AiAddActionButton(
+                                palette = palette,
+                                contentDescription = stringResource(R.string.inicio_new_movement),
+                                onClick = {
+                                    editingTransaction = null
+                                    isEditFutureMode = false
+                                    preselectedType = "EXPENSE"
+                                    suggestedAmount = null
+                                    suggestedNote = null
+                                    showAddSheet = true
+                                },
+                                modifier = Modifier.testTag("add_movement_btn")
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .testTag("ai_bar_inicio"),
+                        shape = CircleShape,
+                        color = palette.s1,
+                        border = BorderStroke(1.5.dp, Brush.horizontalGradient(InicioPalette.AiGradient)),
+                        onClick = { viewModel.openAssistantChat() }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(start = 16.dp, end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = stringResource(R.string.label_ai_assistant),
+                                tint = InicioPalette.AiSparkle,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(R.string.inicio_voice_prompt),
+                                fontSize = 14.sp,
+                                color = palette.t2,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            AiVoiceMicButton(
+                                palette = palette,
+                                onClick = { launchVoiceInput() },
+                                modifier = Modifier.testTag("mic_bar_inicio_btn")
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            AiAddActionButton(
+                                palette = palette,
+                                contentDescription = stringResource(R.string.inicio_new_movement),
+                                onClick = {
+                                    editingTransaction = null
+                                    isEditFutureMode = false
+                                    preselectedType = "EXPENSE"
+                                    suggestedAmount = null
+                                    suggestedNote = null
+                                    showAddSheet = true
+                                },
+                                modifier = Modifier.testTag("add_movement_btn")
+                            )
+                        }
                     }
                 }
             }
