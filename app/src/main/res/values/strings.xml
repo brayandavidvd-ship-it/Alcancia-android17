@@ -21,7 +21,7 @@
     <string name="settings_reminders_title">Recordatorios</string>
     <string name="settings_reminders_subtitle">Notificaciones locales para registrar gastos y metas</string>
     <string name="settings_ai_title">IA de ahorros</string>
-    <string name="settings_ai_subtitle">Asistente en la nube (Gemini, OpenAI, OpenRouter)</string>
+    <string name="settings_ai_subtitle">Asistente opcional (Gemini, OpenAI, OpenRouter)</string>
     <string name="settings_backup_title">Copias de seguridad y datos</string>
     <string name="settings_backup_subtitle">Moneda, respaldos y limpiar caché</string>
     <string name="settings_info_title">Info de la app</string>
@@ -56,7 +56,7 @@
     <string name="security_pin_title">PIN de acceso (4 dígitos)</string>
 
     <!-- Cloud AI (Multi-API) -->
-    <string name="ai_section_header">IA EN LA NUBE (MULTI-API)</string>
+    <string name="ai_section_header">ASISTENTE DE IA</string>
     <string name="ai_enable_title">Usar IA en la nube</string>
     <string name="ai_active_provider_fmt">Proveedor activo: %1$s</string>
     <string name="ai_disabled_default">Apagado por defecto</string>
@@ -67,11 +67,11 @@
     <string name="ai_provider_title">Proveedor de IA</string>
     <string name="ai_provider_subtitle">Cada proveedor guarda su clave cifrada por separado</string>
     <string name="ai_credentials_title">Credenciales y modelo</string>
-    <string name="ai_credentials_subtitle">Claves cifradas localmente con Android Keystore</string>
+    <string name="ai_credentials_subtitle">Se guardan cifradas solo en este teléfono</string>
     <string name="ai_api_key_label">Clave de API (%1$s)</string>
     <string name="ai_hide_key">Ocultar clave</string>
     <string name="ai_show_key">Mostrar clave</string>
-    <string name="ai_endpoint_label">URL base del endpoint (HTTPS)</string>
+    <string name="ai_endpoint_label">Dirección del servidor (HTTPS)</string>
     <string name="ai_get_key_gemini">Consigue una clave gratis en aistudio.google.com</string>
     <string name="ai_get_key_openrouter">Consigue una clave en openrouter.ai/keys</string>
     <string name="ai_get_key_openai">Usa cualquier servidor compatible con OpenAI (HTTPS)</string>
@@ -79,24 +79,24 @@
     <string name="ai_test_connection">Probar conexión</string>
     <string name="ai_testing_connection">Probando conexión…</string>
     <string name="ai_test_error_fallback">Error al conectar con el proveedor de IA.</string>
-    <string name="ai_security_footnote">Tus claves de API se guardan cifradas por separado en este dispositivo con Android Keystore (AES-256/GCM) y solo se usan para consultar al proveedor elegido cuando la IA está activada.</string>
+    <string name="ai_security_footnote">Tus claves API se guardan cifradas por separado solo en este teléfono y nunca se incluyen en los respaldos. Solo se usan cuando activas el asistente.</string>
     <string name="offline_mode_title">Modo 100% offline</string>
     <string name="offline_mode_subtitle">Usa la app sin IA ni peticiones de red</string>
     <string name="offline_mode_active_title">Modo 100% offline activo</string>
     <string name="offline_mode_active_body">Alcancía funciona solo en local, sin IA ni conexiones a internet. Tus claves API, proveedor, modelo y ajustes se conservan intactos para cuando decidas desactivar este modo.</string>
     <string name="offline_mode_bar_label">Modo local sin conexión</string>
-    <string name="offline_mode_blocked_msg">El modo 100% offline está activo. Desactívalo en Ajustes → IA de ahorros para usar el asistente.</string>
-    <string name="ai_disabled_blocked_msg">La IA en la nube está desactivada o falta aceptar el aviso de privacidad en Ajustes → IA de ahorros.</string>
-    <string name="ai_missing_key_msg">Falta configurar la clave API para el proveedor elegido en Ajustes → IA de ahorros.</string>
+    <string name="offline_mode_blocked_msg">Modo 100% offline activo. Desactívalo en Ajustes para usar el chat.</string>
+    <string name="ai_disabled_blocked_msg">Activa la IA en Ajustes para usar el chat.</string>
+    <string name="ai_missing_key_msg">Agrega tu clave API en Ajustes para usar el chat.</string>
 
     <!-- App Info -->
     <string name="info_storage_title">Almacenamiento y datos</string>
-    <string name="info_storage_desc">Tus movimientos, metas y listas se guardan de forma local en una base de datos Room en tu dispositivo. Solo si activas la IA en la nube se envían los datos necesarios para responder a los servidores externos del proveedor de IA que hayas elegido.</string>
+    <string name="info_storage_desc">Tus movimientos, metas y listas se guardan de forma local en este dispositivo. Solo si activas el asistente de IA se envían los datos necesarios a los servidores del proveedor que elegiste.</string>
     <string name="info_no_ads_title">Sin anuncios ni rastreadores</string>
     <string name="info_no_ads_desc">Esta aplicación está 100% libre de publicidad, rastreadores y servicios de analítica en segundo plano. Cero consumo innecesario de batería o datos móviles.</string>
     <string name="info_backup_title">Tus datos son tuyos: respáldalos cuando quieras</string>
-    <string name="info_backup_desc">Puedes crear respaldos completos de tus cuentas en formato JSON en cualquier momento.</string>
-    <string name="info_credits">Creado por PixelX_O y Google Studio</string>
+    <string name="info_backup_desc">Puedes crear respaldos en formato JSON con tus movimientos, metas, listas y apariencia. Por seguridad, no incluyen tu PIN, huella, recordatorios ni claves API.</string>
+    <string name="info_credits">Creado por PixelX_O y Google AI Studio</string>
     <string name="info_version">Alcancía / Versión 1.4.0</string>
 
     <!-- Common -->
@@ -373,7 +373,7 @@
     <string name="data_invalid_backup_msg">El archivo seleccionado no es un respaldo válido de Alcancía.</string>
     <string name="data_invalid_backup_title">Respaldo no válido</string>
     <string name="data_backup_card_title">Respaldo de la app</string>
-    <string name="data_backup_card_desc">Guarda todo en un archivo dentro de tu celular y restáuralo cuando quieras.</string>
+    <string name="data_backup_card_desc">Guarda tus movimientos, metas, listas y apariencia en un archivo. No incluye PIN, huella, recordatorios ni claves API.</string>
     <string name="data_save_backup">Guardar respaldo</string>
     <string name="data_restore_backup">Restaurar respaldo</string>
     <string name="data_last_backup_fmt">Último respaldo: %1$s</string>

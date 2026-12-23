@@ -21,7 +21,7 @@
     <string name="settings_reminders_title">Reminders</string>
     <string name="settings_reminders_subtitle">Local notifications to log expenses and goals</string>
     <string name="settings_ai_title">Savings AI</string>
-    <string name="settings_ai_subtitle">Cloud assistant (Gemini, OpenAI, OpenRouter)</string>
+    <string name="settings_ai_subtitle">Optional assistant (Gemini, OpenAI, OpenRouter)</string>
     <string name="settings_backup_title">Backups &amp; data</string>
     <string name="settings_backup_subtitle">Currency, backups and clear cache</string>
     <string name="settings_info_title">App info</string>
@@ -56,7 +56,7 @@
     <string name="security_pin_title">Access PIN (4 digits)</string>
 
     <!-- Cloud AI (Multi-API) -->
-    <string name="ai_section_header">CLOUD AI (MULTI-API)</string>
+    <string name="ai_section_header">AI ASSISTANT</string>
     <string name="ai_enable_title">Use cloud AI</string>
     <string name="ai_active_provider_fmt">Active provider: %1$s</string>
     <string name="ai_disabled_default">Off by default</string>
@@ -67,11 +67,11 @@
     <string name="ai_provider_title">AI provider</string>
     <string name="ai_provider_subtitle">Each provider stores its own encrypted API key separately</string>
     <string name="ai_credentials_title">Credentials &amp; model</string>
-    <string name="ai_credentials_subtitle">Keys encrypted locally with Android Keystore</string>
+    <string name="ai_credentials_subtitle">Stored encrypted on this phone only</string>
     <string name="ai_api_key_label">API key (%1$s)</string>
     <string name="ai_hide_key">Hide key</string>
     <string name="ai_show_key">Show key</string>
-    <string name="ai_endpoint_label">Endpoint base URL (HTTPS)</string>
+    <string name="ai_endpoint_label">Server address (HTTPS)</string>
     <string name="ai_get_key_gemini">Get a free key at aistudio.google.com</string>
     <string name="ai_get_key_openrouter">Get a key at openrouter.ai/keys</string>
     <string name="ai_get_key_openai">Use any OpenAI-compatible server (HTTPS)</string>
@@ -79,24 +79,24 @@
     <string name="ai_test_connection">Test connection</string>
     <string name="ai_testing_connection">Testing connection…</string>
     <string name="ai_test_error_fallback">Could not connect to the AI provider.</string>
-    <string name="ai_security_footnote">Your API keys are stored encrypted separately on this device using Android Keystore (AES-256/GCM) and are only used to query the selected provider when AI is enabled.</string>
+    <string name="ai_security_footnote">Your API keys are stored encrypted separately on this phone only and are never included in backups. They are only used when the assistant is turned on.</string>
     <string name="offline_mode_title">100% offline mode</string>
     <string name="offline_mode_subtitle">Use the app without AI or network requests</string>
     <string name="offline_mode_active_title">100% offline mode is on</string>
     <string name="offline_mode_active_body">Alcancía runs locally only, with no AI or internet requests. Your API keys, provider, model, and settings are kept intact until you turn this mode off.</string>
     <string name="offline_mode_bar_label">Local offline mode</string>
-    <string name="offline_mode_blocked_msg">100% offline mode is on. Turn it off in Settings → Savings AI to use the assistant.</string>
-    <string name="ai_disabled_blocked_msg">Cloud AI is turned off or the privacy notice hasn\'t been accepted in Settings → Savings AI.</string>
-    <string name="ai_missing_key_msg">Please set your API key for the selected provider in Settings → Savings AI.</string>
+    <string name="offline_mode_blocked_msg">100% offline mode is on. Turn it off in Settings to use chat.</string>
+    <string name="ai_disabled_blocked_msg">Turn on AI in Settings to use chat.</string>
+    <string name="ai_missing_key_msg">Add your API key in Settings to use chat.</string>
 
     <!-- App Info -->
     <string name="info_storage_title">Storage &amp; data</string>
-    <string name="info_storage_desc">Your transactions, goals and shopping lists are stored locally in a Room database on your device. Only when you enable cloud AI is the data needed to answer sent to the external servers of your chosen AI provider.</string>
+    <string name="info_storage_desc">Your transactions, goals and shopping lists are stored locally on this device. Only if you turn on the AI assistant is the data needed to answer sent to the servers of your chosen provider.</string>
     <string name="info_no_ads_title">No ads or trackers</string>
     <string name="info_no_ads_desc">This app is 100% free of ads, trackers and background analytics services. Zero unnecessary battery or mobile data usage.</string>
     <string name="info_backup_title">Your data is yours: back it up anytime</string>
-    <string name="info_backup_desc">You can create full backups of your accounts in JSON format at any time.</string>
-    <string name="info_credits">Created by PixelX_O and Google Studio</string>
+    <string name="info_backup_desc">You can create JSON backups with your transactions, goals, shopping lists and appearance. For security, they do not include your PIN, fingerprint, reminders or API keys.</string>
+    <string name="info_credits">Created by PixelX_O and Google AI Studio</string>
     <string name="info_version">Alcancía / Version 1.4.0</string>
 
     <!-- Common -->
@@ -373,7 +373,7 @@
     <string name="data_invalid_backup_msg">The selected file is not a valid Alcancía backup.</string>
     <string name="data_invalid_backup_title">Invalid backup</string>
     <string name="data_backup_card_title">App backup</string>
-    <string name="data_backup_card_desc">Save everything to a file on your phone and restore it whenever you want.</string>
+    <string name="data_backup_card_desc">Save your transactions, goals, lists and appearance to a file. Does not include PIN, fingerprint, reminders or API keys.</string>
     <string name="data_save_backup">Save backup</string>
     <string name="data_restore_backup">Restore backup</string>
     <string name="data_last_backup_fmt">Last backup: %1$s</string>

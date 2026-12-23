@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -83,7 +83,7 @@ fun AjustesInfoScreen(
 
             item {
                 InfoTrustCard(
-                    icon = Icons.Default.WifiOff,
+                    icon = Icons.Default.Backup,
                     title = stringResource(R.string.info_backup_title),
                     description = stringResource(R.string.info_backup_desc),
                     palette = palette

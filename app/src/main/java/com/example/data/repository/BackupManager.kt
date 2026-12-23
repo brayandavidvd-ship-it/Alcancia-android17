@@ -345,8 +345,8 @@ class BackupManager(
                     backupData = data
                 )
             )
-        } catch (e: Exception) {
-            Result.failure(Exception("El archivo no es un respaldo válido de Alcancía (${e.message ?: "error"})."))
+        } catch (_: Exception) {
+            Result.failure(Exception("El archivo está dañado o no tiene un formato válido."))
         }
     }
 
