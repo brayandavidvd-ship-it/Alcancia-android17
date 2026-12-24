@@ -66,10 +66,11 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -129,6 +130,7 @@ import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.IconGesture
+import com.example.ui.components.StaticExpressiveShape
 import com.example.ui.components.iconGesture
 import com.example.ui.model.ActionStatus
 import com.example.ui.model.ChatActionProposal
@@ -334,44 +336,53 @@ fun AssistantChatScreen(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Column(
+            Box(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                contentAlignment = Alignment.CenterStart
             ) {
-                Text(
-                    text = stringResource(R.string.chat_title),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = palette.t1,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                StaticExpressiveShape(
+                    shapeIndex = 2,
+                    color = palette.accent.copy(alpha = 0.14f),
+                    size = 40.dp
                 )
-                Surface(
-                    shape = CircleShape,
-                    color = palette.s2,
-                    border = BorderStroke(0.5.dp, palette.s3),
-                    modifier = Modifier.testTag("chat_context_month_chip")
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Text(
+                        text = stringResource(R.string.chat_title),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.t1,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.s2,
+                        border = BorderStroke(0.5.dp, palette.s3),
+                        modifier = Modifier.testTag("chat_context_month_chip")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = null,
-                            tint = palette.t2,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = activeMonthChipLabel,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = palette.t2,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                tint = palette.t2,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = activeMonthChipLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.t2,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -1831,9 +1842,9 @@ private fun ActionProposalCard(
             } else if (isExecuting) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(
+                    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                    LoadingIndicator(
                         modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
                         color = palette.accent
                     )
                     Spacer(modifier = Modifier.width(8.dp))

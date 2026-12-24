@@ -119,7 +119,12 @@ import com.example.data.model.TransactionEntity
 import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.GoalCompletionCelebrationOverlay
+import com.example.ui.components.GoalShapeBadge
+import com.example.ui.components.GoalShapeProgress
 import com.example.ui.components.IconGesture
+import com.example.ui.components.InteractiveEmptyShape
+import com.example.ui.components.StaticExpressiveShape
 import com.example.ui.components.contrastingSchemeContentColor
 import com.example.ui.components.expressivePress
 import com.example.ui.components.iconGesture
@@ -182,6 +187,9 @@ fun MetasScreen(
     // Completed goals accordion state
     var isCompletedExpanded by remember { mutableStateOf(false) }
 
+    // One-shot goal completion celebration overlay (not saveable so it never replays on rotate/reopen)
+    var celebratingGoal by remember { mutableStateOf<GoalEntity?>(null) }
+
     LaunchedEffect(viewModel) {
         viewModel.tabResetEvent.collect { tab ->
             if (tab == com.example.ui.viewmodel.AppTab.METAS && selectedGoalId != null) {
@@ -190,6 +198,7 @@ fun MetasScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     // Secondary Screen: Goal Detail View with one-shot horizontal slide + fade
     AnimatedContent(
         targetState = selectedGoalId,
@@ -286,12 +295,10 @@ fun MetasScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.s3),
-                                contentAlignment = Alignment.Center
+                            StaticExpressiveShape(
+                                shapeIndex = 0,
+                                color = palette.s3,
+                                size = 40.dp
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Flag,
@@ -363,12 +370,10 @@ fun MetasScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(CircleShape)
-                                        .background(palette.chipBg),
-                                    contentAlignment = Alignment.Center
+                                InteractiveEmptyShape(
+                                    containerColor = palette.chipBg,
+                                    initialShapeIndex = 0,
+                                    size = 68.dp
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Flag,
@@ -616,6 +621,18 @@ fun MetasScreen(
     }
     }
 
+    // Celebration overlay sits strictly above both list and GoalDetailView
+    val activeCelebration = celebratingGoal
+    if (activeCelebration != null) {
+        GoalCompletionCelebrationOverlay(
+            goalId = activeCelebration.id,
+            goalName = activeCelebration.name,
+            goalEmoji = activeCelebration.emoji,
+            onDismiss = { celebratingGoal = null }
+        )
+    }
+    }
+
     // Modal Sheet: Aportar / Retirar Keypad (C2 & C3)
     if (activeKeypadGoal != null) {
         GoalKeypadBottomSheet(
@@ -640,6 +657,7 @@ fun MetasScreen(
                 )
                 if (willCompleteGoal) {
                     alcanciaHaptics.celebrate()
+                    celebratingGoal = targetGoal.goal
                 } else {
                     alcanciaHaptics.confirm()
                 }
@@ -809,15 +827,16 @@ private fun HeroGoalCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Donut Ring (C3: progreso en palette.ahorro, pista en palette.ringTrack)
-                GoalDonutRing(
+                // Morph-silhouette progress shape filled bottom-to-top
+                GoalShapeProgress(
+                    goalId = goal.id,
                     progress = goalWithProgress.progress,
                     size = 80.dp,
-                    strokeWidth = 8.dp,
                     percentageFontSize = 16.sp,
                     trackColor = palette.ringTrack,
-                    progressColor = palette.ahorro,
-                    textColor = palette.t1
+                    fillColor = palette.ahorro,
+                    unfilledTextColor = palette.t1,
+                    filledTextColor = contrastingSchemeContentColor(palette.ahorro)
                 )
 
                 Spacer(modifier = Modifier.width(16.dp))
@@ -1002,20 +1021,13 @@ private fun OtherGoalGridCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(palette.chipBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Flag,
-                        contentDescription = null,
-                        tint = palette.ahorro,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                GoalShapeBadge(
+                    goalId = goal.id,
+                    emoji = goal.emoji,
+                    containerColor = palette.chipBg,
+                    size = 32.dp,
+                    emojiFontSize = 15.sp
+                )
 
                 AlcanciaIconButton(
                     onClick = onPinClick,
@@ -1126,20 +1138,13 @@ private fun OtherGoalListCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(palette.chipBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Flag,
-                            contentDescription = null,
-                            tint = palette.ahorro,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    GoalShapeBadge(
+                        goalId = goal.id,
+                        emoji = goal.emoji,
+                        containerColor = palette.chipBg,
+                        size = 36.dp,
+                        emojiFontSize = 17.sp
+                    )
 
                     Column {
                         Text(
@@ -1337,15 +1342,16 @@ private fun GoalDetailView(
                             .padding(vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Large Donut Ring (110dp, stroke 10dp, C3: color ahorro #8FA4BF, pista #1A2331)
-                        GoalDonutRing(
+                        // Large silhouette progress shape filled bottom-to-top
+                        GoalShapeProgress(
+                            goalId = goal.id,
                             progress = goalWithProgress.progress,
                             size = 110.dp,
-                            strokeWidth = 10.dp,
                             percentageFontSize = 22.sp,
                             trackColor = palette.ringTrack,
-                            progressColor = palette.ahorro,
-                            textColor = palette.t1
+                            fillColor = palette.ahorro,
+                            unfilledTextColor = palette.t1,
+                            filledTextColor = contrastingSchemeContentColor(palette.ahorro)
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -1441,13 +1447,25 @@ private fun GoalDetailView(
                             color = palette.s1,
                             border = BorderStroke(1.dp, palette.s3)
                         ) {
-                            Text(
-                                text = stringResource(R.string.goals_history_empty),
-                                fontSize = 13.sp,
-                                color = palette.t2,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(24.dp)
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                InteractiveEmptyShape(
+                                    containerColor = palette.chipBg,
+                                    initialShapeIndex = 3,
+                                    size = 56.dp
+                                )
+                                Text(
+                                    text = stringResource(R.string.goals_history_empty),
+                                    fontSize = 13.sp,
+                                    color = palette.t2,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 } else {

@@ -103,6 +103,7 @@ import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.BalanceHeroSection
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.IconGesture
+import com.example.ui.components.InteractiveEmptyShape
 import com.example.ui.components.YearStepperPill
 import com.example.ui.components.expressivePress
 import com.example.ui.components.iconGesture
@@ -982,12 +983,10 @@ fun InicioScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.s3),
-                                contentAlignment = Alignment.Center
+                            InteractiveEmptyShape(
+                                containerColor = palette.s3,
+                                initialShapeIndex = 1,
+                                size = 68.dp
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Savings,

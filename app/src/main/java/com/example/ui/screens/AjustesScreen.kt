@@ -95,6 +95,7 @@ import com.example.data.model.AppSettingsEntity
 import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.IconGesture
+import com.example.ui.components.StaticExpressiveShape
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.theme.LocalIsCompactDensity
@@ -416,13 +417,18 @@ fun AjustesScreen(
                                 .padding(top = 4.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AjustesIconBadge(
-                                icon = Icons.Default.Settings,
-                                containerColor = palette.s2,
-                                iconTint = palette.accent,
-                                size = 40.dp,
-                                iconSize = 20.dp
-                            )
+                            StaticExpressiveShape(
+                                shapeIndex = 3,
+                                color = palette.s2,
+                                size = 40.dp
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = null,
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = stringResource(R.string.settings_title),

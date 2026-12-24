@@ -42,12 +42,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -820,10 +820,10 @@ fun AjustesIaAhorrosScreen(
                                 .testTag("test_ai_connection_button")
                         ) {
                             if (isTestingCloudConnection) {
-                                CircularProgressIndicator(
+                                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                                LoadingIndicator(
                                     modifier = Modifier.size(20.dp),
-                                    color = palette.onBrand,
-                                    strokeWidth = 2.dp
+                                    color = palette.onBrand
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(stringResource(R.string.ai_testing_connection))

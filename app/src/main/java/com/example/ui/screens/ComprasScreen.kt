@@ -110,7 +110,9 @@ import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.IconGesture
+import com.example.ui.components.InteractiveEmptyShape
 import com.example.ui.components.RegisterShoppingExpenseSheet
+import com.example.ui.components.StaticExpressiveShape
 import com.example.ui.components.iconGesture
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
@@ -219,13 +221,18 @@ fun ComprasScreen(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AjustesIconBadge(
-                                icon = Icons.Default.ShoppingCart,
-                                containerColor = palette.s2,
-                                iconTint = palette.accent,
-                                size = 40.dp,
-                                iconSize = 20.dp
-                            )
+                            StaticExpressiveShape(
+                                shapeIndex = 1,
+                                color = palette.s2,
+                                size = 40.dp
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ShoppingCart,
+                                    contentDescription = null,
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = stringResource(R.string.shopping_title),
@@ -552,12 +559,24 @@ fun ComprasScreen(
 
             if (pendingItems.isEmpty()) {
                 item(key = "empty_pending") {
-                    Text(
-                        text = stringResource(R.string.shopping_empty_pending),
-                        fontSize = 14.sp,
-                        color = palette.t2,
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        InteractiveEmptyShape(
+                            containerColor = palette.s2,
+                            initialShapeIndex = 2,
+                            size = 52.dp
+                        )
+                        Text(
+                            text = stringResource(R.string.shopping_empty_pending),
+                            fontSize = 14.sp,
+                            color = palette.t2
+                        )
+                    }
                 }
             } else {
                 itemsIndexed(
