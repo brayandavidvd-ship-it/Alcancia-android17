@@ -52,20 +52,24 @@ import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -216,7 +220,7 @@ fun AddTransactionBottomSheet(
         else -> expenseColor
     }
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -269,123 +273,98 @@ fun AddTransactionBottomSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3-way Connected Segmented Tab Selector: Gasto | Ingreso | Ahorro
-            // 3-way Draggable + Tappable Segmented Selector: Gasto | Ingreso | Ahorro
+            // 3-way Connected ToggleButton Group (draggable + tappable): Gasto | Ingreso | Ahorro
             val tabKeys = remember { listOf("EXPENSE", "INCOME", "SAVINGS") }
-            val currentTabIdx = tabKeys.indexOf(mainTab).coerceAtLeast(0)
+            val tabItems = listOf(
+                Triple("EXPENSE", stringResource(R.string.label_expense), Icons.Default.ArrowDownward),
+                Triple("INCOME", stringResource(R.string.label_income), Icons.Default.ArrowUpward),
+                Triple("SAVINGS", stringResource(R.string.label_saving), Icons.Default.Savings)
+            )
             val currentMainTabState by rememberUpdatedState(mainTab)
             val hapticsState by rememberUpdatedState(alcanciaHaptics)
-            val indicatorColor by animateColorAsState(
-                targetValue = activeColor,
-                animationSpec = tween(durationMillis = 180),
-                label = "txn_tab_color"
-            )
+            val cs = MaterialTheme.colorScheme
 
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth()
+            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        var lastDragIdx = -1
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                val segWidth = (size.width / 3f).coerceAtLeast(1f)
+                                val idx = (offset.x / segWidth).toInt().coerceIn(0, 2)
+                                lastDragIdx = tabKeys.indexOf(currentMainTabState).coerceAtLeast(0)
+                                if (idx != lastDragIdx) {
+                                    lastDragIdx = idx
+                                    hapticsState.tick()
+                                    mainTab = tabKeys[idx]
+                                }
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val segWidth = (size.width / 3f).coerceAtLeast(1f)
+                                val idx = (change.position.x / segWidth).toInt().coerceIn(0, 2)
+                                if (idx != lastDragIdx) {
+                                    lastDragIdx = idx
+                                    hapticsState.tick()
+                                    mainTab = tabKeys[idx]
+                                }
+                            },
+                            onDragEnd = { lastDragIdx = -1 },
+                            onDragCancel = { lastDragIdx = -1 }
+                        )
+                    },
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
             ) {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp)
-                        .pointerInput(Unit) {
-                            var lastDragIdx = -1
-                            detectHorizontalDragGestures(
-                                onDragStart = { offset ->
-                                    val segWidth = (size.width / 3f).coerceAtLeast(1f)
-                                    val idx = (offset.x / segWidth).toInt().coerceIn(0, 2)
-                                    lastDragIdx = tabKeys.indexOf(currentMainTabState).coerceAtLeast(0)
-                                    if (idx != lastDragIdx) {
-                                        lastDragIdx = idx
-                                        val nextTab = tabKeys[idx]
-                                        when (nextTab) {
-                                            "EXPENSE" -> hapticsState.press()
-                                            "INCOME" -> hapticsState.tick()
-                                            else -> hapticsState.longPress()
-                                        }
-                                        mainTab = nextTab
-                                    }
-                                },
-                                onHorizontalDrag = { change, _ ->
-                                    change.consume()
-                                    val segWidth = (size.width / 3f).coerceAtLeast(1f)
-                                    val idx = (change.position.x / segWidth).toInt().coerceIn(0, 2)
-                                    if (idx != lastDragIdx) {
-                                        lastDragIdx = idx
-                                        val nextTab = tabKeys[idx]
-                                        when (nextTab) {
-                                            "EXPENSE" -> hapticsState.press()
-                                            "INCOME" -> hapticsState.tick()
-                                            else -> hapticsState.longPress()
-                                        }
-                                        mainTab = nextTab
-                                    }
-                                },
-                                onDragEnd = { lastDragIdx = -1 },
-                                onDragCancel = { lastDragIdx = -1 }
-                            )
-                        }
-                ) {
-                    val segmentWidth = maxWidth / 3f
-                    val indicatorOffset by animateDpAsState(
-                        targetValue = segmentWidth * currentTabIdx,
-                        animationSpec = ExpressiveSpringDp,
-                        label = "txn_tab_indicator_offset"
-                    )
-
-                    Box(
+                tabItems.forEachIndexed { index, (key, label, icon) ->
+                    val isSelected = mainTab == key
+                    val semanticColor = when (key) {
+                        "INCOME" -> incomeColor
+                        "SAVINGS" -> savingsColor
+                        else -> expenseColor
+                    }
+                    val onSemanticColor = contrastingSchemeContentColor(semanticColor)
+                    val interactionSource = remember(key) { MutableInteractionSource() }
+                    val shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        tabItems.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    ToggleButton(
+                        checked = isSelected,
+                        onCheckedChange = {
+                            if (!isSelected) {
+                                alcanciaHaptics.tick()
+                                mainTab = key
+                            }
+                        },
+                        shapes = shapes,
+                        colors = ToggleButtonDefaults.colors(
+                            containerColor = cs.surfaceContainerHigh,
+                            contentColor = cs.onSurfaceVariant,
+                            checkedContainerColor = semanticColor,
+                            checkedContentColor = onSemanticColor
+                        ),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        interactionSource = interactionSource,
                         modifier = Modifier
-                            .offset(x = indicatorOffset)
-                            .width(segmentWidth)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(indicatorColor)
-                    )
-
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        val isExpense = mainTab == "EXPENSE"
-                        val isIncome = mainTab == "INCOME"
-                        val isSavings = mainTab == "SAVINGS"
-
-                        SegmentedTabButton(
-                            label = stringResource(R.string.label_expense),
-                            icon = Icons.Default.ArrowDownward,
-                            selected = isExpense,
-                            onClick = {
-                                if (mainTab != "EXPENSE") {
-                                    alcanciaHaptics.press()
-                                    mainTab = "EXPENSE"
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
+                            .weight(1f)
+                            .height(44.dp)
+                            .expressivePress(interactionSource, pressedScale = 0.90f)
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
                         )
-
-                        SegmentedTabButton(
-                            label = stringResource(R.string.label_income),
-                            icon = Icons.Default.ArrowUpward,
-                            selected = isIncome,
-                            onClick = {
-                                if (mainTab != "INCOME") {
-                                    alcanciaHaptics.tick()
-                                    mainTab = "INCOME"
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        SegmentedTabButton(
-                            label = stringResource(R.string.label_saving),
-                            icon = Icons.Default.Savings,
-                            selected = isSavings,
-                            onClick = {
-                                if (mainTab != "SAVINGS") {
-                                    alcanciaHaptics.longPress()
-                                    mainTab = "SAVINGS"
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -834,6 +813,7 @@ fun AddTransactionBottomSheet(
             val isSaveEnabled = parsedAmount > 0.0 && isSavingsValid && isRepeatValid
 
             val saveInteraction = remember { MutableInteractionSource() }
+            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
             Button(
                 onClick = {
                     if (isSaveEnabled) {
@@ -858,15 +838,19 @@ fun AddTransactionBottomSheet(
                     }
                 },
                 enabled = isSaveEnabled,
+                shapes = ButtonDefaults.shapes(
+                    shape = RoundedCornerShape(50),
+                    pressedShape = RoundedCornerShape(16.dp)
+                ),
                 interactionSource = saveInteraction,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
                     .expressivePress(saveInteraction, pressedScale = 0.90f)
                     .testTag("save_transaction_button"),
-                shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = activeColor
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
                 val buttonLabel = when {
@@ -881,7 +865,6 @@ fun AddTransactionBottomSheet(
                     text = buttonLabel,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -1267,7 +1250,7 @@ fun RegisterShoppingExpenseSheet(
 
     val amountToRegister = if (registerMode == "PURCHASED") purchasedTotal else fullTotal
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),

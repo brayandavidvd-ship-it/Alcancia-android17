@@ -56,9 +56,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,8 +96,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.TransactionEntity
 import com.example.ui.components.AddTransactionBottomSheet
+import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.YearStepperPill
+import com.example.ui.components.expressivePress
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.viewmodel.AlcanciaViewModel
@@ -234,6 +239,7 @@ private data class SuggestionItem(
     val displayText: String
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AiVoiceMicButton(
     palette: InicioPalette.Colors,
@@ -243,59 +249,35 @@ internal fun AiVoiceMicButton(
 ) {
     val haptics = LocalAlcanciaHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.92f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "ai_mic_scale"
-    )
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed && enabled) 12.dp else 20.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "ai_mic_corner"
-    )
 
-    Surface(
+    FilledTonalIconButton(
         onClick = {
             haptics.press()
             onClick()
         },
         enabled = enabled,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(cornerRadius),
-        color = palette.s2,
-        border = BorderStroke(
-            width = 1.dp,
-            brush = Brush.horizontalGradient(
-                InicioPalette.AiGradient.map {
-                    it.copy(alpha = if (enabled) 0.72f else 0.30f)
-                }
-            )
+        shapes = IconButtonDefaults.shapes(
+            shape = CircleShape,
+            pressedShape = RoundedCornerShape(12.dp)
+        ),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
         ),
         modifier = modifier
             .size(40.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .expressivePress(interactionSource, pressedScale = 0.90f)
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Default.MicNone,
-                contentDescription = stringResource(R.string.label_voice_dictate),
-                tint = if (enabled) palette.accent else palette.t2,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        Icon(
+            imageVector = Icons.Default.MicNone,
+            contentDescription = stringResource(R.string.label_voice_dictate),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AiAddActionButton(
     palette: InicioPalette.Colors,
@@ -305,47 +287,30 @@ internal fun AiAddActionButton(
 ) {
     val haptics = LocalAlcanciaHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "ai_add_scale"
-    )
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed) 12.dp else 20.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "ai_add_corner"
-    )
 
-    Surface(
+    FilledIconButton(
         onClick = {
             haptics.press()
             onClick()
         },
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(cornerRadius),
-        color = palette.brand,
+        shapes = IconButtonDefaults.shapes(
+            shape = CircleShape,
+            pressedShape = RoundedCornerShape(12.dp)
+        ),
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        ),
         modifier = modifier
             .size(40.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .expressivePress(interactionSource, pressedScale = 0.90f)
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = contentDescription,
-                tint = palette.onBrand,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        Icon(
+            imageVector = Icons.Default.Add,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 
@@ -1679,7 +1644,7 @@ private fun QuickMonthPickerSheet(
     }
     val summariesForYear = yearlyMonthSummaries[displayedYear]
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.s1,

@@ -68,16 +68,20 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -112,11 +116,15 @@ import com.example.BottomNavMetrics
 import com.example.R
 import com.example.data.model.GoalEntity
 import com.example.data.model.TransactionEntity
+import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.contrastingSchemeContentColor
 import com.example.ui.components.expressivePress
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
+import com.example.ui.theme.LocalExpenseColor
 import com.example.ui.theme.LocalNumberFontFamily
+import com.example.ui.theme.LocalSavingsColor
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.ui.viewmodel.GoalWithProgress
 import com.example.util.LocalAlcanciaHaptics
@@ -1583,7 +1591,7 @@ private fun GoalKeypadBottomSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1623,118 +1631,102 @@ private fun GoalKeypadBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Draggable + Tappable Segmented Control: Aportar / Retirar
+            // Draggable + Tappable Connected ToggleButton Group: Aportar / Retirar
             val currentWithdrawState by rememberUpdatedState(isWithdrawal)
             val hapticsState by rememberUpdatedState(alcanciaHaptics)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = palette.s2,
-                modifier = Modifier.fillMaxWidth()
+            val savingsColor = LocalSavingsColor.current
+            val expenseColor = LocalExpenseColor.current
+            val cs = MaterialTheme.colorScheme
+            val onSavingsColor = contrastingSchemeContentColor(savingsColor)
+            val onExpenseColor = contrastingSchemeContentColor(expenseColor)
+
+            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                val targetWithdraw = offset.x >= size.width / 2f
+                                if (targetWithdraw != currentWithdrawState) {
+                                    hapticsState.tick()
+                                    isWithdrawal = targetWithdraw
+                                }
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val targetWithdraw = change.position.x >= size.width / 2f
+                                if (targetWithdraw != currentWithdrawState) {
+                                    hapticsState.tick()
+                                    isWithdrawal = targetWithdraw
+                                }
+                            }
+                        )
+                    },
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
             ) {
-                BoxWithConstraints(
+                val depInteraction = remember { MutableInteractionSource() }
+                ToggleButton(
+                    checked = !isWithdrawal,
+                    onCheckedChange = {
+                        if (isWithdrawal) {
+                            alcanciaHaptics.tick()
+                            isWithdrawal = false
+                        }
+                    },
+                    shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                    colors = ToggleButtonDefaults.colors(
+                        containerColor = cs.surfaceContainerHigh,
+                        contentColor = cs.onSurfaceVariant,
+                        checkedContainerColor = savingsColor,
+                        checkedContentColor = onSavingsColor
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    interactionSource = depInteraction,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp)
-                        .pointerInput(Unit) {
-                            detectHorizontalDragGestures(
-                                onDragStart = { offset ->
-                                    val targetWithdraw = offset.x >= size.width / 2f
-                                    if (targetWithdraw != currentWithdrawState) {
-                                        hapticsState.tick()
-                                        isWithdrawal = targetWithdraw
-                                    }
-                                },
-                                onHorizontalDrag = { change, _ ->
-                                    change.consume()
-                                    val targetWithdraw = change.position.x >= size.width / 2f
-                                    if (targetWithdraw != currentWithdrawState) {
-                                        hapticsState.tick()
-                                        isWithdrawal = targetWithdraw
-                                    }
-                                }
-                            )
-                        }
+                        .weight(1f)
+                        .height(44.dp)
+                        .expressivePress(depInteraction, pressedScale = 0.90f)
                 ) {
-                    val halfWidth = maxWidth / 2f
-                    val pillOffset by animateDpAsState(
-                        targetValue = if (isWithdrawal) halfWidth else 0.dp,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
-                        label = "goal_tab_pill_offset"
+                    Text(
+                        text = stringResource(R.string.goals_deposit_label),
+                        fontSize = 14.sp,
+                        fontWeight = if (!isWithdrawal) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
                     )
+                }
 
-                    Box(
-                        modifier = Modifier
-                            .offset(x = pillOffset)
-                            .width(halfWidth)
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.s3)
+                val wdInteraction = remember { MutableInteractionSource() }
+                ToggleButton(
+                    checked = isWithdrawal,
+                    onCheckedChange = {
+                        if (!isWithdrawal) {
+                            alcanciaHaptics.tick()
+                            isWithdrawal = true
+                        }
+                    },
+                    shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                    colors = ToggleButtonDefaults.colors(
+                        containerColor = cs.surfaceContainerHigh,
+                        contentColor = cs.onSurfaceVariant,
+                        checkedContainerColor = expenseColor,
+                        checkedContentColor = onExpenseColor
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    interactionSource = wdInteraction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .expressivePress(wdInteraction, pressedScale = 0.90f)
+                ) {
+                    Text(
+                        text = stringResource(R.string.goals_withdraw_label),
+                        fontSize = 14.sp,
+                        fontWeight = if (isWithdrawal) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
                     )
-
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        val depInteraction = remember { MutableInteractionSource() }
-                        val depPressed by depInteraction.collectIsPressedAsState()
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .expressivePress(depInteraction, pressedScale = 0.90f)
-                                .graphicsLayer {
-                                    alpha = if (depPressed) 0.85f else 1f
-                                }
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(
-                                    interactionSource = depInteraction,
-                                    indication = null
-                                ) {
-                                    if (isWithdrawal) {
-                                        alcanciaHaptics.tick()
-                                        isWithdrawal = false
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.goals_deposit_label),
-                                fontSize = 14.sp,
-                                fontWeight = if (!isWithdrawal) FontWeight.Bold else FontWeight.Medium,
-                                color = if (!isWithdrawal) palette.t1 else palette.t2
-                            )
-                        }
-
-                        val wdInteraction = remember { MutableInteractionSource() }
-                        val wdPressed by wdInteraction.collectIsPressedAsState()
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .expressivePress(wdInteraction, pressedScale = 0.90f)
-                                .graphicsLayer {
-                                    alpha = if (wdPressed) 0.85f else 1f
-                                }
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(
-                                    interactionSource = wdInteraction,
-                                    indication = null
-                                ) {
-                                    if (!isWithdrawal) {
-                                        alcanciaHaptics.tick()
-                                        isWithdrawal = true
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.goals_withdraw_label),
-                                fontSize = 14.sp,
-                                fontWeight = if (isWithdrawal) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isWithdrawal) palette.t1 else palette.t2
-                            )
-                        }
-                    }
                 }
             }
 
@@ -1901,8 +1893,9 @@ private fun GoalKeypadBottomSheet(
             val defaultWithdrawNote = stringResource(R.string.goals_default_withdraw_note_fmt, goal.name)
             val defaultDepositNote = stringResource(R.string.goals_default_deposit_note_fmt, goal.name)
 
-            // Confirm Button (C2: fondo brand #5B708B, texto onBrand #EEF2F8; si parsedAmount == 0 no hace nada, sin deshabilitar)
+            // Confirm Button (C2: fondo primary con onPrimary; si parsedAmount == 0 no hace nada, sin deshabilitar)
             val confirmInteraction = remember { MutableInteractionSource() }
+            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
             Button(
                 onClick = {
                     if (parsedAmount <= 0.0 || isWithdrawalExceeded) return@Button
@@ -1913,20 +1906,22 @@ private fun GoalKeypadBottomSheet(
                     }
                     onConfirm(isWithdrawal, parsedAmount, note)
                 },
+                shapes = ButtonDefaults.shapes(
+                    shape = RoundedCornerShape(16.dp),
+                    pressedShape = RoundedCornerShape(10.dp)
+                ),
                 interactionSource = confirmInteraction,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
                     .expressivePress(confirmInteraction, pressedScale = 0.90f),
-                shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.brand,
-                    contentColor = palette.onBrand
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
                 Text(
                     text = stringResource(if (isWithdrawal) R.string.goals_confirm_withdraw else R.string.goals_confirm_deposit),
-                    color = palette.onBrand,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )

@@ -59,7 +59,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.SelectableChipColors
@@ -93,6 +92,7 @@ import com.example.BottomNavMetrics
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.AppSettingsEntity
+import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.theme.LocalIsCompactDensity
@@ -620,7 +620,7 @@ private fun HelpFeedbackBottomSheet(
         )
     }
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.s1,

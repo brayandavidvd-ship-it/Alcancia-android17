@@ -70,7 +70,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -126,6 +125,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.service.GeminiService
+import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.model.ActionStatus
 import com.example.ui.model.ChatActionProposal
@@ -872,7 +872,7 @@ fun AssistantChatScreen(
 
     // BLOQUE B: Hoja "Modelo del Asistente"
     if (showModelBottomSheet) {
-        ModalBottomSheet(
+        AlcanciaModalBottomSheet(
             onDismissRequest = { showModelBottomSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),

@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,11 +41,14 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -53,6 +57,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,6 +84,7 @@ import com.example.data.security.AiProvider
 import com.example.data.security.AppPreferences
 import com.example.data.service.CloudAiService
 import com.example.data.service.GeminiService
+import com.example.ui.components.expressivePress
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.util.LocalAlcanciaHaptics
@@ -467,40 +475,53 @@ fun AjustesIaAhorrosScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
+                        val providers = AiProvider.entries
+                        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val chipColors = ajustesChipColors(palette)
-                            for (provider in AiProvider.entries) {
+                            val cs = MaterialTheme.colorScheme
+                            val toggleColors = ToggleButtonDefaults.colors(
+                                containerColor = cs.surfaceContainerHigh,
+                                contentColor = cs.onSurfaceVariant,
+                                checkedContainerColor = cs.secondaryContainer,
+                                checkedContentColor = cs.onSecondaryContainer
+                            )
+                            providers.forEachIndexed { index, provider ->
                                 val selected = activeProvider == provider
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
+                                val interactionSource = remember(provider) { MutableInteractionSource() }
+                                val shapes = when (index) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    providers.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                }
+                                ToggleButton(
+                                    checked = selected,
+                                    onCheckedChange = {
                                         if (!selected) {
                                             haptics.tick()
                                             viewModel.setActiveAiProvider(provider)
                                         }
                                     },
-                                    label = {
-                                        Text(
-                                            text = provider.displayName,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                        )
-                                    },
-                                    colors = chipColors,
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = selected,
-                                        borderColor = palette.s3,
-                                        selectedBorderColor = palette.accent
-                                    ),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.testTag("ai_provider_${provider.id.lowercase()}")
-                                )
+                                    shapes = shapes,
+                                    colors = toggleColors,
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                    interactionSource = interactionSource,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .expressivePress(interactionSource, pressedScale = 0.90f)
+                                        .testTag("ai_provider_${provider.id.lowercase()}")
+                                ) {
+                                    Text(
+                                        text = provider.displayName,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2
+                                    )
+                                }
                             }
                         }
                     }

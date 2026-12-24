@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,7 +38,10 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -48,6 +52,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -71,8 +78,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.components.CustomTimePickerSheet
 import com.example.ui.components.TimeFormatUtils
+import com.example.ui.components.expressivePress
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
+import com.example.util.LocalAlcanciaHaptics
 import com.example.util.ReminderHelper
 import kotlinx.coroutines.launch
 
@@ -461,41 +470,61 @@ fun AjustesRecordatoriosScreen(
                                 "WEEKENDS" to stringResource(R.string.rem_freq_weekends)
                             )
 
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                for ((key, label) in frequencies) {
+                            val haptics = LocalAlcanciaHaptics.current
+                            val cs = MaterialTheme.colorScheme
+                            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                            val toggleColors = ToggleButtonDefaults.colors(
+                                containerColor = cs.surfaceContainerHigh,
+                                contentColor = cs.onSurfaceVariant,
+                                checkedContainerColor = cs.secondaryContainer,
+                                checkedContentColor = cs.onSecondaryContainer
+                            )
+                            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                            Column(verticalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                                frequencies.forEachIndexed { index, (key, label) ->
                                     val isSelected = settings.reminderFrequency == key
-                                    Surface(
-                                        onClick = {
-                                            viewModel.setRemindersConfig(true, settings.reminderTime, key)
+                                    val interactionSource = remember(key) { MutableInteractionSource() }
+                                    val shapes = when (index) {
+                                        0 -> ToggleButtonShapes(
+                                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
+                                            pressedShape = RoundedCornerShape(10.dp),
+                                            checkedShape = RoundedCornerShape(50)
+                                        )
+                                        frequencies.lastIndex -> ToggleButtonShapes(
+                                            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                                            pressedShape = RoundedCornerShape(10.dp),
+                                            checkedShape = RoundedCornerShape(50)
+                                        )
+                                        else -> ToggleButtonShapes(
+                                            shape = RoundedCornerShape(8.dp),
+                                            pressedShape = RoundedCornerShape(10.dp),
+                                            checkedShape = RoundedCornerShape(50)
+                                        )
+                                    }
+                                    ToggleButton(
+                                        checked = isSelected,
+                                        onCheckedChange = {
+                                            if (!isSelected) {
+                                                haptics.tick()
+                                                viewModel.setRemindersConfig(true, settings.reminderTime, key)
+                                            }
                                         },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (isSelected) palette.s2 else Color.Transparent,
-                                        border = if (isSelected) BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)) else null,
+                                        shapes = shapes,
+                                        colors = toggleColors,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                        interactionSource = interactionSource,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp)
+                                            .expressivePress(interactionSource, pressedScale = 0.90f)
                                     ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            RadioButton(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    viewModel.setRemindersConfig(true, settings.reminderTime, key)
-                                                },
-                                                colors = ajustesRadioColors(palette)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = label,
-                                                fontSize = 14.sp,
-                                                color = palette.t1,
-                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                            )
-                                        }
+                                        Text(
+                                            text = label,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
                                 }
                             }

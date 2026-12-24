@@ -67,7 +67,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
@@ -106,6 +105,7 @@ import com.example.BottomNavMetrics
 import com.example.R
 import com.example.data.model.ShoppingItemEntity
 import com.example.data.model.ShoppingListEntity
+import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.RegisterShoppingExpenseSheet
 import com.example.ui.theme.ColorblindExpenseColor
@@ -1410,7 +1410,7 @@ private fun ListOptionsBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = LocalAlcanciaHaptics.current
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1512,7 +1512,7 @@ private fun AddProductBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1724,7 +1724,7 @@ private fun ListBudgetBottomSheet(
         )
     }
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1918,7 +1918,7 @@ private fun ListSelectorBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),

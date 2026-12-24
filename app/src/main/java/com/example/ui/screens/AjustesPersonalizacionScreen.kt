@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,12 +29,18 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ui.components.expressivePress
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.theme.LocalNumberFontFamily
 import com.example.ui.viewmodel.AlcanciaViewModel
@@ -211,47 +219,55 @@ fun AjustesPersonalizacionScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(14.dp))
+                        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                         ) {
+                            val cs = MaterialTheme.colorScheme
+                            val toggleColors = ToggleButtonDefaults.colors(
+                                containerColor = cs.surfaceContainerHigh,
+                                contentColor = cs.onSurfaceVariant,
+                                checkedContainerColor = cs.secondaryContainer,
+                                checkedContentColor = cs.onSecondaryContainer
+                            )
                             val languages = listOf(
                                 "es" to stringResource(R.string.personalization_language_es),
                                 "en" to stringResource(R.string.personalization_language_en)
                             )
-                            for ((code, label) in languages) {
+                            languages.forEachIndexed { index, (code, label) ->
                                 val isSelected = appLanguage == code
-                                Surface(
-                                    onClick = {
+                                val interactionSource = remember(code) { MutableInteractionSource() }
+                                val shapes = if (index == 0) {
+                                    ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                } else {
+                                    ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                }
+                                ToggleButton(
+                                    checked = isSelected,
+                                    onCheckedChange = {
                                         if (!isSelected) {
                                             haptics.tick()
                                             viewModel.setAppLanguage(code)
                                         }
                                     },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isSelected) palette.s3 else palette.s2,
-                                    border = BorderStroke(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) palette.accent else palette.s3
-                                    ),
+                                    shapes = shapes,
+                                    colors = toggleColors,
+                                    contentPadding = PaddingValues(vertical = 12.dp, horizontal = 12.dp),
+                                    interactionSource = interactionSource,
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
+                                        .expressivePress(interactionSource, pressedScale = 0.90f)
                                         .testTag("language_option_$code")
                                 ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 12.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) palette.t1 else palette.t2,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = label,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                         }
@@ -281,39 +297,56 @@ fun AjustesPersonalizacionScreen(
                         )
                         Spacer(modifier = Modifier.height(14.dp))
 
+                        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                         ) {
+                            val cs = MaterialTheme.colorScheme
+                            val toggleColors = ToggleButtonDefaults.colors(
+                                containerColor = cs.surfaceContainerHigh,
+                                contentColor = cs.onSurfaceVariant,
+                                checkedContainerColor = cs.secondaryContainer,
+                                checkedContentColor = cs.onSecondaryContainer
+                            )
                             val modes = listOf(
                                 Triple("SYSTEM", stringResource(R.string.personalization_theme_system), Icons.Default.SettingsBrightness),
                                 Triple("LIGHT", stringResource(R.string.personalization_theme_light), Icons.Default.LightMode),
                                 Triple("DARK", stringResource(R.string.personalization_theme_dark), Icons.Default.DarkMode)
                             )
-                            for ((modeKey, modeTitle, modeIcon) in modes) {
+                            modes.forEachIndexed { index, (modeKey, modeTitle, modeIcon) ->
                                 val isSelected = settings.themeMode == modeKey
-                                Surface(
-                                    onClick = { viewModel.setThemeMode(modeKey) },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isSelected) palette.s3 else palette.s2,
-                                    border = BorderStroke(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) palette.accent else palette.s3
-                                    ),
+                                val interactionSource = remember(modeKey) { MutableInteractionSource() }
+                                val shapes = when (index) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                }
+                                ToggleButton(
+                                    checked = isSelected,
+                                    onCheckedChange = {
+                                        if (!isSelected) {
+                                            haptics.tick()
+                                            viewModel.setThemeMode(modeKey)
+                                        }
+                                    },
+                                    shapes = shapes,
+                                    colors = toggleColors,
+                                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 6.dp),
+                                    interactionSource = interactionSource,
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 56.dp)
+                                        .expressivePress(interactionSource, pressedScale = 0.90f)
                                         .testTag("theme_mode_$modeKey")
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
                                         Icon(
                                             imageVector = modeIcon,
                                             contentDescription = null,
-                                            tint = if (isSelected) palette.accent else palette.t2,
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
@@ -321,9 +354,8 @@ fun AjustesPersonalizacionScreen(
                                             text = modeTitle,
                                             fontSize = 13.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) palette.t1 else palette.t2,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false
                                         )
                                     }
                                 }

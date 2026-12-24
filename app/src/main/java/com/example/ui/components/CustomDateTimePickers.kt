@@ -32,7 +32,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -242,7 +241,7 @@ fun CustomTimePickerSheet(
         String.format(Locale.US, "%d:%02d %s", selectedHour12, selectedMinute, amPm)
     }
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -616,7 +615,7 @@ fun CustomDatePickerSheet(
         selectedMonth == yesterdayCal.get(Calendar.MONTH) &&
         selectedDay == yesterdayCal.get(Calendar.DAY_OF_MONTH)
 
-    ModalBottomSheet(
+    AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
