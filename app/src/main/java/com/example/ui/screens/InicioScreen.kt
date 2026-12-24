@@ -80,9 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -357,7 +355,6 @@ fun InicioScreen(
     viewModel: AlcanciaViewModel,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     val alcanciaHaptics = LocalAlcanciaHaptics.current
     val summary by viewModel.financialSummaryState.collectAsStateWithLifecycle()
     val categories by viewModel.categoriesState.collectAsStateWithLifecycle()
@@ -1098,7 +1095,7 @@ fun InicioScreen(
                                                 modifier = Modifier.weight(1f),
                                                 onClick = { contextMenuTransaction = tx },
                                                 onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    alcanciaHaptics.longPress()
                                                     contextMenuTransaction = tx
                                                 }
                                             )
@@ -1138,7 +1135,7 @@ fun InicioScreen(
                                         shape = shape,
                                         onClick = { contextMenuTransaction = tx },
                                         onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            alcanciaHaptics.longPress()
                                             contextMenuTransaction = tx
                                         }
                                     )
@@ -1497,6 +1494,7 @@ private fun InicioListTransactionRow(
             .clip(shape)
             .background(palette.s1)
             .combinedClickable(
+                hapticFeedbackEnabled = false,
                 onClick = onClick,
                 onLongClick = onLongClick
             )
@@ -1608,6 +1606,7 @@ private fun InicioGridTransactionTile(
             .clip(RoundedCornerShape(24.dp))
             .background(palette.s1)
             .combinedClickable(
+                hapticFeedbackEnabled = false,
                 onClick = onClick,
                 onLongClick = onLongClick
             )

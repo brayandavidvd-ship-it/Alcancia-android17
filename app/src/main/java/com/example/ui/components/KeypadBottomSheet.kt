@@ -77,11 +77,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
@@ -133,7 +131,6 @@ fun AddTransactionBottomSheet(
         customRepeatDays: String
     ) -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val languageCode = LocalConfiguration.current.locales[0].language
 
@@ -260,7 +257,7 @@ fun AddTransactionBottomSheet(
                         onDismiss()
                     },
                     interactionSource = closeInteraction,
-                    modifier = Modifier.expressivePress(closeInteraction, pressedScale = 0.88f)
+                    modifier = Modifier.expressivePress(closeInteraction, pressedScale = 0.90f)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -492,7 +489,7 @@ fun AddTransactionBottomSheet(
                                     selectedContainerColor = savingsColor.copy(alpha = 0.2f),
                                     selectedLabelColor = savingsColor
                                 ),
-                                modifier = Modifier.expressivePress(goalChipInteraction, pressedScale = 0.93f)
+                                modifier = Modifier.expressivePress(goalChipInteraction, pressedScale = 0.90f)
                             )
                         }
                     }
@@ -674,7 +671,7 @@ fun AddTransactionBottomSheet(
                     interactionSource = todayChipInteraction,
                     label = { Text(stringResource(R.string.action_today), maxLines = 1, softWrap = false) },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(todayChipInteraction, pressedScale = 0.93f)
+                    modifier = Modifier.expressivePress(todayChipInteraction, pressedScale = 0.90f)
                 )
 
                 val yesterdayChipInteraction = remember { MutableInteractionSource() }
@@ -693,7 +690,7 @@ fun AddTransactionBottomSheet(
                     interactionSource = yesterdayChipInteraction,
                     label = { Text(stringResource(R.string.action_yesterday), maxLines = 1, softWrap = false) },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(yesterdayChipInteraction, pressedScale = 0.93f)
+                    modifier = Modifier.expressivePress(yesterdayChipInteraction, pressedScale = 0.90f)
                 )
 
                 val otherDateChipInteraction = remember { MutableInteractionSource() }
@@ -720,7 +717,7 @@ fun AddTransactionBottomSheet(
                         Text(labelText, maxLines = 1, softWrap = false)
                     },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(otherDateChipInteraction, pressedScale = 0.93f)
+                    modifier = Modifier.expressivePress(otherDateChipInteraction, pressedScale = 0.90f)
                 )
 
                 // Chip: Hora (opcional) - formato 12h AM/PM
@@ -765,7 +762,7 @@ fun AddTransactionBottomSheet(
                         )
                     },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(timeChipInteraction, pressedScale = 0.93f)
+                    modifier = Modifier.expressivePress(timeChipInteraction, pressedScale = 0.90f)
                 )
             }
 
@@ -807,7 +804,7 @@ fun AddTransactionBottomSheet(
                             interactionSource = repeatChipInteraction,
                             label = { Text(title, maxLines = 1, softWrap = false) },
                             shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.expressivePress(repeatChipInteraction, pressedScale = 0.93f)
+                            modifier = Modifier.expressivePress(repeatChipInteraction, pressedScale = 0.90f)
                         )
                     }
                 }
@@ -818,7 +815,7 @@ fun AddTransactionBottomSheet(
                     CustomRepeatMonthGrid(
                         selectedDays = customRepeatDaysSet,
                         onToggleDay = { day ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            alcanciaHaptics.tick()
                             customRepeatDaysSet = if (customRepeatDaysSet.contains(day)) {
                                 customRepeatDaysSet - day
                             } else {
@@ -865,7 +862,7 @@ fun AddTransactionBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .expressivePress(saveInteraction, pressedScale = 0.96f)
+                    .expressivePress(saveInteraction, pressedScale = 0.90f)
                     .testTag("save_transaction_button"),
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
@@ -983,7 +980,7 @@ private fun SegmentedTabButton(
     Box(
         modifier = modifier
             .height(40.dp)
-            .expressivePress(interactionSource, pressedScale = 0.92f)
+            .expressivePress(interactionSource, pressedScale = 0.90f)
             .graphicsLayer {
                 alpha = if (isPressed) 0.86f else 1f
             }
@@ -1054,7 +1051,7 @@ private fun SavingsSubtypePill(
     Box(
         modifier = modifier
             .height(44.dp)
-            .expressivePress(interactionSource, pressedScale = 0.94f)
+            .expressivePress(interactionSource, pressedScale = 0.90f)
             .clip(RoundedCornerShape(cornerRadius))
             .background(containerColor)
             .clickable(
@@ -1107,7 +1104,7 @@ private fun ElasticKeypadKey(
     Box(
         modifier = modifier
             .height(52.dp)
-            .expressivePress(interactionSource, pressedScale = 0.90f)
+            .expressivePress(interactionSource, pressedScale = 0.85f)
             .clip(RoundedCornerShape(18.dp))
             .background(keyBg)
             .clickable(
@@ -1310,7 +1307,7 @@ fun RegisterShoppingExpenseSheet(
                         onDismiss()
                     },
                     interactionSource = shopCloseInteraction,
-                    modifier = Modifier.expressivePress(shopCloseInteraction, pressedScale = 0.88f)
+                    modifier = Modifier.expressivePress(shopCloseInteraction, pressedScale = 0.90f)
                 ) {
                     Icon(imageVector = Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
                 }
@@ -1342,7 +1339,7 @@ fun RegisterShoppingExpenseSheet(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 64.dp)
-                        .expressivePress(purchasedInteraction, pressedScale = 0.96f)
+                        .expressivePress(purchasedInteraction, pressedScale = 0.90f)
                 ) {
                     Column(
                         modifier = Modifier
@@ -1389,7 +1386,7 @@ fun RegisterShoppingExpenseSheet(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 64.dp)
-                        .expressivePress(allInteraction, pressedScale = 0.96f)
+                        .expressivePress(allInteraction, pressedScale = 0.90f)
                 ) {
                     Column(
                         modifier = Modifier
@@ -1493,7 +1490,7 @@ fun RegisterShoppingExpenseSheet(
                     interactionSource = shopTodayInteraction,
                     label = { Text(stringResource(R.string.action_today), maxLines = 1, softWrap = false) },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(shopTodayInteraction, pressedScale = 0.93f)
+                    modifier = Modifier.expressivePress(shopTodayInteraction, pressedScale = 0.90f)
                 )
 
                 val shopYesterdayInteraction = remember { MutableInteractionSource() }
@@ -1512,7 +1509,7 @@ fun RegisterShoppingExpenseSheet(
                     interactionSource = shopYesterdayInteraction,
                     label = { Text(stringResource(R.string.action_yesterday), maxLines = 1, softWrap = false) },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(shopYesterdayInteraction, pressedScale = 0.93f)
+                    modifier = Modifier.expressivePress(shopYesterdayInteraction, pressedScale = 0.90f)
                 )
 
                 val shopPickerPalette = keypadPickerPalette()
@@ -1539,7 +1536,7 @@ fun RegisterShoppingExpenseSheet(
                         Text(labelText, maxLines = 1, softWrap = false)
                     },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(shopOtherDateInteraction, pressedScale = 0.93f)
+                    modifier = Modifier.expressivePress(shopOtherDateInteraction, pressedScale = 0.90f)
                 )
 
                 // Chip: Hora (opcional) - formato 12h AM/PM
@@ -1584,7 +1581,7 @@ fun RegisterShoppingExpenseSheet(
                         )
                     },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(shopTimeInteraction, pressedScale = 0.93f)
+                    modifier = Modifier.expressivePress(shopTimeInteraction, pressedScale = 0.90f)
                 )
 
                 if (showShopDatePicker) {
@@ -1650,7 +1647,7 @@ fun RegisterShoppingExpenseSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .expressivePress(shopSaveInteraction, pressedScale = 0.96f),
+                    .expressivePress(shopSaveInteraction, pressedScale = 0.90f),
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(containerColor = expenseColor)
             ) {

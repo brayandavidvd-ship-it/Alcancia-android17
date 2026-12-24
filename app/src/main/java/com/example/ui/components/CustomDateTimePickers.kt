@@ -154,7 +154,7 @@ fun YearStepperPill(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .size(38.dp)
-                    .expressivePress(prevYearInteraction, pressedScale = 0.86f)
+                    .expressivePress(prevYearInteraction, pressedScale = 0.85f)
                     .clip(CircleShape)
                     .clickable(
                         enabled = year > minYear,
@@ -189,7 +189,7 @@ fun YearStepperPill(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .size(38.dp)
-                    .expressivePress(nextYearInteraction, pressedScale = 0.86f)
+                    .expressivePress(nextYearInteraction, pressedScale = 0.85f)
                     .clip(CircleShape)
                     .clickable(
                         enabled = year < maxYear,
@@ -395,7 +395,7 @@ fun CustomTimePickerSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .expressivePress(cancelTimeInteraction, pressedScale = 0.94f)
+                        .expressivePress(cancelTimeInteraction, pressedScale = 0.90f)
                 ) {
                     Text(stringResource(R.string.action_cancel), color = palette.t2, fontWeight = FontWeight.Medium)
                 }
@@ -415,7 +415,7 @@ fun CustomTimePickerSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .expressivePress(acceptTimeInteraction, pressedScale = 0.94f)
+                        .expressivePress(acceptTimeInteraction, pressedScale = 0.90f)
                         .testTag("time_picker_confirm_btn")
                 ) {
                     Text(stringResource(R.string.action_accept), fontWeight = FontWeight.SemiBold)
@@ -710,7 +710,7 @@ fun CustomDatePickerSheet(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(40.dp)
-                        .expressivePress(prevMonthInteraction, pressedScale = 0.86f)
+                        .expressivePress(prevMonthInteraction, pressedScale = 0.85f)
                         .clip(CircleShape)
                         .background(palette.s2)
                         .clickable(
@@ -756,7 +756,7 @@ fun CustomDatePickerSheet(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(40.dp)
-                        .expressivePress(nextMonthInteraction, pressedScale = 0.86f)
+                        .expressivePress(nextMonthInteraction, pressedScale = 0.85f)
                         .clip(CircleShape)
                         .background(palette.s2)
                         .clickable(
@@ -828,7 +828,7 @@ fun CustomDatePickerSheet(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(40.dp)
-                                        .expressivePress(dayInteraction, pressedScale = 0.86f)
+                                        .expressivePress(dayInteraction, pressedScale = 0.85f)
                                         .clip(CircleShape)
                                         .background(dayBg)
                                         .clickable(
@@ -878,7 +878,7 @@ fun CustomDatePickerSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .expressivePress(cancelDateInteraction, pressedScale = 0.94f)
+                        .expressivePress(cancelDateInteraction, pressedScale = 0.90f)
                 ) {
                     Text(stringResource(R.string.action_cancel), color = palette.t2, fontWeight = FontWeight.Medium)
                 }
@@ -898,7 +898,7 @@ fun CustomDatePickerSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .expressivePress(acceptDateInteraction, pressedScale = 0.94f)
+                        .expressivePress(acceptDateInteraction, pressedScale = 0.90f)
                         .testTag("date_picker_confirm_btn")
                 ) {
                     Text(stringResource(R.string.action_accept), fontWeight = FontWeight.SemiBold)
@@ -929,7 +929,7 @@ private fun QuickDateShortcutChip(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .height(36.dp)
-            .expressivePress(interactionSource, pressedScale = 0.93f)
+            .expressivePress(interactionSource, pressedScale = 0.90f)
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 16.dp),

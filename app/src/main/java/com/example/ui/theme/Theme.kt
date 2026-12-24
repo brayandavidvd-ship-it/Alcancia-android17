@@ -1,6 +1,8 @@
 package com.example.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -116,6 +118,29 @@ fun getNumberFontFeatures(fontKey: String): String {
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val AlcanciaMotionScheme: MotionScheme = object : MotionScheme {
+    private val base = MotionScheme.expressive()
+
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.55f, stiffness = 380f)
+
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.55f, stiffness = 800f)
+
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.55f, stiffness = 200f)
+
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
+        base.defaultEffectsSpec()
+
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
+        base.fastEffectsSpec()
+
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> =
+        base.slowEffectsSpec()
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AlcanciaTheme(
     settings: AppSettingsEntity = AppSettingsEntity(),
@@ -163,7 +188,7 @@ fun AlcanciaTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = AlcanciaMotionScheme,
             typography = Typography,
             shapes = shapes,
             content = content

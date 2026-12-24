@@ -90,9 +90,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -1272,6 +1270,7 @@ private fun ShoppingItemRow(
             .clip(shape)
             .background(palette.s1)
             .combinedClickable(
+                hapticFeedbackEnabled = false,
                 onClick = onTogglePurchased,
                 onLongClick = onLongPress
             )
@@ -1709,7 +1708,7 @@ private fun ListBudgetBottomSheet(
     onDismiss: () -> Unit,
     onSave: (Double?) -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
     val numberFont = LocalNumberFontFamily.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -1798,7 +1797,7 @@ private fun ListBudgetBottomSheet(
                                     .height(52.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        alcanciaHaptics.tick()
                                         when (key) {
                                             "DEL" -> {
                                                 amountString = if (amountString.length > 1) {

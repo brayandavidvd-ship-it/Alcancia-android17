@@ -96,10 +96,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -115,6 +113,7 @@ import com.example.R
 import com.example.data.model.GoalEntity
 import com.example.data.model.TransactionEntity
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.expressivePress
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.theme.LocalNumberFontFamily
@@ -130,7 +129,6 @@ fun MetasScreen(
     viewModel: AlcanciaViewModel,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     val alcanciaHaptics = LocalAlcanciaHaptics.current
     val goalsWithProgress by viewModel.goalsWithProgressState.collectAsStateWithLifecycle()
     val isGridView by viewModel.isGoalsGridView.collectAsStateWithLifecycle()
@@ -325,7 +323,7 @@ fun MetasScreen(
                             currencySymbol = settings.currencySymbol,
                             palette = palette,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                alcanciaHaptics.tick()
                                 selectedGoalId = pinnedGoal.goal.id
                             },
                             onAportar = {
@@ -415,7 +413,7 @@ fun MetasScreen(
                                             currencySymbol = settings.currencySymbol,
                                             palette = palette,
                                             onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                alcanciaHaptics.tick()
                                                 selectedGoalId = item.goal.id
                                             },
                                             onPinClick = { togglePin(item.goal.id) }
@@ -435,7 +433,7 @@ fun MetasScreen(
                                 currencySymbol = settings.currencySymbol,
                                 palette = palette,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    alcanciaHaptics.tick()
                                     selectedGoalId = item.goal.id
                                 },
                                 onPinClick = { togglePin(item.goal.id) }
@@ -451,7 +449,7 @@ fun MetasScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    alcanciaHaptics.tick()
                                     isCompletedExpanded = !isCompletedExpanded
                                 },
                             shape = RoundedCornerShape(16.dp),
@@ -493,7 +491,7 @@ fun MetasScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .clickable {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        alcanciaHaptics.tick()
                                                         selectedGoalId = item.goal.id
                                                     },
                                                 shape = RoundedCornerShape(12.dp),
@@ -566,7 +564,7 @@ fun MetasScreen(
                     modifier = Modifier
                         .testTag("nueva_meta_button")
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            alcanciaHaptics.tick()
                             showCreateGoalDialog = true
                         }
                 ) {
@@ -1202,7 +1200,7 @@ private fun GoalDetailView(
 ) {
     BackHandler { onBack() }
 
-    val haptic = LocalHapticFeedback.current
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
     val goal = goalWithProgress.goal
     val numberFont = LocalNumberFontFamily.current
     val saved = goalWithProgress.savedAmount
@@ -1359,7 +1357,7 @@ private fun GoalDetailView(
                                 palette = palette,
                                 height = 46.dp,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    alcanciaHaptics.tick()
                                     onOpenKeypad(false)
                                 },
                                 modifier = Modifier.weight(1f)
@@ -1370,7 +1368,7 @@ private fun GoalDetailView(
                                 palette = palette,
                                 height = 46.dp,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    alcanciaHaptics.tick()
                                     onOpenKeypad(true)
                                 },
                                 modifier = Modifier.weight(1f)
@@ -1569,7 +1567,7 @@ private fun GoalKeypadBottomSheet(
     onDismiss: () -> Unit,
     onConfirm: (isWithdrawal: Boolean, amount: Double, note: String) -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
     val goal = goalWithProgress.goal
     val numberFont = LocalNumberFontFamily.current
     val saved = goalWithProgress.savedAmount
@@ -1627,7 +1625,7 @@ private fun GoalKeypadBottomSheet(
 
             // Draggable + Tappable Segmented Control: Aportar / Retirar
             val currentWithdrawState by rememberUpdatedState(isWithdrawal)
-            val hapticState by rememberUpdatedState(haptic)
+            val hapticsState by rememberUpdatedState(alcanciaHaptics)
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = palette.s2,
@@ -1642,7 +1640,7 @@ private fun GoalKeypadBottomSheet(
                                 onDragStart = { offset ->
                                     val targetWithdraw = offset.x >= size.width / 2f
                                     if (targetWithdraw != currentWithdrawState) {
-                                        hapticState.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        hapticsState.tick()
                                         isWithdrawal = targetWithdraw
                                     }
                                 },
@@ -1650,7 +1648,7 @@ private fun GoalKeypadBottomSheet(
                                     change.consume()
                                     val targetWithdraw = change.position.x >= size.width / 2f
                                     if (targetWithdraw != currentWithdrawState) {
-                                        hapticState.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        hapticsState.tick()
                                         isWithdrawal = targetWithdraw
                                     }
                                 }
@@ -1679,21 +1677,12 @@ private fun GoalKeypadBottomSheet(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         val depInteraction = remember { MutableInteractionSource() }
                         val depPressed by depInteraction.collectIsPressedAsState()
-                        val depScale by animateFloatAsState(
-                            targetValue = if (depPressed) 0.95f else 1f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessHigh
-                            ),
-                            label = "goal_dep_tab_scale"
-                        )
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(38.dp)
+                                .expressivePress(depInteraction, pressedScale = 0.90f)
                                 .graphicsLayer {
-                                    scaleX = depScale
-                                    scaleY = depScale
                                     alpha = if (depPressed) 0.85f else 1f
                                 }
                                 .clip(RoundedCornerShape(12.dp))
@@ -1702,7 +1691,7 @@ private fun GoalKeypadBottomSheet(
                                     indication = null
                                 ) {
                                     if (isWithdrawal) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        alcanciaHaptics.tick()
                                         isWithdrawal = false
                                     }
                                 },
@@ -1718,21 +1707,12 @@ private fun GoalKeypadBottomSheet(
 
                         val wdInteraction = remember { MutableInteractionSource() }
                         val wdPressed by wdInteraction.collectIsPressedAsState()
-                        val wdScale by animateFloatAsState(
-                            targetValue = if (wdPressed) 0.95f else 1f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessHigh
-                            ),
-                            label = "goal_wd_tab_scale"
-                        )
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(38.dp)
+                                .expressivePress(wdInteraction, pressedScale = 0.90f)
                                 .graphicsLayer {
-                                    scaleX = wdScale
-                                    scaleY = wdScale
                                     alpha = if (wdPressed) 0.85f else 1f
                                 }
                                 .clip(RoundedCornerShape(12.dp))
@@ -1741,7 +1721,7 @@ private fun GoalKeypadBottomSheet(
                                     indication = null
                                 ) {
                                     if (!isWithdrawal) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        alcanciaHaptics.tick()
                                         isWithdrawal = true
                                     }
                                 },
@@ -1822,14 +1802,6 @@ private fun GoalKeypadBottomSheet(
                         for (key in row) {
                             val keyInteraction = remember { MutableInteractionSource() }
                             val keyPressed by keyInteraction.collectIsPressedAsState()
-                            val keyScale by animateFloatAsState(
-                                targetValue = if (keyPressed) 0.94f else 1f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessHigh
-                                ),
-                                label = "goal_key_scale"
-                            )
                             val keyBg by animateColorAsState(
                                 targetValue = if (keyPressed) palette.s3 else palette.s2,
                                 animationSpec = tween(durationMillis = 80),
@@ -1839,16 +1811,13 @@ private fun GoalKeypadBottomSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(52.dp)
-                                    .graphicsLayer {
-                                        scaleX = keyScale
-                                        scaleY = keyScale
-                                    }
+                                    .expressivePress(keyInteraction, pressedScale = 0.85f)
                                     .clip(RoundedCornerShape(16.dp))
                                     .clickable(
                                         interactionSource = keyInteraction,
                                         indication = null
                                     ) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        alcanciaHaptics.tick()
                                         when (key) {
                                             "DEL" -> {
                                                 if (amountString.length > 1) {
@@ -1933,6 +1902,7 @@ private fun GoalKeypadBottomSheet(
             val defaultDepositNote = stringResource(R.string.goals_default_deposit_note_fmt, goal.name)
 
             // Confirm Button (C2: fondo brand #5B708B, texto onBrand #EEF2F8; si parsedAmount == 0 no hace nada, sin deshabilitar)
+            val confirmInteraction = remember { MutableInteractionSource() }
             Button(
                 onClick = {
                     if (parsedAmount <= 0.0 || isWithdrawalExceeded) return@Button
@@ -1943,9 +1913,11 @@ private fun GoalKeypadBottomSheet(
                     }
                     onConfirm(isWithdrawal, parsedAmount, note)
                 },
+                interactionSource = confirmInteraction,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .height(50.dp)
+                    .expressivePress(confirmInteraction, pressedScale = 0.90f),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = palette.brand,

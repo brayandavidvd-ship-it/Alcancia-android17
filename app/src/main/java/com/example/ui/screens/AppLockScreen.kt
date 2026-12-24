@@ -454,7 +454,7 @@ fun AppLockScreen(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier
                         .size(80.dp)
-                        .expressivePress(fpInteraction, pressedScale = 0.90f)
+                        .expressivePress(fpInteraction, pressedScale = 0.85f)
                         .clip(CircleShape)
                         .clickable(
                             interactionSource = fpInteraction,
@@ -505,7 +505,7 @@ private fun KeypadDigitButton(
         color = bgColor,
         modifier = Modifier
             .size(68.dp)
-            .expressivePress(interactionSource, pressedScale = 0.90f)
+            .expressivePress(interactionSource, pressedScale = 0.85f)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,
@@ -547,7 +547,7 @@ private fun KeypadIconButton(
         color = bgColor,
         modifier = Modifier
             .size(68.dp)
-            .expressivePress(interactionSource, pressedScale = 0.90f)
+            .expressivePress(interactionSource, pressedScale = 0.85f)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,
