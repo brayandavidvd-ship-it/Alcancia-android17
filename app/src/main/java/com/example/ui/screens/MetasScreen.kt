@@ -116,10 +116,13 @@ import com.example.BottomNavMetrics
 import com.example.R
 import com.example.data.model.GoalEntity
 import com.example.data.model.TransactionEntity
+import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.IconGesture
 import com.example.ui.components.contrastingSchemeContentColor
 import com.example.ui.components.expressivePress
+import com.example.ui.components.iconGesture
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.theme.LocalExpenseColor
@@ -305,18 +308,16 @@ fun MetasScreen(
                             )
                         }
 
-                        IconButton(
+                        AlcanciaIconButton(
                             onClick = { viewModel.toggleGoalsViewMode() },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(palette.s2)
-                        ) {
+                            visualSize = 40.dp,
+                            containerColor = palette.s2
+                        ) { iconModifier ->
                             Icon(
                                 imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
                                 contentDescription = stringResource(R.string.goals_change_view),
                                 tint = palette.t2,
-                                modifier = Modifier.size(20.dp)
+                                modifier = iconModifier.size(20.dp)
                             )
                         }
                     }
@@ -453,10 +454,14 @@ fun MetasScreen(
                 // COMPLETADAS Section
                 if (completedGoals.isNotEmpty()) {
                     item(key = "completadas_accordion") {
+                        val completedAccordionInteraction = remember { MutableInteractionSource() }
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .clickable(
+                                    interactionSource = completedAccordionInteraction,
+                                    indication = null
+                                ) {
                                     alcanciaHaptics.tick()
                                     isCompletedExpanded = !isCompletedExpanded
                                 },
@@ -482,7 +487,12 @@ fun MetasScreen(
                                         imageVector = if (isCompletedExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.ChevronRight,
                                         contentDescription = stringResource(R.string.goals_expand_completed),
                                         tint = palette.t2,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .iconGesture(
+                                                completedAccordionInteraction,
+                                                if (isCompletedExpanded) IconGesture.NudgeDown else IconGesture.NudgeRight
+                                            )
                                     )
                                 }
 
@@ -565,13 +575,17 @@ fun MetasScreen(
                         bottom = BottomNavMetrics.NavBarTotalOffset + 16.dp
                     )
             ) {
+                val newGoalInteraction = remember { MutableInteractionSource() }
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = palette.brand,
                     shadowElevation = 8.dp,
                     modifier = Modifier
                         .testTag("nueva_meta_button")
-                        .clickable {
+                        .clickable(
+                            interactionSource = newGoalInteraction,
+                            indication = null
+                        ) {
                             alcanciaHaptics.tick()
                             showCreateGoalDialog = true
                         }
@@ -585,7 +599,9 @@ fun MetasScreen(
                             imageVector = Icons.Default.Add,
                             contentDescription = null,
                             tint = palette.onBrand,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier
+                                .size(20.dp)
+                                .iconGesture(newGoalInteraction, IconGesture.Rotate90)
                         )
                         Text(
                             text = stringResource(R.string.goals_new_goal),
@@ -1001,15 +1017,16 @@ private fun OtherGoalGridCard(
                     )
                 }
 
-                IconButton(
+                AlcanciaIconButton(
                     onClick = onPinClick,
-                    modifier = Modifier.size(40.dp) // C6: min 40dp
-                ) {
+                    gesture = IconGesture.Jump,
+                    visualSize = 40.dp
+                ) { iconModifier ->
                     Icon(
                         imageVector = Icons.Default.PushPin,
                         contentDescription = stringResource(R.string.goals_pin_goal_desc),
-                        tint = palette.t2, // C6: color t2
-                        modifier = Modifier
+                        tint = palette.t2,
+                        modifier = iconModifier
                             .size(18.dp)
                             .rotate(45f)
                     )
@@ -1152,15 +1169,16 @@ private fun OtherGoalListCard(
                         modifier = Modifier.padding(end = 4.dp)
                     )
 
-                    IconButton(
+                    AlcanciaIconButton(
                         onClick = onPinClick,
-                        modifier = Modifier.size(40.dp) // C6: min 40dp
-                    ) {
+                        gesture = IconGesture.Jump,
+                        visualSize = 40.dp
+                    ) { iconModifier ->
                         Icon(
                             imageVector = Icons.Default.PushPin,
                             contentDescription = stringResource(R.string.goals_pin_goal_desc),
-                            tint = palette.t2, // C6: color t2
-                            modifier = Modifier
+                            tint = palette.t2,
+                            modifier = iconModifier
                                 .size(18.dp)
                                 .rotate(45f)
                         )
@@ -1235,11 +1253,16 @@ private fun GoalDetailView(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                AlcanciaIconButton(
+                    onClick = onBack,
+                    gesture = IconGesture.NudgeLeft,
+                    visualSize = 40.dp
+                ) { iconModifier ->
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.action_back),
-                        tint = palette.t1
+                        tint = palette.t1,
+                        modifier = iconModifier
                     )
                 }
 
@@ -1256,34 +1279,46 @@ private fun GoalDetailView(
                 )
 
                 // Pin Button
-                IconButton(onClick = onTogglePin, modifier = Modifier.size(40.dp)) {
+                AlcanciaIconButton(
+                    onClick = onTogglePin,
+                    gesture = IconGesture.Jump,
+                    visualSize = 40.dp
+                ) { iconModifier ->
                     Icon(
                         imageVector = Icons.Default.PushPin,
                         contentDescription = stringResource(R.string.goals_pin_action),
                         tint = if (isPinned) palette.ahorro else palette.t2,
-                        modifier = Modifier
+                        modifier = iconModifier
                             .size(20.dp)
                             .rotate(45f)
                     )
                 }
 
                 // Edit Button
-                IconButton(onClick = onEditGoal, modifier = Modifier.size(40.dp)) {
+                AlcanciaIconButton(
+                    onClick = onEditGoal,
+                    gesture = IconGesture.Tilt,
+                    visualSize = 40.dp
+                ) { iconModifier ->
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = stringResource(R.string.action_edit),
                         tint = palette.t2,
-                        modifier = Modifier.size(20.dp)
+                        modifier = iconModifier.size(20.dp)
                     )
                 }
 
                 // Delete Button (soft red)
-                IconButton(onClick = onDeleteGoal, modifier = Modifier.size(40.dp)) {
+                AlcanciaIconButton(
+                    onClick = onDeleteGoal,
+                    gesture = IconGesture.Shake,
+                    visualSize = 40.dp
+                ) { iconModifier ->
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = stringResource(R.string.action_remove),
                         tint = palette.gasto,
-                        modifier = Modifier.size(20.dp)
+                        modifier = iconModifier.size(20.dp)
                     )
                 }
             }
@@ -1514,14 +1549,23 @@ private fun GoalDetailView(
             },
             text = { Text(stringResource(R.string.goals_tx_ctx_body)) },
             confirmButton = {
+                val deleteGoalTxInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = {
                         txToDelete = target
                         txToEdit = null
                     },
+                    interactionSource = deleteGoalTxInteraction,
                     colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
                 ) {
-                    Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .iconGesture(deleteGoalTxInteraction, IconGesture.Shake)
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(stringResource(R.string.action_delete), color = Color.White)
                 }

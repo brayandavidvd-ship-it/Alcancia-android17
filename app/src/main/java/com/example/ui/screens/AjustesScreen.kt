@@ -92,7 +92,9 @@ import com.example.BottomNavMetrics
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.AppSettingsEntity
+import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
+import com.example.ui.components.IconGesture
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.theme.LocalIsCompactDensity
@@ -168,24 +170,20 @@ internal fun AjustesSubScreenTopBar(
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
+        AlcanciaIconButton(
             onClick = onBack,
-            shape = CircleShape,
-            color = palette.s2,
+            gesture = IconGesture.NudgeLeft,
+            visualSize = 44.dp,
+            containerColor = palette.s2,
             border = BorderStroke(1.dp, palette.s3),
-            modifier = Modifier
-                .size(44.dp)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("ajustes_back_button")
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
-                    tint = palette.t1,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            modifier = Modifier.testTag("ajustes_back_button")
+        ) { iconModifier ->
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+                tint = palette.t1,
+                modifier = iconModifier.size(20.dp)
+            )
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

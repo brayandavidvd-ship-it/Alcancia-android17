@@ -77,8 +77,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.components.CustomTimePickerSheet
+import com.example.ui.components.IconGesture
 import com.example.ui.components.TimeFormatUtils
 import com.example.ui.components.expressivePress
+import com.example.ui.components.iconGesture
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.util.LocalAlcanciaHaptics
@@ -606,6 +608,7 @@ fun AjustesRecordatoriosScreen(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
+                            val resetMsgInteraction = remember { MutableInteractionSource() }
                             OutlinedButton(
                                 onClick = {
                                     viewModel.resetReminderCustomMessage()
@@ -613,6 +616,7 @@ fun AjustesRecordatoriosScreen(
                                         snackbarHostState.showSnackbar(context.getString(R.string.rem_msg_restored))
                                     }
                                 },
+                                interactionSource = resetMsgInteraction,
                                 colors = ButtonDefaults.outlinedButtonColors(
                                     containerColor = palette.s1,
                                     contentColor = palette.t1
@@ -628,7 +632,9 @@ fun AjustesRecordatoriosScreen(
                                     imageVector = Icons.Default.RestartAlt,
                                     contentDescription = null,
                                     tint = palette.accent,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .iconGesture(resetMsgInteraction, IconGesture.Spin360)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
@@ -731,6 +737,7 @@ fun AjustesRecordatoriosScreen(
                             )
                             Spacer(modifier = Modifier.height(14.dp))
 
+                            val testNotifInteraction = remember { MutableInteractionSource() }
                             OutlinedButton(
                                 onClick = {
                                     if (!hasNotificationPermission) {
@@ -746,6 +753,7 @@ fun AjustesRecordatoriosScreen(
                                         }
                                     }
                                 },
+                                interactionSource = testNotifInteraction,
                                 colors = ButtonDefaults.outlinedButtonColors(
                                     containerColor = palette.s2,
                                     contentColor = palette.t1
@@ -756,7 +764,14 @@ fun AjustesRecordatoriosScreen(
                                     .fillMaxWidth()
                                     .height(48.dp)
                             ) {
-                                Icon(Icons.Default.Send, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Default.Send,
+                                    contentDescription = null,
+                                    tint = palette.accent,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .iconGesture(testNotifInteraction, IconGesture.NudgeRight)
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(stringResource(R.string.rem_test_btn), fontWeight = FontWeight.SemiBold)
                             }

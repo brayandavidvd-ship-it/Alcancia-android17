@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.AppSettingsEntity
+import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.expressivePress
 import com.example.ui.viewmodel.AlcanciaViewModel
 
@@ -542,21 +543,13 @@ private fun KeypadIconButton(
         label = "pin_icon_bg"
     )
 
-    Surface(
-        shape = CircleShape,
-        color = bgColor,
-        modifier = Modifier
-            .size(68.dp)
-            .expressivePress(interactionSource, pressedScale = 0.85f)
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
+    AlcanciaIconButton(
+        onClick = onClick,
+        visualSize = 68.dp,
+        pressedScale = 0.85f,
+        containerColor = bgColor,
+        interactionSource = interactionSource
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            content()
-        }
+        content()
     }
 }

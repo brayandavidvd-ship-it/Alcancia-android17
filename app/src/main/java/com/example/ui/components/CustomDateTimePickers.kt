@@ -148,29 +148,21 @@ fun YearStepperPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            val prevYearInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(38.dp)
-                    .expressivePress(prevYearInteraction, pressedScale = 0.85f)
-                    .clip(CircleShape)
-                    .clickable(
-                        enabled = year > minYear,
-                        interactionSource = prevYearInteraction,
-                        indication = null
-                    ) {
-                        haptics.tick()
-                        onYearChange((year - 1).coerceAtLeast(minYear))
-                    }
-                    .testTag("year_prev_btn"),
-                contentAlignment = Alignment.Center
-            ) {
+            AlcanciaIconButton(
+                onClick = {
+                    haptics.tick()
+                    onYearChange((year - 1).coerceAtLeast(minYear))
+                },
+                enabled = year > minYear,
+                gesture = IconGesture.NudgeLeft,
+                visualSize = 38.dp,
+                modifier = Modifier.testTag("year_prev_btn")
+            ) { iconModifier ->
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                     contentDescription = stringResource(R.string.picker_prev_year),
                     tint = if (year > minYear) palette.t1 else palette.t2.copy(alpha = 0.4f),
-                    modifier = Modifier.size(20.dp)
+                    modifier = iconModifier.size(20.dp)
                 )
             }
 
@@ -183,29 +175,21 @@ fun YearStepperPill(
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
 
-            val nextYearInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(38.dp)
-                    .expressivePress(nextYearInteraction, pressedScale = 0.85f)
-                    .clip(CircleShape)
-                    .clickable(
-                        enabled = year < maxYear,
-                        interactionSource = nextYearInteraction,
-                        indication = null
-                    ) {
-                        haptics.tick()
-                        onYearChange((year + 1).coerceAtMost(maxYear))
-                    }
-                    .testTag("year_next_btn"),
-                contentAlignment = Alignment.Center
-            ) {
+            AlcanciaIconButton(
+                onClick = {
+                    haptics.tick()
+                    onYearChange((year + 1).coerceAtMost(maxYear))
+                },
+                enabled = year < maxYear,
+                gesture = IconGesture.NudgeRight,
+                visualSize = 38.dp,
+                modifier = Modifier.testTag("year_next_btn")
+            ) { iconModifier ->
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = stringResource(R.string.picker_next_year),
                     tint = if (year < maxYear) palette.t1 else palette.t2.copy(alpha = 0.4f),
-                    modifier = Modifier.size(20.dp)
+                    modifier = iconModifier.size(20.dp)
                 )
             }
         }
@@ -704,34 +688,26 @@ fun CustomDatePickerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val prevMonthInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(40.dp)
-                        .expressivePress(prevMonthInteraction, pressedScale = 0.85f)
-                        .clip(CircleShape)
-                        .background(palette.s2)
-                        .clickable(
-                            interactionSource = prevMonthInteraction,
-                            indication = null
-                        ) {
-                            haptics.tick()
-                            if (displayedMonth == 0) {
-                                displayedMonth = 11
-                                displayedYear -= 1
-                            } else {
-                                displayedMonth -= 1
-                            }
+                AlcanciaIconButton(
+                    onClick = {
+                        haptics.tick()
+                        if (displayedMonth == 0) {
+                            displayedMonth = 11
+                            displayedYear -= 1
+                        } else {
+                            displayedMonth -= 1
                         }
-                        .testTag("date_prev_month_btn"),
-                    contentAlignment = Alignment.Center
-                ) {
+                    },
+                    gesture = IconGesture.NudgeLeft,
+                    visualSize = 40.dp,
+                    containerColor = palette.s2,
+                    modifier = Modifier.testTag("date_prev_month_btn")
+                ) { iconModifier ->
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                         contentDescription = stringResource(R.string.picker_prev_month),
                         tint = palette.t1,
-                        modifier = Modifier.size(20.dp)
+                        modifier = iconModifier.size(20.dp)
                     )
                 }
 
@@ -750,34 +726,26 @@ fun CustomDatePickerSheet(
                     color = palette.t1
                 )
 
-                val nextMonthInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(40.dp)
-                        .expressivePress(nextMonthInteraction, pressedScale = 0.85f)
-                        .clip(CircleShape)
-                        .background(palette.s2)
-                        .clickable(
-                            interactionSource = nextMonthInteraction,
-                            indication = null
-                        ) {
-                            haptics.tick()
-                            if (displayedMonth == 11) {
-                                displayedMonth = 0
-                                displayedYear += 1
-                            } else {
-                                displayedMonth += 1
-                            }
+                AlcanciaIconButton(
+                    onClick = {
+                        haptics.tick()
+                        if (displayedMonth == 11) {
+                            displayedMonth = 0
+                            displayedYear += 1
+                        } else {
+                            displayedMonth += 1
                         }
-                        .testTag("date_next_month_btn"),
-                    contentAlignment = Alignment.Center
-                ) {
+                    },
+                    gesture = IconGesture.NudgeRight,
+                    visualSize = 40.dp,
+                    containerColor = palette.s2,
+                    modifier = Modifier.testTag("date_next_month_btn")
+                ) { iconModifier ->
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = stringResource(R.string.picker_next_month),
                         tint = palette.t1,
-                        modifier = Modifier.size(20.dp)
+                        modifier = iconModifier.size(20.dp)
                     )
                 }
             }

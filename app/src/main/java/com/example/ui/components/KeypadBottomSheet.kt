@@ -254,19 +254,19 @@ fun AddTransactionBottomSheet(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                val closeInteraction = remember { MutableInteractionSource() }
-                IconButton(
+                AlcanciaIconButton(
                     onClick = {
                         alcanciaHaptics.tick()
                         onDismiss()
                     },
-                    interactionSource = closeInteraction,
-                    modifier = Modifier.expressivePress(closeInteraction, pressedScale = 0.90f)
-                ) {
+                    gesture = IconGesture.Rotate90,
+                    visualSize = 40.dp
+                ) { iconModifier ->
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.action_close),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = iconModifier
                     )
                 }
             }
@@ -423,14 +423,22 @@ fun AddTransactionBottomSheet(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             if (onCreateGoal != null) {
+                                val createGoalInteraction = remember { MutableInteractionSource() }
                                 OutlinedButton(
                                     onClick = {
                                         onDismiss()
                                         onCreateGoal()
                                     },
+                                    interactionSource = createGoalInteraction,
                                     shape = RoundedCornerShape(14.dp)
                                 ) {
-                                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .iconGesture(createGoalInteraction, IconGesture.Rotate90)
+                                    )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(stringResource(R.string.keypad_create_first_goal), maxLines = 1, softWrap = false)
                                 }
@@ -717,12 +725,17 @@ fun AddTransactionBottomSheet(
                     },
                     trailingIcon = if (selectedTimeString != null) {
                         {
+                            val removeTimeInteraction = remember { MutableInteractionSource() }
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = stringResource(R.string.keypad_remove_time),
                                 modifier = Modifier
                                     .size(14.dp)
-                                    .clickable {
+                                    .iconGesture(removeTimeInteraction, IconGesture.Rotate90)
+                                    .clickable(
+                                        interactionSource = removeTimeInteraction,
+                                        indication = null
+                                    ) {
                                         alcanciaHaptics.tick()
                                         selectedTimeString = null
                                     }
@@ -1283,16 +1296,19 @@ fun RegisterShoppingExpenseSheet(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                val shopCloseInteraction = remember { MutableInteractionSource() }
-                IconButton(
+                AlcanciaIconButton(
                     onClick = {
                         alcanciaHaptics.tick()
                         onDismiss()
                     },
-                    interactionSource = shopCloseInteraction,
-                    modifier = Modifier.expressivePress(shopCloseInteraction, pressedScale = 0.90f)
-                ) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
+                    gesture = IconGesture.Rotate90,
+                    visualSize = 40.dp
+                ) { iconModifier ->
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        modifier = iconModifier
+                    )
                 }
             }
 
@@ -1540,12 +1556,17 @@ fun RegisterShoppingExpenseSheet(
                     },
                     trailingIcon = if (selectedTimeString != null) {
                         {
+                            val removeShopTimeInteraction = remember { MutableInteractionSource() }
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = stringResource(R.string.keypad_remove_time),
                                 modifier = Modifier
                                     .size(14.dp)
-                                    .clickable {
+                                    .iconGesture(removeShopTimeInteraction, IconGesture.Rotate90)
+                                    .clickable(
+                                        interactionSource = removeShopTimeInteraction,
+                                        indication = null
+                                    ) {
                                         alcanciaHaptics.tick()
                                         selectedTimeString = null
                                     }

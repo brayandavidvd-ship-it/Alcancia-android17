@@ -96,10 +96,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.TransactionEntity
 import com.example.ui.components.AddTransactionBottomSheet
+import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.IconGesture
 import com.example.ui.components.YearStepperPill
 import com.example.ui.components.expressivePress
+import com.example.ui.components.iconGesture
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.viewmodel.AlcanciaViewModel
@@ -239,7 +242,6 @@ private data class SuggestionItem(
     val displayText: String
 )
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AiVoiceMicButton(
     palette: InicioPalette.Colors,
@@ -248,36 +250,28 @@ internal fun AiVoiceMicButton(
     enabled: Boolean = true
 ) {
     val haptics = LocalAlcanciaHaptics.current
-    val interactionSource = remember { MutableInteractionSource() }
 
-    FilledTonalIconButton(
+    AlcanciaIconButton(
         onClick = {
             haptics.press()
             onClick()
         },
         enabled = enabled,
-        interactionSource = interactionSource,
-        shapes = IconButtonDefaults.shapes(
-            shape = CircleShape,
-            pressedShape = RoundedCornerShape(12.dp)
-        ),
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-        ),
+        visualSize = 40.dp,
+        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
         modifier = modifier
-            .size(40.dp)
-            .expressivePress(interactionSource, pressedScale = 0.90f)
-    ) {
+    ) { iconModifier ->
         Icon(
             imageVector = Icons.Default.MicNone,
             contentDescription = stringResource(R.string.label_voice_dictate),
-            modifier = Modifier.size(20.dp)
+            modifier = iconModifier.size(20.dp)
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AiAddActionButton(
     palette: InicioPalette.Colors,
@@ -286,30 +280,22 @@ internal fun AiAddActionButton(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalAlcanciaHaptics.current
-    val interactionSource = remember { MutableInteractionSource() }
 
-    FilledIconButton(
+    AlcanciaIconButton(
         onClick = {
             haptics.press()
             onClick()
         },
-        interactionSource = interactionSource,
-        shapes = IconButtonDefaults.shapes(
-            shape = CircleShape,
-            pressedShape = RoundedCornerShape(12.dp)
-        ),
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        ),
+        gesture = IconGesture.Rotate90,
+        visualSize = 40.dp,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
         modifier = modifier
-            .size(40.dp)
-            .expressivePress(interactionSource, pressedScale = 0.90f)
-    ) {
+    ) { iconModifier ->
         Icon(
             imageVector = Icons.Default.Add,
             contentDescription = contentDescription,
-            modifier = Modifier.size(22.dp)
+            modifier = iconModifier.size(22.dp)
         )
     }
 }
@@ -479,22 +465,21 @@ fun InicioScreen(
                                 .background(palette.s2),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        alcanciaHaptics.tick()
-                                        viewModel.previousMonth()
-                                    }
-                                    .testTag("prev_month_btn"),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            AlcanciaIconButton(
+                                onClick = {
+                                    alcanciaHaptics.tick()
+                                    viewModel.previousMonth()
+                                },
+                                gesture = IconGesture.NudgeLeft,
+                                visualSize = 40.dp,
+                                enforceMinTouchTarget = false,
+                                modifier = Modifier.testTag("prev_month_btn")
+                            ) { iconModifier ->
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = stringResource(R.string.inicio_prev_month),
                                     tint = palette.accent,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = iconModifier.size(18.dp)
                                 )
                             }
 
@@ -520,22 +505,21 @@ fun InicioScreen(
                                 )
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        alcanciaHaptics.tick()
-                                        viewModel.nextMonth()
-                                    }
-                                    .testTag("next_month_btn"),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            AlcanciaIconButton(
+                                onClick = {
+                                    alcanciaHaptics.tick()
+                                    viewModel.nextMonth()
+                                },
+                                gesture = IconGesture.NudgeRight,
+                                visualSize = 40.dp,
+                                enforceMinTouchTarget = false,
+                                modifier = Modifier.testTag("next_month_btn")
+                            ) { iconModifier ->
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = stringResource(R.string.inicio_next_month),
                                     tint = palette.accent,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = iconModifier.size(18.dp)
                                 )
                             }
                         }
@@ -965,22 +949,18 @@ fun InicioScreen(
                         color = palette.t1
                     )
 
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Transparent,
+                    AlcanciaIconButton(
                         onClick = { viewModel.toggleMovementsViewMode() },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                                contentDescription = stringResource(
-                                    if (isGridView) R.string.inicio_view_list else R.string.inicio_view_grid
-                                ),
-                                tint = palette.accent,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        visualSize = 40.dp
+                    ) { iconModifier ->
+                        Icon(
+                            imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                            contentDescription = stringResource(
+                                if (isGridView) R.string.inicio_view_list else R.string.inicio_view_grid
+                            ),
+                            tint = palette.accent,
+                            modifier = iconModifier.size(22.dp)
+                        )
                     }
                 }
             }
@@ -1157,6 +1137,7 @@ fun InicioScreen(
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val editTxInteraction = remember { MutableInteractionSource() }
                     TextButton(
                         onClick = {
                             val target = tx
@@ -1171,13 +1152,21 @@ fun InicioScreen(
                                 suggestedNote = null
                                 showAddSheet = true
                             }
-                        }
+                        },
+                        interactionSource = editTxInteraction
                     ) {
-                        Icon(imageVector = Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .iconGesture(editTxInteraction, IconGesture.Tilt)
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.action_edit))
                     }
 
+                    val deleteTxInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = {
                             val target = tx
@@ -1188,9 +1177,17 @@ fun InicioScreen(
                                 transactionToDelete = target
                             }
                         },
+                        interactionSource = deleteTxInteraction,
                         colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
                     ) {
-                        Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = palette.onBrand, modifier = Modifier.size(18.dp))
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = palette.onBrand,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .iconGesture(deleteTxInteraction, IconGesture.Shake)
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.action_delete), color = palette.onBrand)
                     }

@@ -84,7 +84,10 @@ import com.example.data.security.AiProvider
 import com.example.data.security.AppPreferences
 import com.example.data.service.CloudAiService
 import com.example.data.service.GeminiService
+import com.example.ui.components.AlcanciaIconButton
+import com.example.ui.components.IconGesture
 import com.example.ui.components.expressivePress
+import com.example.ui.components.iconGesture
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.util.LocalAlcanciaHaptics
@@ -581,12 +584,16 @@ fun AjustesIaAhorrosScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             colors = ajustesTextFieldColors(palette),
                             trailingIcon = {
-                                IconButton(onClick = { showApiKey = !showApiKey }) {
+                                AlcanciaIconButton(
+                                    onClick = { showApiKey = !showApiKey },
+                                    visualSize = 40.dp
+                                ) { iconModifier ->
                                     Icon(
                                         imageVector = if (showApiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                         contentDescription = stringResource(
                                             if (showApiKey) R.string.ai_hide_key else R.string.ai_show_key
-                                        )
+                                        ),
+                                        modifier = iconModifier
                                     )
                                 }
                             },
@@ -767,6 +774,7 @@ fun AjustesIaAhorrosScreen(
 
                         Spacer(modifier = Modifier.height(20.dp))
 
+                        val testConnInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = {
                                 if (activeProvider == AiProvider.OPENAI_COMPATIBLE) {
@@ -800,6 +808,7 @@ fun AjustesIaAhorrosScreen(
                                 }
                             },
                             enabled = !isTestingCloudConnection,
+                            interactionSource = testConnInteraction,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = palette.brand,
                                 contentColor = palette.onBrand
@@ -819,7 +828,13 @@ fun AjustesIaAhorrosScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(stringResource(R.string.ai_testing_connection))
                             } else {
-                                Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Default.Sync,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .iconGesture(testConnInteraction, IconGesture.Spin360)
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(stringResource(R.string.ai_test_connection), fontWeight = FontWeight.SemiBold)
                             }

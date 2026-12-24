@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -105,9 +106,12 @@ import com.example.BottomNavMetrics
 import com.example.R
 import com.example.data.model.ShoppingItemEntity
 import com.example.data.model.ShoppingListEntity
+import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.IconGesture
 import com.example.ui.components.RegisterShoppingExpenseSheet
+import com.example.ui.components.iconGesture
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.theme.LocalNumberFontFamily
@@ -237,55 +241,50 @@ fun ComprasScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
+                            AlcanciaIconButton(
                                 onClick = {
                                     if (currentList != null) {
                                         shareListAsText(context, currentList, items, totalAmount, settings.currencySymbol)
                                     }
                                 },
-                                shape = CircleShape,
-                                color = palette.s2,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .testTag("compras_share_btn")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Share,
-                                        contentDescription = stringResource(R.string.shopping_share_desc),
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                gesture = IconGesture.Pop,
+                                visualSize = 40.dp,
+                                containerColor = palette.s2,
+                                modifier = Modifier.testTag("compras_share_btn")
+                            ) { iconModifier ->
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = stringResource(R.string.shopping_share_desc),
+                                    tint = palette.accent,
+                                    modifier = iconModifier.size(20.dp)
+                                )
                             }
 
-                            Surface(
+                            AlcanciaIconButton(
                                 onClick = {
                                     alcanciaHaptics.tick()
                                     showListOptionsMenu = true
                                 },
-                                shape = CircleShape,
-                                color = palette.s2,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(40.dp)
-                                    .testTag("compras_menu_btn")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.MoreVert,
-                                        contentDescription = stringResource(R.string.shopping_options_desc),
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                gesture = IconGesture.Pop,
+                                visualSize = 40.dp,
+                                containerColor = palette.s2,
+                                modifier = Modifier.testTag("compras_menu_btn")
+                            ) { iconModifier ->
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = stringResource(R.string.shopping_options_desc),
+                                    tint = palette.accent,
+                                    modifier = iconModifier.size(20.dp)
+                                )
                             }
                         }
                     }
 
                     // Selector de lista activa (cápsula 40.dp)
+                    val listSelectorInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = { showListSelectorSheet = true },
+                        interactionSource = listSelectorInteraction,
                         shape = CircleShape,
                         color = palette.s2,
                         modifier = Modifier
@@ -309,7 +308,9 @@ fun ComprasScreen(
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = stringResource(R.string.shopping_select_list_desc),
                                 tint = palette.accent,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .iconGesture(listSelectorInteraction, IconGesture.NudgeDown)
                             )
                         }
                     }
@@ -491,8 +492,10 @@ fun ComprasScreen(
 
             // Botón manual "Añadir producto" (siempre visible, con o sin IA)
             item(key = "shopping_add_product_btn") {
+                val addProductInteraction = remember { MutableInteractionSource() }
                 FilledTonalButton(
                     onClick = { showAddProductSheet = true },
+                    interactionSource = addProductInteraction,
                     shape = CircleShape,
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = palette.s2,
@@ -507,7 +510,9 @@ fun ComprasScreen(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier
+                            .size(18.dp)
+                            .iconGesture(addProductInteraction, IconGesture.Rotate90)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -876,12 +881,14 @@ fun ComprasScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val editItemInteraction = remember { MutableInteractionSource() }
                             Surface(
                                 onClick = {
                                     val target = item
                                     itemContextMenu = null
                                     itemToEdit = target
                                 },
+                                interactionSource = editItemInteraction,
                                 shape = CircleShape,
                                 color = palette.s3,
                                 modifier = Modifier
@@ -900,7 +907,9 @@ fun ComprasScreen(
                                             imageVector = Icons.Default.Edit,
                                             contentDescription = null,
                                             tint = palette.accent,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .iconGesture(editItemInteraction, IconGesture.Tilt)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                     }
@@ -956,12 +965,14 @@ fun ComprasScreen(
                                 }
                             }
 
+                            val deleteItemInteraction = remember { MutableInteractionSource() }
                             Surface(
                                 onClick = {
                                     val target = item
                                     itemContextMenu = null
                                     itemToDelete = target
                                 },
+                                interactionSource = deleteItemInteraction,
                                 shape = CircleShape,
                                 color = palette.gasto.copy(alpha = 0.18f),
                                 modifier = Modifier
@@ -980,7 +991,9 @@ fun ComprasScreen(
                                             imageVector = Icons.Default.Delete,
                                             contentDescription = null,
                                             tint = palette.gasto,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .iconGesture(deleteItemInteraction, IconGesture.Shake)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                     }
@@ -1350,33 +1363,30 @@ private fun ShoppingItemRow(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable { onQuantityChanged(item.quantity - 1.0) },
-                    contentAlignment = Alignment.Center
-                ) {
+                AlcanciaIconButton(
+                    onClick = { onQuantityChanged(item.quantity - 1.0) },
+                    visualSize = 40.dp,
+                    enforceMinTouchTarget = false
+                ) { iconModifier ->
                     Icon(
                         imageVector = Icons.Default.Remove,
                         contentDescription = stringResource(R.string.shopping_qty_minus),
                         tint = palette.t2,
-                        modifier = Modifier.size(16.dp)
+                        modifier = iconModifier.size(16.dp)
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable { onQuantityChanged(item.quantity + 1.0) },
-                    contentAlignment = Alignment.Center
-                ) {
+                AlcanciaIconButton(
+                    onClick = { onQuantityChanged(item.quantity + 1.0) },
+                    gesture = IconGesture.Rotate90,
+                    visualSize = 40.dp,
+                    enforceMinTouchTarget = false
+                ) { iconModifier ->
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = stringResource(R.string.shopping_qty_plus),
                         tint = palette.t2,
-                        modifier = Modifier.size(16.dp)
+                        modifier = iconModifier.size(16.dp)
                     )
                 }
 
@@ -1437,13 +1447,16 @@ private fun ListOptionsBottomSheet(
                 icon: androidx.compose.ui.graphics.vector.ImageVector,
                 label: String,
                 tint: Color = palette.t1,
+                gesture: IconGesture = IconGesture.None,
                 onClick: () -> Unit
             ) {
+                val optionInteraction = remember { MutableInteractionSource() }
                 Surface(
                     onClick = {
                         haptics.tick()
                         onClick()
                     },
+                    interactionSource = optionInteraction,
                     shape = RoundedCornerShape(18.dp),
                     color = palette.s2,
                     modifier = Modifier.fillMaxWidth()
@@ -1459,7 +1472,9 @@ private fun ListOptionsBottomSheet(
                             imageVector = icon,
                             contentDescription = null,
                             tint = tint,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier
+                                .size(22.dp)
+                                .iconGesture(optionInteraction, gesture)
                         )
                         Text(
                             text = label,
@@ -1472,14 +1487,15 @@ private fun ListOptionsBottomSheet(
             }
 
             OptionRow(icon = Icons.Default.ContentCopy, label = stringResource(R.string.shopping_opt_duplicate_list), onClick = onDuplicate)
-            OptionRow(icon = Icons.Default.Edit, label = stringResource(R.string.shopping_rename_list_title), onClick = onRename)
+            OptionRow(icon = Icons.Default.Edit, label = stringResource(R.string.shopping_rename_list_title), gesture = IconGesture.Tilt, onClick = onRename)
             OptionRow(icon = Icons.Default.ShoppingCart, label = stringResource(R.string.shopping_opt_budget), onClick = onBudget)
-            OptionRow(icon = Icons.Default.Add, label = stringResource(R.string.shopping_opt_new_list), onClick = onNewList)
+            OptionRow(icon = Icons.Default.Add, label = stringResource(R.string.shopping_opt_new_list), gesture = IconGesture.Rotate90, onClick = onNewList)
             if (canDelete) {
                 OptionRow(
                     icon = Icons.Default.Delete,
                     label = stringResource(R.string.shopping_opt_delete_list),
                     tint = palette.gasto,
+                    gesture = IconGesture.Shake,
                     onClick = onDelete
                 )
             }
@@ -1989,8 +2005,10 @@ private fun ListSelectorBottomSheet(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            val newListInteraction = remember { MutableInteractionSource() }
             Button(
                 onClick = onNewList,
+                interactionSource = newListInteraction,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = palette.brand,
@@ -2004,7 +2022,9 @@ private fun ListSelectorBottomSheet(
                     imageVector = Icons.Default.Add,
                     contentDescription = null,
                     tint = palette.onBrand,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier
+                        .size(18.dp)
+                        .iconGesture(newListInteraction, IconGesture.Rotate90)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(

@@ -125,8 +125,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.service.GeminiService
+import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.IconGesture
+import com.example.ui.components.iconGesture
 import com.example.ui.model.ActionStatus
 import com.example.ui.model.ChatActionProposal
 import com.example.ui.model.ChatMessage
@@ -314,23 +317,19 @@ fun AssistantChatScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
+            AlcanciaIconButton(
                 onClick = onDismiss,
-                shape = CircleShape,
-                color = palette.s2,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(40.dp)
-                    .testTag("chat_back_button")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        tint = palette.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                gesture = IconGesture.NudgeLeft,
+                visualSize = 40.dp,
+                containerColor = palette.s2,
+                modifier = Modifier.testTag("chat_back_button")
+            ) { iconModifier ->
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back),
+                    tint = palette.accent,
+                    modifier = iconModifier.size(20.dp)
+                )
             }
 
             Spacer(modifier = Modifier.width(8.dp))
@@ -379,11 +378,13 @@ fun AssistantChatScreen(
 
             Spacer(modifier = Modifier.width(6.dp))
 
+            val modelChipInteraction = remember { MutableInteractionSource() }
             Surface(
                 onClick = {
                     alcanciaHaptics.tick()
                     showModelBottomSheet = true
                 },
+                interactionSource = modelChipInteraction,
                 shape = CircleShape,
                 color = palette.s2,
                 border = BorderStroke(0.5.dp, palette.s3),
@@ -423,30 +424,28 @@ fun AssistantChatScreen(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = stringResource(R.string.chat_select_model_desc),
                         tint = palette.t2,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier
+                            .size(16.dp)
+                            .iconGesture(modelChipInteraction, IconGesture.NudgeDown)
                     )
                 }
             }
 
             Spacer(modifier = Modifier.width(4.dp))
 
-            Surface(
+            AlcanciaIconButton(
                 onClick = { viewModel.resetChatConversation() },
-                shape = CircleShape,
-                color = palette.s2,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(40.dp)
-                    .testTag("chat_new_chat_button")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = stringResource(R.string.chat_new_chat_desc),
-                        tint = palette.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                gesture = IconGesture.Spin360,
+                visualSize = 40.dp,
+                containerColor = palette.s2,
+                modifier = Modifier.testTag("chat_new_chat_button")
+            ) { iconModifier ->
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = stringResource(R.string.chat_new_chat_desc),
+                    tint = palette.accent,
+                    modifier = iconModifier.size(20.dp)
+                )
             }
         }
 
@@ -573,28 +572,26 @@ fun AssistantChatScreen(
 
             // Botón flotante para bajar al final cuando hay historial por debajo
             if (!isEmptyState && canScrollForward) {
-                Surface(
+                AlcanciaIconButton(
                     onClick = {
                         coroutineScope.launch {
                             val target = (messages.size - 1 + if (isTyping) 1 else 0).coerceAtLeast(0)
                             listState.animateScrollToItem(target)
                         }
                     },
-                    shape = CircleShape,
-                    color = palette.s3,
+                    gesture = IconGesture.NudgeDown,
+                    visualSize = 40.dp,
+                    containerColor = palette.s3,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 12.dp)
-                        .size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.chat_scroll_bottom_desc),
-                            tint = palette.t1,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                ) { iconModifier ->
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.chat_scroll_bottom_desc),
+                        tint = palette.t1,
+                        modifier = iconModifier.size(22.dp)
+                    )
                 }
             }
 
@@ -819,28 +816,24 @@ fun AssistantChatScreen(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     if (isTyping) {
-                        Surface(
+                        AlcanciaIconButton(
                             onClick = {
                                 alcanciaHaptics.press()
                                 viewModel.stopGeneration()
                             },
-                            shape = CircleShape,
-                            color = palette.gasto,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("chat_stop_button")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Stop,
-                                    contentDescription = stringResource(R.string.chat_stop_desc),
-                                    tint = palette.onBrand,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            visualSize = 40.dp,
+                            containerColor = palette.gasto,
+                            modifier = Modifier.testTag("chat_stop_button")
+                        ) { iconModifier ->
+                            Icon(
+                                imageVector = Icons.Default.Stop,
+                                contentDescription = stringResource(R.string.chat_stop_desc),
+                                tint = palette.onBrand,
+                                modifier = iconModifier.size(20.dp)
+                            )
                         }
                     } else {
-                        Surface(
+                        AlcanciaIconButton(
                             onClick = {
                                 val trimmed = inputValue.text.trim()
                                 if (trimmed.isNotEmpty()) {
@@ -849,20 +842,17 @@ fun AssistantChatScreen(
                                     viewModel.sendChatMessage(trimmed)
                                 }
                             },
-                            shape = CircleShape,
-                            color = palette.brand,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("chat_send_button")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.ArrowUpward,
-                                    contentDescription = stringResource(R.string.chat_send_desc),
-                                    tint = palette.onBrand,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            gesture = IconGesture.NudgeUp,
+                            visualSize = 40.dp,
+                            containerColor = palette.brand,
+                            modifier = Modifier.testTag("chat_send_button")
+                        ) { iconModifier ->
+                            Icon(
+                                imageVector = Icons.Default.ArrowUpward,
+                                contentDescription = stringResource(R.string.chat_send_desc),
+                                tint = palette.onBrand,
+                                modifier = iconModifier.size(20.dp)
+                            )
                         }
                     }
                 }
@@ -1443,27 +1433,28 @@ private fun ChatMessageItem(
                     horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
+                    AlcanciaIconButton(
                         onClick = { onCopyText(message.text) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
+                        visualSize = 40.dp
+                    ) { iconModifier ->
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = stringResource(R.string.chat_copy_msg_desc),
                             tint = palette.t2,
-                            modifier = Modifier.size(16.dp)
+                            modifier = iconModifier.size(16.dp)
                         )
                     }
 
-                    IconButton(
+                    AlcanciaIconButton(
                         onClick = onRegenerate,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
+                        gesture = IconGesture.Spin360,
+                        visualSize = 40.dp
+                    ) { iconModifier ->
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = stringResource(R.string.chat_regen_desc),
                             tint = palette.t2,
-                            modifier = Modifier.size(16.dp)
+                            modifier = iconModifier.size(16.dp)
                         )
                     }
                 }
