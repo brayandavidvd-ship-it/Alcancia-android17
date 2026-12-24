@@ -11,9 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -67,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.AppSettingsEntity
+import com.example.ui.components.expressivePress
 import com.example.ui.viewmodel.AlcanciaViewModel
 
 private enum class LockScreenMode {
@@ -449,14 +447,20 @@ fun AppLockScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             } else if (settings.isFingerprintEnabled) {
+                val fpInteraction = remember { MutableInteractionSource() }
                 Spacer(modifier = Modifier.height(20.dp))
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier
                         .size(80.dp)
+                        .expressivePress(fpInteraction, pressedScale = 0.90f)
                         .clip(CircleShape)
-                        .clickable { authenticateWithBiometrics() }
+                        .clickable(
+                            interactionSource = fpInteraction,
+                            indication = null,
+                            onClick = { authenticateWithBiometrics() }
+                        )
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -486,14 +490,6 @@ private fun KeypadDigitButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessHigh
-        ),
-        label = "pin_digit_scale"
-    )
     val bgColor by animateColorAsState(
         targetValue = if (isPressed) {
             MaterialTheme.colorScheme.surfaceContainerHighest
@@ -509,10 +505,7 @@ private fun KeypadDigitButton(
         color = bgColor,
         modifier = Modifier
             .size(68.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .expressivePress(interactionSource, pressedScale = 0.90f)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,
@@ -539,14 +532,6 @@ private fun KeypadIconButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessHigh
-        ),
-        label = "pin_icon_scale"
-    )
     val bgColor by animateColorAsState(
         targetValue = if (isPressed) {
             MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
@@ -562,10 +547,7 @@ private fun KeypadIconButton(
         color = bgColor,
         modifier = Modifier
             .size(68.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .expressivePress(interactionSource, pressedScale = 0.90f)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,

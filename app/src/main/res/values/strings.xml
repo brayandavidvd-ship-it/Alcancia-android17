@@ -323,7 +323,9 @@
     <string name="iface_haptic_medium_desc">Vibración nítida y agradable (estándar)</string>
     <string name="iface_haptic_high_title">Alto</string>
     <string name="iface_haptic_high_desc">Confirmación táctil firme y pronunciada</string>
-    <string name="iface_test_vibration">Probar vibración actual</string>
+    <string name="iface_haptic_toggle_title">Respuesta háptica</string>
+    <string name="iface_haptic_toggle_sub">Activada o desactivada. Al apagarla solo se quita la vibración, sin afectar las animaciones.</string>
+    <string name="iface_test_vibration">Probar vibración</string>
 
     <!-- Settings: Reminders -->
     <string name="rem_subtitle">Notificaciones locales de ahorro</string>

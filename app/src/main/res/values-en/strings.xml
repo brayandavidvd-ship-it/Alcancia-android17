@@ -323,7 +323,9 @@
     <string name="iface_haptic_medium_desc">Crisp, pleasant vibration (standard)</string>
     <string name="iface_haptic_high_title">High</string>
     <string name="iface_haptic_high_desc">Firm, pronounced tactile confirmation</string>
-    <string name="iface_test_vibration">Test current vibration</string>
+    <string name="iface_haptic_toggle_title">Haptic feedback</string>
+    <string name="iface_haptic_toggle_sub">On or off. Turning it off only disables vibration, without affecting animations.</string>
+    <string name="iface_test_vibration">Test vibration</string>
 
     <!-- Settings: Reminders -->
     <string name="rem_subtitle">Local savings notifications</string>

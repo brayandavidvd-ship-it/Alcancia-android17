@@ -253,7 +253,15 @@ fun AddTransactionBottomSheet(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                IconButton(onClick = onDismiss) {
+                val closeInteraction = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = {
+                        alcanciaHaptics.tick()
+                        onDismiss()
+                    },
+                    interactionSource = closeInteraction,
+                    modifier = Modifier.expressivePress(closeInteraction, pressedScale = 0.88f)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.action_close),
@@ -326,10 +334,7 @@ fun AddTransactionBottomSheet(
                     val segmentWidth = maxWidth / 3f
                     val indicatorOffset by animateDpAsState(
                         targetValue = segmentWidth * currentTabIdx,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
+                        animationSpec = ExpressiveSpringDp,
                         label = "txn_tab_indicator_offset"
                     )
 
@@ -401,8 +406,10 @@ fun AddTransactionBottomSheet(
                         selected = savingSubtype == "DEPOSIT",
                         accentColor = savingsColor,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            savingSubtype = "DEPOSIT"
+                            if (savingSubtype != "DEPOSIT") {
+                                alcanciaHaptics.tick()
+                                savingSubtype = "DEPOSIT"
+                            }
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -411,8 +418,10 @@ fun AddTransactionBottomSheet(
                         selected = savingSubtype == "WITHDRAW",
                         accentColor = savingsColor,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            savingSubtype = "WITHDRAW"
+                            if (savingSubtype != "WITHDRAW") {
+                                alcanciaHaptics.tick()
+                                savingSubtype = "WITHDRAW"
+                            }
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -467,12 +476,14 @@ fun AddTransactionBottomSheet(
                     ) {
                         for (g in goals) {
                             val isGoalSelected = selectedGoal?.id == g.id
+                            val goalChipInteraction = remember { MutableInteractionSource() }
                             FilterChip(
                                 selected = isGoalSelected,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    alcanciaHaptics.tick()
                                     selectedGoal = g
                                 },
+                                interactionSource = goalChipInteraction,
                                 label = {
                                     Text("${g.emoji} ${g.name}", fontWeight = if (isGoalSelected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false)
                                 },
@@ -480,7 +491,8 @@ fun AddTransactionBottomSheet(
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = savingsColor.copy(alpha = 0.2f),
                                     selectedLabelColor = savingsColor
-                                )
+                                ),
+                                modifier = Modifier.expressivePress(goalChipInteraction, pressedScale = 0.93f)
                             )
                         }
                     }
@@ -647,9 +659,11 @@ fun AddTransactionBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val todayChipInteraction = remember { MutableInteractionSource() }
                 FilterChip(
                     selected = isToday,
                     onClick = {
+                        alcanciaHaptics.tick()
                         val currentCal = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
                         val todayCal = Calendar.getInstance().apply {
                             set(Calendar.HOUR_OF_DAY, currentCal.get(Calendar.HOUR_OF_DAY))
@@ -657,13 +671,17 @@ fun AddTransactionBottomSheet(
                         }
                         selectedDateMillis = todayCal.timeInMillis
                     },
+                    interactionSource = todayChipInteraction,
                     label = { Text(stringResource(R.string.action_today), maxLines = 1, softWrap = false) },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.expressivePress(todayChipInteraction, pressedScale = 0.93f)
                 )
 
+                val yesterdayChipInteraction = remember { MutableInteractionSource() }
                 FilterChip(
                     selected = isYesterday,
                     onClick = {
+                        alcanciaHaptics.tick()
                         val currentCal = Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
                         val yestCal = Calendar.getInstance().apply {
                             add(Calendar.DAY_OF_YEAR, -1)
@@ -672,16 +690,20 @@ fun AddTransactionBottomSheet(
                         }
                         selectedDateMillis = yestCal.timeInMillis
                     },
+                    interactionSource = yesterdayChipInteraction,
                     label = { Text(stringResource(R.string.action_yesterday), maxLines = 1, softWrap = false) },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.expressivePress(yesterdayChipInteraction, pressedScale = 0.93f)
                 )
 
+                val otherDateChipInteraction = remember { MutableInteractionSource() }
                 FilterChip(
                     selected = isCustomDate,
                     onClick = {
                         alcanciaHaptics.tick()
                         showDatePicker = true
                     },
+                    interactionSource = otherDateChipInteraction,
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.CalendarMonth,
@@ -697,16 +719,19 @@ fun AddTransactionBottomSheet(
                         }
                         Text(labelText, maxLines = 1, softWrap = false)
                     },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.expressivePress(otherDateChipInteraction, pressedScale = 0.93f)
                 )
 
                 // Chip: Hora (opcional) - formato 12h AM/PM
+                val timeChipInteraction = remember { MutableInteractionSource() }
                 FilterChip(
                     selected = selectedTimeString != null,
                     onClick = {
                         alcanciaHaptics.tick()
                         showTimePicker = true
                     },
+                    interactionSource = timeChipInteraction,
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Schedule,
@@ -739,7 +764,8 @@ fun AddTransactionBottomSheet(
                             softWrap = false
                         )
                     },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.expressivePress(timeChipInteraction, pressedScale = 0.93f)
                 )
             }
 
@@ -771,14 +797,17 @@ fun AddTransactionBottomSheet(
                 ) {
                     for ((key, title) in repeatOptions) {
                         val isSelected = repeatOption == key
+                        val repeatChipInteraction = remember { MutableInteractionSource() }
                         FilterChip(
                             selected = isSelected,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                alcanciaHaptics.tick()
                                 repeatOption = key
                             },
+                            interactionSource = repeatChipInteraction,
                             label = { Text(title, maxLines = 1, softWrap = false) },
-                            shape = RoundedCornerShape(16.dp)
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.expressivePress(repeatChipInteraction, pressedScale = 0.93f)
                         )
                     }
                 }
@@ -807,6 +836,7 @@ fun AddTransactionBottomSheet(
             val isRepeatValid = repeatOption != "CUSTOM" || customRepeatDaysSet.isNotEmpty()
             val isSaveEnabled = parsedAmount > 0.0 && isSavingsValid && isRepeatValid
 
+            val saveInteraction = remember { MutableInteractionSource() }
             Button(
                 onClick = {
                     if (isSaveEnabled) {
@@ -831,9 +861,11 @@ fun AddTransactionBottomSheet(
                     }
                 },
                 enabled = isSaveEnabled,
+                interactionSource = saveInteraction,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
+                    .expressivePress(saveInteraction, pressedScale = 0.96f)
                     .testTag("save_transaction_button"),
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
@@ -942,22 +974,17 @@ private fun SegmentedTabButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessHigh
-        ),
-        label = "txn_seg_scale"
+    val contentTint by animateColorAsState(
+        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 160),
+        label = "txn_seg_tint"
     )
-    val contentTint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
 
     Box(
         modifier = modifier
             .height(40.dp)
+            .expressivePress(interactionSource, pressedScale = 0.92f)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
                 alpha = if (isPressed) 0.86f else 1f
             }
             .clip(RoundedCornerShape(50))
@@ -998,13 +1025,10 @@ private fun SavingsSubtypePill(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessHigh
-        ),
-        label = "savings_subtype_scale"
+    val cornerRadius by animateDpAsState(
+        targetValue = if (selected) 22.dp else 14.dp,
+        animationSpec = ExpressiveSpringDp,
+        label = "savings_subtype_corner"
     )
     val containerColor by animateColorAsState(
         targetValue = when {
@@ -1013,20 +1037,25 @@ private fun SavingsSubtypePill(
             isPressed -> MaterialTheme.colorScheme.surfaceContainerHighest
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        animationSpec = tween(durationMillis = 90),
+        animationSpec = tween(durationMillis = 140),
         label = "savings_subtype_bg"
     )
-    val borderColor = if (selected) accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val labelColor = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        animationSpec = tween(durationMillis = 140),
+        label = "savings_subtype_border"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 140),
+        label = "savings_subtype_fg"
+    )
 
     Box(
         modifier = modifier
             .height(44.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(14.dp))
+            .expressivePress(interactionSource, pressedScale = 0.94f)
+            .clip(RoundedCornerShape(cornerRadius))
             .background(containerColor)
             .clickable(
                 interactionSource = interactionSource,
@@ -1037,7 +1066,7 @@ private fun SavingsSubtypePill(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(cornerRadius),
             color = Color.Transparent,
             border = BorderStroke(1.dp, borderColor)
         ) {
@@ -1065,14 +1094,6 @@ private fun ElasticKeypadKey(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessHigh
-        ),
-        label = "keypad_key_scale"
-    )
     val keyBg by animateColorAsState(
         targetValue = if (isPressed) {
             MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1086,10 +1107,7 @@ private fun ElasticKeypadKey(
     Box(
         modifier = modifier
             .height(52.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .expressivePress(interactionSource, pressedScale = 0.90f)
             .clip(RoundedCornerShape(18.dp))
             .background(keyBg)
             .clickable(
@@ -1163,14 +1181,23 @@ fun CustomRepeatMonthGrid(
             ) {
                 for (day in chunk) {
                     val isSelected = selectedDays.contains(day)
+                    val dayInteraction = remember { MutableInteractionSource() }
+                    val dayBg by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        animationSpec = tween(durationMillis = 120),
+                        label = "repeat_day_bg"
+                    )
                     Box(
                         modifier = Modifier
                             .size(36.dp)
+                            .expressivePress(dayInteraction, pressedScale = 0.86f)
                             .clip(CircleShape)
-                            .background(
-                                if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                            )
-                            .clickable { onToggleDay(day) },
+                            .background(dayBg)
+                            .clickable(
+                                interactionSource = dayInteraction,
+                                indication = null,
+                                onClick = { onToggleDay(day) }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -1223,7 +1250,7 @@ fun RegisterShoppingExpenseSheet(
     onDismiss: () -> Unit,
     onSave: (amount: Double, category: CategoryEntity?, note: String, dateMillis: Long, repeat: String, timeString: String?) -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
+    val alcanciaHaptics = LocalAlcanciaHaptics.current
     val context = LocalContext.current
     val languageCode = LocalConfiguration.current.locales[0].language
     val expenseColor = LocalExpenseColor.current
@@ -1276,7 +1303,15 @@ fun RegisterShoppingExpenseSheet(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                IconButton(onClick = onDismiss) {
+                val shopCloseInteraction = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = {
+                        alcanciaHaptics.tick()
+                        onDismiss()
+                    },
+                    interactionSource = shopCloseInteraction,
+                    modifier = Modifier.expressivePress(shopCloseInteraction, pressedScale = 0.88f)
+                ) {
                     Icon(imageVector = Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
                 }
             }
@@ -1291,20 +1326,23 @@ fun RegisterShoppingExpenseSheet(
                 // Solo lo comprado
                 val isPurchasedSelected = registerMode == "PURCHASED"
                 val purchasedEnabled = hasPurchased
+                val purchasedInteraction = remember { MutableInteractionSource() }
                 Surface(
                     onClick = {
                         if (purchasedEnabled) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            alcanciaHaptics.tick()
                             registerMode = "PURCHASED"
                         }
                     },
                     enabled = purchasedEnabled,
+                    interactionSource = purchasedInteraction,
                     shape = RoundedCornerShape(18.dp),
                     color = if (isPurchasedSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = if (isPurchasedSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 64.dp)
+                        .expressivePress(purchasedInteraction, pressedScale = 0.96f)
                 ) {
                     Column(
                         modifier = Modifier
@@ -1338,17 +1376,20 @@ fun RegisterShoppingExpenseSheet(
 
                 // Toda la lista
                 val isAllSelected = registerMode == "ALL"
+                val allInteraction = remember { MutableInteractionSource() }
                 Surface(
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        alcanciaHaptics.tick()
                         registerMode = "ALL"
                     },
+                    interactionSource = allInteraction,
                     shape = RoundedCornerShape(18.dp),
                     color = if (isAllSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = if (isAllSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 64.dp)
+                        .expressivePress(allInteraction, pressedScale = 0.96f)
                 ) {
                     Column(
                         modifier = Modifier
@@ -1430,8 +1471,6 @@ fun RegisterShoppingExpenseSheet(
             val isYesterday = dayFormat.format(Date(selectedDateMillis)) == dayFormat.format(Date(yesterdayMillis))
             val isCustomDate = !isToday && !isYesterday
 
-            val alcanciaHaptics = LocalAlcanciaHaptics.current
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1439,6 +1478,7 @@ fun RegisterShoppingExpenseSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val shopTodayInteraction = remember { MutableInteractionSource() }
                 FilterChip(
                     selected = isToday,
                     onClick = {
@@ -1450,10 +1490,13 @@ fun RegisterShoppingExpenseSheet(
                         }
                         selectedDateMillis = todayCal.timeInMillis
                     },
+                    interactionSource = shopTodayInteraction,
                     label = { Text(stringResource(R.string.action_today), maxLines = 1, softWrap = false) },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.expressivePress(shopTodayInteraction, pressedScale = 0.93f)
                 )
 
+                val shopYesterdayInteraction = remember { MutableInteractionSource() }
                 FilterChip(
                     selected = isYesterday,
                     onClick = {
@@ -1466,20 +1509,24 @@ fun RegisterShoppingExpenseSheet(
                         }
                         selectedDateMillis = yestCal.timeInMillis
                     },
+                    interactionSource = shopYesterdayInteraction,
                     label = { Text(stringResource(R.string.action_yesterday), maxLines = 1, softWrap = false) },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.expressivePress(shopYesterdayInteraction, pressedScale = 0.93f)
                 )
 
                 val shopPickerPalette = keypadPickerPalette()
                 var showShopDatePicker by remember { mutableStateOf(false) }
                 var showShopTimePicker by remember { mutableStateOf(false) }
 
+                val shopOtherDateInteraction = remember { MutableInteractionSource() }
                 FilterChip(
                     selected = isCustomDate,
                     onClick = {
                         alcanciaHaptics.tick()
                         showShopDatePicker = true
                     },
+                    interactionSource = shopOtherDateInteraction,
                     leadingIcon = {
                         Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                     },
@@ -1491,16 +1538,19 @@ fun RegisterShoppingExpenseSheet(
                         }
                         Text(labelText, maxLines = 1, softWrap = false)
                     },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.expressivePress(shopOtherDateInteraction, pressedScale = 0.93f)
                 )
 
                 // Chip: Hora (opcional) - formato 12h AM/PM
+                val shopTimeInteraction = remember { MutableInteractionSource() }
                 FilterChip(
                     selected = selectedTimeString != null,
                     onClick = {
                         alcanciaHaptics.tick()
                         showShopTimePicker = true
                     },
+                    interactionSource = shopTimeInteraction,
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Schedule,
@@ -1533,7 +1583,8 @@ fun RegisterShoppingExpenseSheet(
                             softWrap = false
                         )
                     },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.expressivePress(shopTimeInteraction, pressedScale = 0.93f)
                 )
 
                 if (showShopDatePicker) {
@@ -1586,6 +1637,7 @@ fun RegisterShoppingExpenseSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            val shopSaveInteraction = remember { MutableInteractionSource() }
             Button(
                 onClick = {
                     if (amountToRegister > 0.0) {
@@ -1594,9 +1646,11 @@ fun RegisterShoppingExpenseSheet(
                     }
                 },
                 enabled = amountToRegister > 0.0,
+                interactionSource = shopSaveInteraction,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .height(54.dp)
+                    .expressivePress(shopSaveInteraction, pressedScale = 0.96f),
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(containerColor = expenseColor)
             ) {

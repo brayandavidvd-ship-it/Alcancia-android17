@@ -1,12 +1,14 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
@@ -49,12 +51,17 @@ fun AlcanciaCard(
     onClick: (() -> Unit)? = null,
     colors: CardColors = getCardColorsForStyle(),
     border: BorderStroke? = getCardBorderForStyle(),
+    animateEntrance: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
         Card(
             onClick = onClick,
-            modifier = modifier,
+            interactionSource = interactionSource,
+            modifier = modifier
+                .expressiveEntrance(enabled = animateEntrance)
+                .expressivePress(interactionSource, pressedScale = 0.96f),
             shape = shape,
             colors = colors,
             border = border,
@@ -62,7 +69,7 @@ fun AlcanciaCard(
         )
     } else {
         Card(
-            modifier = modifier,
+            modifier = modifier.expressiveEntrance(enabled = animateEntrance),
             shape = shape,
             colors = colors,
             border = border,

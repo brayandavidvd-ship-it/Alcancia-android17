@@ -1,15 +1,13 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -151,12 +149,18 @@ fun YearStepperPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            val prevYearInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .size(38.dp)
+                    .expressivePress(prevYearInteraction, pressedScale = 0.86f)
                     .clip(CircleShape)
-                    .clickable(enabled = year > minYear) {
+                    .clickable(
+                        enabled = year > minYear,
+                        interactionSource = prevYearInteraction,
+                        indication = null
+                    ) {
                         haptics.tick()
                         onYearChange((year - 1).coerceAtLeast(minYear))
                     }
@@ -180,12 +184,18 @@ fun YearStepperPill(
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
 
+            val nextYearInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .size(38.dp)
+                    .expressivePress(nextYearInteraction, pressedScale = 0.86f)
                     .clip(CircleShape)
-                    .clickable(enabled = year < maxYear) {
+                    .clickable(
+                        enabled = year < maxYear,
+                        interactionSource = nextYearInteraction,
+                        indication = null
+                    ) {
                         haptics.tick()
                         onYearChange((year + 1).coerceAtMost(maxYear))
                     }
@@ -375,20 +385,28 @@ fun CustomTimePickerSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val cancelTimeInteraction = remember { MutableInteractionSource() }
                 TextButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        haptics.tick()
+                        onDismiss()
+                    },
+                    interactionSource = cancelTimeInteraction,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .expressivePress(cancelTimeInteraction, pressedScale = 0.94f)
                 ) {
                     Text(stringResource(R.string.action_cancel), color = palette.t2, fontWeight = FontWeight.Medium)
                 }
 
+                val acceptTimeInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = {
                         haptics.confirm()
                         onConfirm(TimeFormatUtils.to24Hour(selectedHour12, isPm), selectedMinute)
                     },
+                    interactionSource = acceptTimeInteraction,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.brand,
@@ -397,6 +415,7 @@ fun CustomTimePickerSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .expressivePress(acceptTimeInteraction, pressedScale = 0.94f)
                         .testTag("time_picker_confirm_btn")
                 ) {
                     Text(stringResource(R.string.action_accept), fontWeight = FontWeight.SemiBold)
@@ -414,23 +433,38 @@ private fun AmPmSegmentButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     val bg by animateColorAsState(
         targetValue = if (selected) palette.brand else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = tween(durationMillis = 160),
         label = "ampm_bg"
     )
     val fg by animateColorAsState(
         targetValue = if (selected) palette.onBrand else palette.t2,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = tween(durationMillis = 160),
         label = "ampm_fg"
+    )
+    val selectedScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.95f,
+        animationSpec = ExpressiveSoftSpring,
+        label = "ampm_selected_scale"
     )
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .size(width = 58.dp, height = 42.dp)
+            .graphicsLayer {
+                scaleX = selectedScale
+                scaleY = selectedScale
+            }
+            .expressivePress(interactionSource, pressedScale = 0.90f)
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -671,13 +705,18 @@ fun CustomDatePickerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val prevMonthInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(40.dp)
+                        .expressivePress(prevMonthInteraction, pressedScale = 0.86f)
                         .clip(CircleShape)
                         .background(palette.s2)
-                        .clickable {
+                        .clickable(
+                            interactionSource = prevMonthInteraction,
+                            indication = null
+                        ) {
                             haptics.tick()
                             if (displayedMonth == 0) {
                                 displayedMonth = 11
@@ -712,13 +751,18 @@ fun CustomDatePickerSheet(
                     color = palette.t1
                 )
 
+                val nextMonthInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(40.dp)
+                        .expressivePress(nextMonthInteraction, pressedScale = 0.86f)
                         .clip(CircleShape)
                         .background(palette.s2)
-                        .clickable {
+                        .clickable(
+                            interactionSource = nextMonthInteraction,
+                            indication = null
+                        ) {
                             haptics.tick()
                             if (displayedMonth == 11) {
                                 displayedMonth = 0
@@ -774,13 +818,23 @@ fun CustomDatePickerSheet(
                                     displayedMonth == todayCal.get(Calendar.MONTH) &&
                                     dayNum == todayCal.get(Calendar.DAY_OF_MONTH)
 
+                                val dayInteraction = remember { MutableInteractionSource() }
+                                val dayBg by animateColorAsState(
+                                    targetValue = if (isSelected) palette.brand else Color.Transparent,
+                                    animationSpec = tween(durationMillis = 140),
+                                    label = "date_day_bg"
+                                )
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(40.dp)
+                                        .expressivePress(dayInteraction, pressedScale = 0.86f)
                                         .clip(CircleShape)
-                                        .background(if (isSelected) palette.brand else Color.Transparent)
-                                        .clickable {
+                                        .background(dayBg)
+                                        .clickable(
+                                            interactionSource = dayInteraction,
+                                            indication = null
+                                        ) {
                                             haptics.tick()
                                             selectedYear = displayedYear
                                             selectedMonth = displayedMonth
@@ -814,20 +868,28 @@ fun CustomDatePickerSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val cancelDateInteraction = remember { MutableInteractionSource() }
                 TextButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        haptics.tick()
+                        onDismiss()
+                    },
+                    interactionSource = cancelDateInteraction,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .expressivePress(cancelDateInteraction, pressedScale = 0.94f)
                 ) {
                     Text(stringResource(R.string.action_cancel), color = palette.t2, fontWeight = FontWeight.Medium)
                 }
 
+                val acceptDateInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = {
                         haptics.confirm()
                         onConfirm(selectedYear, selectedMonth, selectedDay)
                     },
+                    interactionSource = acceptDateInteraction,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.brand,
@@ -836,6 +898,7 @@ fun CustomDatePickerSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .expressivePress(acceptDateInteraction, pressedScale = 0.94f)
                         .testTag("date_picker_confirm_btn")
                 ) {
                     Text(stringResource(R.string.action_accept), fontWeight = FontWeight.SemiBold)
@@ -854,15 +917,6 @@ private fun QuickDateShortcutChip(
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "quick_date_scale"
-    )
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
@@ -875,10 +929,7 @@ private fun QuickDateShortcutChip(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .height(36.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .expressivePress(interactionSource, pressedScale = 0.93f)
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 16.dp),

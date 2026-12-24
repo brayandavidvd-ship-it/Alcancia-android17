@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,9 +31,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ui.components.expressivePress
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
 
@@ -266,92 +270,75 @@ fun AjustesInterfazScreen(
             }
 
             item {
+                val hapticsEnabled = settings.hapticLevel != "OFF"
+                val toggleInteraction = remember { MutableInteractionSource() }
                 AjustesPaletteCard(palette = palette) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(18.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AjustesIconBadge(
-                                icon = Icons.Default.Vibration,
-                                containerColor = palette.s2,
-                                iconTint = palette.ahorro,
-                                size = 42.dp,
-                                iconSize = 22.dp
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.iface_haptic_intensity_title),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.t1
+                        Surface(
+                            onClick = { viewModel.setHapticLevel(if (hapticsEnabled) "OFF" else "MEDIUM") },
+                            interactionSource = toggleInteraction,
+                            shape = RoundedCornerShape(16.dp),
+                            color = palette.s2,
+                            border = BorderStroke(
+                                1.dp,
+                                if (hapticsEnabled) palette.accent.copy(alpha = 0.45f) else palette.s3
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .expressivePress(toggleInteraction, pressedScale = 0.97f)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 64.dp)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AjustesIconBadge(
+                                    icon = Icons.Default.Vibration,
+                                    containerColor = palette.s3,
+                                    iconTint = palette.ahorro,
+                                    size = 42.dp,
+                                    iconSize = 22.dp
                                 )
-                                Text(
-                                    text = stringResource(R.string.iface_haptic_intensity_sub),
-                                    fontSize = 13.sp,
-                                    color = palette.t2
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        val levels = listOf(
-                            Triple("OFF", stringResource(R.string.iface_haptic_off_title), stringResource(R.string.iface_haptic_off_desc)),
-                            Triple("LOW", stringResource(R.string.iface_haptic_low_title), stringResource(R.string.iface_haptic_low_desc)),
-                            Triple("MEDIUM", stringResource(R.string.iface_haptic_medium_title), stringResource(R.string.iface_haptic_medium_desc)),
-                            Triple("HIGH", stringResource(R.string.iface_haptic_high_title), stringResource(R.string.iface_haptic_high_desc))
-                        )
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for ((levelKey, title, desc) in levels) {
-                                val isSelected = settings.hapticLevel == levelKey
-                                Surface(
-                                    onClick = { viewModel.setHapticLevel(levelKey) },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isSelected) palette.s2 else Color.Transparent,
-                                    border = if (isSelected) BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)) else null,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 52.dp)
-                                        .testTag("haptic_level_$levelKey")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RadioButton(
-                                            selected = isSelected,
-                                            onClick = { viewModel.setHapticLevel(levelKey) },
-                                            colors = ajustesRadioColors(palette)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column {
-                                            Text(
-                                                text = title,
-                                                fontSize = 14.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                                color = palette.t1
-                                            )
-                                            Text(
-                                                text = desc,
-                                                fontSize = 12.sp,
-                                                color = palette.t2
-                                            )
-                                        }
-                                    }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.iface_haptic_toggle_title),
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.t1
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = stringResource(R.string.iface_haptic_toggle_sub),
+                                        fontSize = 12.sp,
+                                        color = palette.t2,
+                                        lineHeight = 16.sp
+                                    )
                                 }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Switch(
+                                    checked = hapticsEnabled,
+                                    onCheckedChange = { enabled ->
+                                        viewModel.setHapticLevel(if (enabled) "MEDIUM" else "OFF")
+                                    },
+                                    colors = ajustesSwitchColors(palette),
+                                    modifier = Modifier.testTag("haptic_toggle_switch")
+                                )
                             }
                         }
 
-                        if (settings.hapticLevel != "OFF") {
-                            Spacer(modifier = Modifier.height(16.dp))
+                        if (hapticsEnabled) {
+                            val testInteraction = remember { MutableInteractionSource() }
+                            Spacer(modifier = Modifier.height(14.dp))
                             Button(
                                 onClick = { viewModel.vibrateDevice() },
+                                interactionSource = testInteraction,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = palette.s2,
                                     contentColor = palette.t1
@@ -361,6 +348,7 @@ fun AjustesInterfazScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
+                                    .expressivePress(testInteraction, pressedScale = 0.96f)
                             ) {
                                 Icon(
                                     Icons.Default.Vibration,
