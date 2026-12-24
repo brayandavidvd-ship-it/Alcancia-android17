@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +100,7 @@ import com.example.data.model.TransactionEntity
 import com.example.ui.components.AddTransactionBottomSheet
 import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
+import com.example.ui.components.BalanceHeroSection
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.IconGesture
 import com.example.ui.components.YearStepperPill
@@ -400,6 +403,7 @@ fun InicioScreen(
     )
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val listState = rememberLazyListState()
 
     Box(
         modifier = modifier
@@ -407,6 +411,7 @@ fun InicioScreen(
             .background(palette.bg)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -527,30 +532,27 @@ fun InicioScreen(
                 }
             }
 
-            // 4.2 Saldo (SIN tarjeta de fondo)
+            // 4.2 Saldo protagonista con figura MaterialShapes animada
             item(key = "saldo_section") {
+                val isSaldoVisible by remember(listState) {
+                    derivedStateOf {
+                        listState.layoutInfo.visibleItemsInfo.any { it.key == "saldo_section" }
+                    }
+                }
+                val balanceFormatted = CurrencyUtils.formatAmount(summary.balance, settings.currencySymbol)
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.inicio_available_balance),
-                        fontSize = 11.sp,
-                        letterSpacing = 1.5.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = palette.t2
-                    )
-
-                    val balanceFormatted = CurrencyUtils.formatAmount(summary.balance, settings.currencySymbol)
-                    Text(
-                        text = balanceFormatted,
-                        fontSize = 44.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.t1,
-                        textAlign = TextAlign.Center
+                    BalanceHeroSection(
+                        label = stringResource(R.string.inicio_available_balance),
+                        balance = summary.balance,
+                        formattedBalance = balanceFormatted,
+                        isVisible = isSaldoVisible
                     )
 
                     if (summary.totalSavingsMonth > 0.0) {

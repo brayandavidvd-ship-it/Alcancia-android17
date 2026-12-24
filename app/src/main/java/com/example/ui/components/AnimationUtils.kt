@@ -1,14 +1,18 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,14 +20,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.floor
 
 private const val EXPRESSIVE_PRESS_REBOUND_DAMPING = 0.30f
 
@@ -132,20 +146,272 @@ fun Modifier.expressiveEntrance(
 }
 
 /**
- * Standard text display without rolling counters or custom frame animations.
- * Provides instant response and zero overhead.
+ * Draw-layer odometer-style rolling text counter for formatted currency strings.
+ * - Shrinks font size automatically so long amounts never overflow or clip.
+ * - Rolls changed digits vertically in the draw layer without recomposing per frame.
+ * - Supports negative values and renders the exact [formattedText] string when settled.
  */
 @Composable
 fun RollingCounterText(
     formattedText: String,
     style: TextStyle,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    numericValue: Double? = null,
+    animationsEnabled: Boolean = true,
+    minFontSizeSp: Float = 18f
 ) {
-    Text(
-        text = formattedText,
-        style = style,
-        color = color,
-        modifier = modifier
-    )
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+
+    var previousText by remember { mutableStateOf(formattedText) }
+    var previousNumericValue by remember { mutableStateOf(numericValue) }
+    var rollDirection by remember { mutableStateOf(1f) }
+    val rollProgress = remember { Animatable(1f) }
+
+    LaunchedEffect(formattedText, numericValue, animationsEnabled) {
+        if (formattedText == previousText) {
+            previousNumericValue = numericValue
+            return@LaunchedEffect
+        }
+        val oldNum = previousNumericValue
+        val newNum = numericValue
+        rollDirection = if (oldNum != null && newNum != null) {
+            if (newNum >= oldNum) 1f else -1f
+        } else {
+            1f
+        }
+        if (!animationsEnabled) {
+            previousText = formattedText
+            previousNumericValue = numericValue
+            rollProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        rollProgress.snapTo(0f)
+        rollProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+        )
+        previousText = formattedText
+        previousNumericValue = numericValue
+    }
+
+    val baseStyle = remember(style, color) {
+        style.copy(
+            color = color,
+            fontFeatureSettings = style.fontFeatureSettings ?: "tnum"
+        )
+    }
+    val baseFontSizeSp = if (baseStyle.fontSize.isSp) baseStyle.fontSize.value else 44f
+
+    BoxWithConstraints(
+        modifier = modifier.semantics {
+            contentDescription = formattedText
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        val maxWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+
+        val resolvedStyle = remember(formattedText, previousText, maxWidthPx, baseStyle, baseFontSizeSp, minFontSizeSp) {
+            val baseMeasured = textMeasurer.measure(
+                text = formattedText,
+                style = baseStyle,
+                maxLines = 1,
+                softWrap = false
+            )
+            val fittedSp = if (baseMeasured.size.width > maxWidthPx) {
+                (baseFontSizeSp * (maxWidthPx / baseMeasured.size.width) * 0.96f)
+                    .coerceIn(minFontSizeSp, baseFontSizeSp)
+            } else {
+                baseFontSizeSp
+            }
+            var candidate = baseStyle.copy(fontSize = fittedSp.sp)
+            val check = textMeasurer.measure(
+                text = formattedText,
+                style = candidate,
+                maxLines = 1,
+                softWrap = false
+            )
+            if (check.size.width > maxWidthPx && fittedSp > minFontSizeSp) {
+                val tightSp = (fittedSp * (maxWidthPx / check.size.width) * 0.98f)
+                    .coerceIn(minFontSizeSp, fittedSp)
+                candidate = baseStyle.copy(fontSize = tightSp.sp)
+            }
+            candidate
+        }
+
+        val finalLayout = remember(formattedText, resolvedStyle) {
+            textMeasurer.measure(
+                text = formattedText,
+                style = resolvedStyle,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        val oldLayout = remember(previousText, resolvedStyle) {
+            textMeasurer.measure(
+                text = previousText,
+                style = resolvedStyle,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        val digitLayouts = remember(resolvedStyle) {
+            List(10) { d ->
+                textMeasurer.measure(
+                    text = d.toString(),
+                    style = resolvedStyle,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+        val charLayouts = remember(formattedText, previousText, resolvedStyle) {
+            val uniqueChars = (formattedText + previousText).toSet()
+            uniqueChars.associateWith { ch ->
+                textMeasurer.measure(
+                    text = ch.toString(),
+                    style = resolvedStyle,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+
+        val lineHeightPx = finalLayout.size.height.toFloat().coerceAtLeast(1f)
+        val canvasHeightDp = with(density) { (lineHeightPx * 1.18f).toDp() }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(canvasHeightDp)
+        ) {
+            val p = rollProgress.value.coerceIn(0f, 1f)
+            val dir = rollDirection
+            val oldStr = previousText
+            val newStr = formattedText
+
+            if (p >= 0.999f || oldStr == newStr) {
+                val x = (size.width - finalLayout.size.width) / 2f
+                val y = (size.height - finalLayout.size.height) / 2f
+                drawText(
+                    textLayoutResult = finalLayout,
+                    topLeft = Offset(x, y)
+                )
+                return@Canvas
+            }
+
+            val totalWidth = oldLayout.size.width + (finalLayout.size.width - oldLayout.size.width) * p
+            val baseY = (size.height - lineHeightPx) / 2f
+            val stepY = lineHeightPx * 0.95f
+
+            val maxLen = maxOf(oldStr.length, newStr.length)
+            val oldWidths = FloatArray(oldStr.length) { i ->
+                oldLayout.getBoundingBox(i).width
+            }
+            val newWidths = FloatArray(newStr.length) { i ->
+                finalLayout.getBoundingBox(i).width
+            }
+
+            // Right-align characters so decimal and ones columns stay anchored during roll
+            var cursorRight = (size.width + totalWidth) / 2f
+
+            clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
+                for (offsetFromRight in 0 until maxLen) {
+                    val newIdx = newStr.length - 1 - offsetFromRight
+                    val oldIdx = oldStr.length - 1 - offsetFromRight
+                    val newChar = if (newIdx >= 0) newStr[newIdx] else null
+                    val oldChar = if (oldIdx >= 0) oldStr[oldIdx] else null
+
+                    val oldW = if (oldIdx >= 0) oldWidths[oldIdx] else 0f
+                    val newW = if (newIdx >= 0) newWidths[newIdx] else 0f
+                    val slotW = oldW + (newW - oldW) * p
+                    val charX = cursorRight - slotW
+                    cursorRight -= slotW
+
+                    when {
+                        newChar == oldChar && newChar != null -> {
+                            val layout = charLayouts[newChar] ?: continue
+                            drawText(
+                                textLayoutResult = layout,
+                                topLeft = Offset(charX, baseY)
+                            )
+                        }
+                        newChar != null && oldChar != null && newChar.isDigit() && oldChar.isDigit() -> {
+                            val fromD = oldChar - '0'
+                            val toD = newChar - '0'
+                            val steps = if (dir >= 0f) {
+                                (toD - fromD + 10) % 10
+                            } else {
+                                (fromD - toD + 10) % 10
+                            }
+                            if (steps == 0) {
+                                drawText(
+                                    textLayoutResult = digitLayouts[toD],
+                                    topLeft = Offset(charX, baseY)
+                                )
+                            } else {
+                                val pos = steps * p
+                                val stepIdx = floor(pos).toInt().coerceIn(0, steps)
+                                val frac = pos - stepIdx
+                                val curDigit = if (dir >= 0f) {
+                                    (fromD + stepIdx) % 10
+                                } else {
+                                    (fromD - stepIdx + 100) % 10
+                                }
+                                val nextDigit = if (dir >= 0f) {
+                                    (fromD + (stepIdx + 1).coerceAtMost(steps)) % 10
+                                } else {
+                                    (fromD - (stepIdx + 1).coerceAtMost(steps) + 100) % 10
+                                }
+                                val curLayout = digitLayouts[curDigit]
+                                val nextLayout = digitLayouts[nextDigit]
+                                val curOffsetY = baseY - dir * frac * stepY
+                                val nextOffsetY = baseY + dir * (1f - frac) * stepY
+                                val curAlpha = (1f - frac).coerceIn(0f, 1f)
+                                val nextAlpha = frac.coerceIn(0f, 1f)
+
+                                if (curAlpha > 0.01f) {
+                                    drawText(
+                                        textLayoutResult = curLayout,
+                                        color = color.copy(alpha = color.alpha * curAlpha),
+                                        topLeft = Offset(charX, curOffsetY)
+                                    )
+                                }
+                                if (nextAlpha > 0.01f && curDigit != nextDigit) {
+                                    drawText(
+                                        textLayoutResult = nextLayout,
+                                        color = color.copy(alpha = color.alpha * nextAlpha),
+                                        topLeft = Offset(charX, nextOffsetY)
+                                    )
+                                }
+                            }
+                        }
+                        else -> {
+                            if (oldChar != null) {
+                                val oldLayoutChar = charLayouts[oldChar]
+                                if (oldLayoutChar != null && p < 0.99f) {
+                                    drawText(
+                                        textLayoutResult = oldLayoutChar,
+                                        color = color.copy(alpha = color.alpha * (1f - p)),
+                                        topLeft = Offset(charX, baseY - dir * p * stepY * 0.55f)
+                                    )
+                                }
+                            }
+                            if (newChar != null) {
+                                val newLayoutChar = charLayouts[newChar]
+                                if (newLayoutChar != null && p > 0.01f) {
+                                    drawText(
+                                        textLayoutResult = newLayoutChar,
+                                        color = color.copy(alpha = color.alpha * p),
+                                        topLeft = Offset(charX, baseY + dir * (1f - p) * stepY * 0.55f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
