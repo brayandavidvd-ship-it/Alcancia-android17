@@ -811,7 +811,9 @@ fun AjustesIaAhorrosScreen(
                             interactionSource = testConnInteraction,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = palette.brand,
-                                contentColor = palette.onBrand
+                                contentColor = palette.onBrand,
+                                disabledContainerColor = palette.brand,
+                                disabledContentColor = palette.onBrand
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -822,7 +824,7 @@ fun AjustesIaAhorrosScreen(
                             if (isTestingCloudConnection) {
                                 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                                 LoadingIndicator(
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(24.dp),
                                     color = palette.onBrand
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))

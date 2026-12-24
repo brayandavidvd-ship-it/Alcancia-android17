@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -90,6 +91,14 @@ private fun expressiveShapeList(): List<RoundedPolygon> = listOf(
  * Deterministic shape index (0..3) derived strictly from [goalId].
  */
 fun goalShapeIndexForId(goalId: Long): Int = ((goalId % 4L + 4L) % 4L).toInt()
+
+private fun wcagContrastRatio(c1: Color, c2: Color): Float {
+    val l1 = c1.luminance()
+    val l2 = c2.luminance()
+    val lighter = maxOf(l1, l2)
+    val darker = minOf(l1, l2)
+    return (lighter + 0.05f) / (darker + 0.05f)
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun buildShapeMorphs(): List<Morph> {
@@ -266,6 +275,36 @@ fun GoalShapeProgress(
         )
     }
 
+    val colorScheme = MaterialTheme.colorScheme
+    val effectiveUnfilledTextColor = remember(
+        unfilledTextColor,
+        trackColor,
+        colorScheme.background,
+        colorScheme.onBackground
+    ) {
+        if (wcagContrastRatio(unfilledTextColor, trackColor) >= 4.5f) {
+            unfilledTextColor
+        } else {
+            val bgRatio = wcagContrastRatio(colorScheme.background, trackColor)
+            val onBgRatio = wcagContrastRatio(colorScheme.onBackground, trackColor)
+            if (bgRatio >= onBgRatio) colorScheme.background else colorScheme.onBackground
+        }
+    }
+    val effectiveFilledTextColor = remember(
+        filledTextColor,
+        fillColor,
+        colorScheme.background,
+        colorScheme.onBackground
+    ) {
+        if (wcagContrastRatio(filledTextColor, fillColor) >= 4.5f) {
+            filledTextColor
+        } else {
+            val bgRatio = wcagContrastRatio(colorScheme.background, fillColor)
+            val onBgRatio = wcagContrastRatio(colorScheme.onBackground, fillColor)
+            if (bgRatio >= onBgRatio) colorScheme.background else colorScheme.onBackground
+        }
+    }
+
     Box(
         modifier = modifier
             .size(size)
@@ -320,7 +359,7 @@ fun GoalShapeProgress(
                 ) {
                     drawText(
                         textLayoutResult = textLayout,
-                        color = unfilledTextColor,
+                        color = effectiveUnfilledTextColor,
                         topLeft = textTopLeft
                     )
                 }
@@ -336,7 +375,7 @@ fun GoalShapeProgress(
                 ) {
                     drawText(
                         textLayoutResult = textLayout,
-                        color = filledTextColor,
+                        color = effectiveFilledTextColor,
                         topLeft = textTopLeft
                     )
                 }
@@ -358,6 +397,7 @@ fun InteractiveEmptyShape(
     modifier: Modifier = Modifier,
     initialShapeIndex: Int = 0,
     size: Dp = 68.dp,
+    touchTargetSize: Dp = size,
     content: @Composable () -> Unit = {}
 ) {
     val haptics = LocalAlcanciaHaptics.current
@@ -414,9 +454,10 @@ fun InteractiveEmptyShape(
         }
     }
 
+    val outerSize = if (touchTargetSize > size) touchTargetSize else size
     Box(
         modifier = modifier
-            .size(size)
+            .size(outerSize)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -451,7 +492,7 @@ fun InteractiveEmptyShape(
     ) {
         Canvas(
             modifier = Modifier
-                .fillMaxSize()
+                .size(size)
                 .graphicsLayer {
                     val s = pressScale.value
                     scaleX = s

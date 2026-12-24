@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -130,7 +131,7 @@ import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.IconGesture
-import com.example.ui.components.StaticExpressiveShape
+import com.example.ui.components.InteractiveEmptyShape
 import com.example.ui.components.iconGesture
 import com.example.ui.model.ActionStatus
 import com.example.ui.model.ChatActionProposal
@@ -340,10 +341,12 @@ fun AssistantChatScreen(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.CenterStart
             ) {
-                StaticExpressiveShape(
-                    shapeIndex = 2,
-                    color = palette.accent.copy(alpha = 0.14f),
-                    size = 40.dp
+                InteractiveEmptyShape(
+                    initialShapeIndex = 2,
+                    containerColor = palette.accent.copy(alpha = 0.14f),
+                    size = 40.dp,
+                    touchTargetSize = 48.dp,
+                    modifier = Modifier.offset(x = (-4).dp)
                 )
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp)

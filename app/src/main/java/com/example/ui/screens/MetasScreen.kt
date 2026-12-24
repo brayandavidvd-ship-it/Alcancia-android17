@@ -124,7 +124,6 @@ import com.example.ui.components.GoalShapeBadge
 import com.example.ui.components.GoalShapeProgress
 import com.example.ui.components.IconGesture
 import com.example.ui.components.InteractiveEmptyShape
-import com.example.ui.components.StaticExpressiveShape
 import com.example.ui.components.contrastingSchemeContentColor
 import com.example.ui.components.expressivePress
 import com.example.ui.components.iconGesture
@@ -292,13 +291,15 @@ fun MetasScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.offset(x = (-4).dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            StaticExpressiveShape(
-                                shapeIndex = 0,
-                                color = palette.s3,
-                                size = 40.dp
+                            InteractiveEmptyShape(
+                                initialShapeIndex = 0,
+                                containerColor = palette.s3,
+                                size = 40.dp,
+                                touchTargetSize = 48.dp
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Flag,

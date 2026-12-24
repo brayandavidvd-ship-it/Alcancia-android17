@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -112,7 +113,6 @@ import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.IconGesture
 import com.example.ui.components.InteractiveEmptyShape
 import com.example.ui.components.RegisterShoppingExpenseSheet
-import com.example.ui.components.StaticExpressiveShape
 import com.example.ui.components.iconGesture
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
@@ -218,13 +218,16 @@ fun ComprasScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .offset(x = (-4).dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            StaticExpressiveShape(
-                                shapeIndex = 1,
-                                color = palette.s2,
-                                size = 40.dp
+                            InteractiveEmptyShape(
+                                initialShapeIndex = 1,
+                                containerColor = palette.s2,
+                                size = 40.dp,
+                                touchTargetSize = 48.dp
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ShoppingCart,
@@ -233,7 +236,7 @@ fun ComprasScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.shopping_title),
                                 fontSize = 26.sp,

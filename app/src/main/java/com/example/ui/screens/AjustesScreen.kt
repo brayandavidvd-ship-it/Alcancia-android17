@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -95,7 +96,7 @@ import com.example.data.model.AppSettingsEntity
 import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.IconGesture
-import com.example.ui.components.StaticExpressiveShape
+import com.example.ui.components.InteractiveEmptyShape
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.theme.LocalIsCompactDensity
@@ -414,13 +415,15 @@ fun AjustesScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp, bottom = 10.dp),
+                                .padding(top = 0.dp, bottom = 6.dp)
+                                .offset(x = (-4).dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            StaticExpressiveShape(
-                                shapeIndex = 3,
-                                color = palette.s2,
-                                size = 40.dp
+                            InteractiveEmptyShape(
+                                initialShapeIndex = 3,
+                                containerColor = palette.s2,
+                                size = 40.dp,
+                                touchTargetSize = 48.dp
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Settings,
@@ -429,7 +432,7 @@ fun AjustesScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.settings_title),
                                 fontSize = 26.sp,

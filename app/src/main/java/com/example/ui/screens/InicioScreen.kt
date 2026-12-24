@@ -102,6 +102,7 @@ import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.BalanceHeroSection
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.GoalShapeProgress
 import com.example.ui.components.IconGesture
 import com.example.ui.components.InteractiveEmptyShape
 import com.example.ui.components.YearStepperPill
@@ -578,9 +579,6 @@ fun InicioScreen(
 
             // 4.3 Fila de mosaicos (Row con altura intrínseca y mínimo 156.dp, separación 8.dp)
             item(key = "tiles_row") {
-                val density = LocalDensity.current
-                val strokeWidthPx = remember(density) { with(density) { 9.dp.toPx() } }
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -604,56 +602,23 @@ fun InicioScreen(
                             val targetProgress = if (targetAmt > 0.0) {
                                 (chosenGoal.savedAmount / targetAmt).toFloat().coerceIn(0f, 1f)
                             } else 0f
-                            val animatedProgress by animateFloatAsState(
-                                targetValue = targetProgress,
-                                animationSpec = spring(
-                                    dampingRatio = 0.72f,
-                                    stiffness = Spring.StiffnessLow
-                                ),
-                                label = "inicio_goal_ring_progress"
-                            )
 
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                Canvas(modifier = Modifier.size(88.dp)) {
-                                    val diameter = size.minDimension - strokeWidthPx
-                                    val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
-                                    val arcSize = Size(diameter, diameter)
-
-                                    // Pista completa en ringTrack (#1A2331 en oscuro)
-                                    drawArc(
-                                        color = palette.ringTrack,
-                                        startAngle = 0f,
-                                        sweepAngle = 360f,
-                                        useCenter = false,
-                                        topLeft = topLeft,
-                                        size = arcSize,
-                                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
-                                    )
-                                    // Progreso en color ahorro, inicio -90f
-                                    if (animatedProgress > 0f) {
-                                        drawArc(
-                                            color = palette.ahorro,
-                                            startAngle = -90f,
-                                            sweepAngle = 360f * animatedProgress,
-                                            useCenter = false,
-                                            topLeft = topLeft,
-                                            size = arcSize,
-                                            style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                Text(
-                                    text = "${(targetProgress * 100).toInt()}%",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = palette.ahorro
+                                GoalShapeProgress(
+                                    goalId = chosenGoal.goal.id,
+                                    progress = targetProgress,
+                                    size = 88.dp,
+                                    percentageFontSize = 16.sp,
+                                    trackColor = palette.ringTrack,
+                                    fillColor = palette.ahorro,
+                                    unfilledTextColor = palette.t1,
+                                    filledTextColor = palette.bg
                                 )
+
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = stringResource(R.string.inicio_goal_fmt, chosenGoal.goal.name),
                                     fontSize = 11.sp,
