@@ -1057,7 +1057,7 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     fun setHapticLevel(level: String) {
         viewModelScope.launch {
             settingsRepository.setHapticLevel(level)
-            vibrateDevice(level)
+            vibrateDevice(level, ignoreSetting = true)
         }
     }
 
@@ -2447,13 +2447,15 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                 _isMovementsGridView.value = prefs.getBoolean("movements_grid_view", false)
                 _isCategoriesGridView.value = prefs.getBoolean("categories_grid_view", false)
                 _isGoalsGridView.value = prefs.getBoolean("goals_grid_view", false)
+                _reminderCustomMessage.value = com.example.util.ReminderHelper.getReminderMessage(getApplication<Application>())
                 vibrateDevice()
             }
             onResult(success)
         }
     }
 
-    fun vibrateDevice(customIntensity: String? = null) {
+    fun vibrateDevice(customIntensity: String? = null, ignoreSetting: Boolean = false) {
+        if (!ignoreSetting && settingsState.value.hapticLevel == "OFF") return
         val level = customIntensity ?: settingsState.value.hapticLevel
         if (level == "OFF") return
 

@@ -10,6 +10,7 @@ import com.example.data.model.GoalEntity
 import com.example.data.model.ShoppingItemEntity
 import com.example.data.model.ShoppingListEntity
 import com.example.data.model.TransactionEntity
+import com.example.util.ReminderHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -37,7 +38,8 @@ data class BackupData(
     val settings: AppSettingsEntity?,
     val movementsGridView: Boolean,
     val categoriesGridView: Boolean,
-    val goalsGridView: Boolean
+    val goalsGridView: Boolean,
+    val reminderCustomMessage: String? = null
 )
 
 class BackupManager(
@@ -82,6 +84,10 @@ class BackupManager(
             put("cloudAiModel", settings.cloudAiModel)
             put("movementsGridView", prefs.getBoolean("movements_grid_view", false))
             put("goalsGridView", prefs.getBoolean("goals_grid_view", false))
+            val currentReminderMessage = ReminderHelper.getReminderMessage(context)
+            if (currentReminderMessage != ReminderHelper.DEFAULT_REMINDER_MESSAGE) {
+                put("reminderCustomMessage", currentReminderMessage)
+            }
         }
         root.put("settings", settingsObj)
 
@@ -110,6 +116,9 @@ class BackupManager(
             val txObj = JSONObject().apply {
                 put("type", tx.type)
                 put("amount", tx.amount)
+                put("categoryId", tx.categoryId)
+                put("categoryName", tx.categoryName)
+                put("categoryEmoji", tx.categoryEmoji)
                 put("note", tx.note)
                 put("dateMillis", tx.dateMillis)
                 put("repeatInterval", tx.repeatInterval)
@@ -205,6 +214,7 @@ class BackupManager(
             var movementsGrid = false
             var categoriesGrid = false
             var goalsGrid = false
+            var reminderCustomMessage: String? = null
             if (root.has("settings")) {
                 val sObj = root.getJSONObject("settings")
                 settings = AppSettingsEntity(
@@ -234,6 +244,12 @@ class BackupManager(
                 )
                 movementsGrid = sObj.optBoolean("movementsGridView", false)
                 goalsGrid = sObj.optBoolean("goalsGridView", false)
+                if (sObj.has("reminderCustomMessage") && !sObj.isNull("reminderCustomMessage")) {
+                    val msg = sObj.optString("reminderCustomMessage", "").trim()
+                    if (msg.isNotBlank() && msg != ReminderHelper.DEFAULT_REMINDER_MESSAGE) {
+                        reminderCustomMessage = msg
+                    }
+                }
             }
 
             // Legacy "categories" array in older backups is silently ignored
@@ -274,9 +290,9 @@ class BackupManager(
                         TransactionEntity(
                             type = o.optString("type", "EXPENSE"),
                             amount = o.optDouble("amount", 0.0),
-                            categoryId = "",
-                            categoryName = "",
-                            categoryEmoji = "",
+                            categoryId = o.optString("categoryId", ""),
+                            categoryName = o.optString("categoryName", ""),
+                            categoryEmoji = o.optString("categoryEmoji", ""),
                             note = o.optString("note", ""),
                             dateMillis = o.optLong("dateMillis", System.currentTimeMillis()),
                             repeatInterval = o.optString("repeatInterval", "NONE"),
@@ -332,7 +348,8 @@ class BackupManager(
                 settings = settings,
                 movementsGridView = movementsGrid,
                 categoriesGridView = categoriesGrid,
-                goalsGridView = goalsGrid
+                goalsGridView = goalsGrid,
+                reminderCustomMessage = reminderCustomMessage
             )
 
             Result.success(
@@ -455,6 +472,13 @@ class BackupManager(
                     .putBoolean("movements_grid_view", data.movementsGridView)
                     .putBoolean("goals_grid_view", data.goalsGridView)
                     .apply()
+            }
+
+            if (!data.reminderCustomMessage.isNullOrBlank()) {
+                val currentReminderMessage = ReminderHelper.getReminderMessage(context)
+                if (currentReminderMessage == ReminderHelper.DEFAULT_REMINDER_MESSAGE) {
+                    ReminderHelper.setReminderMessage(context, data.reminderCustomMessage)
+                }
             }
 
             recordBackupTimestamp()
