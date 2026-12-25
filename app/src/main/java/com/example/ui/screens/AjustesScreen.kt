@@ -99,6 +99,7 @@ import com.example.ui.components.IconGesture
 import com.example.ui.components.InteractiveEmptyShape
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
+import com.example.ui.theme.ColorblindSavingsColor
 import com.example.ui.theme.LocalIsCompactDensity
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.ui.viewmodel.AppTab
@@ -151,7 +152,8 @@ fun resolveInicioPalette(settings: AppSettingsEntity): InicioPalette.Colors {
     return if (settings.isColorblindPreset) {
         rawPalette.copy(
             ingreso = ColorblindIncomeColor,
-            gasto = ColorblindExpenseColor
+            gasto = ColorblindExpenseColor,
+            ahorro = ColorblindSavingsColor
         )
     } else {
         rawPalette

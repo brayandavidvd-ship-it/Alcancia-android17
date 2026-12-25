@@ -176,7 +176,7 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
             return@withContext Result.failure(Exception("Clave de API inválida o no configurada."))
         }
         val cleanModel = normalizeModel(model)
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=${apiKey.trim()}"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
 
         val bodyJson = JSONObject().apply {
             val contents = JSONArray().apply {
@@ -192,6 +192,7 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
 
         val request = Request.Builder()
             .url(url)
+            .addHeader("x-goog-api-key", apiKey.trim())
             .post(bodyJson.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
@@ -252,7 +253,7 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
             return@withContext GeminiTurnResult.Error("Clave de API inválida o no configurada.")
         }
         val cleanModel = normalizeModel(model)
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=${apiKey.trim()}"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
 
         // System instructions (Enhanced for natural language comprehension & exact tool usage)
         val systemInstruction = JSONObject().apply {
@@ -306,6 +307,7 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
 
         val request = Request.Builder()
             .url(url)
+            .addHeader("x-goog-api-key", apiKey.trim())
             .post(requestJson.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
@@ -404,7 +406,7 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
             return@withContext GeminiTurnResult.Error("Clave de API inválida o no configurada.")
         }
         val cleanModel = normalizeModel(model)
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:streamGenerateContent?alt=sse&key=${apiKey.trim()}"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:streamGenerateContent?alt=sse"
 
         val systemInstruction = JSONObject().apply {
             put("parts", JSONArray().apply {
@@ -435,6 +437,7 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
         }
         val request = Request.Builder()
             .url(url)
+            .addHeader("x-goog-api-key", apiKey.trim())
             .addHeader("Accept", "text/event-stream")
             .post(requestJson.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()

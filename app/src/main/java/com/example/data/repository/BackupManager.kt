@@ -389,7 +389,7 @@ class BackupManager(
                         val mappedGoalId = if (tx.goalId != null && goalOldToNewId.containsKey(tx.goalId)) {
                             goalOldToNewId[tx.goalId]
                         } else {
-                            tx.goalId
+                            null
                         }
                         database.transactionDao().insertTransaction(tx.copy(id = 0L, goalId = mappedGoalId))
                     }
@@ -427,7 +427,7 @@ class BackupManager(
                             val mappedGoalId = if (tx.goalId != null && goalOldToNewId.containsKey(tx.goalId)) {
                                 goalOldToNewId[tx.goalId]
                             } else {
-                                tx.goalId
+                                null
                             }
                             database.transactionDao().insertTransaction(tx.copy(id = 0L, goalId = mappedGoalId))
                         }
