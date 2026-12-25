@@ -46,11 +46,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +61,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.repository.SettingsRepository
 import com.example.data.security.AppPreferences
@@ -117,7 +118,13 @@ class MainActivity : ComponentActivity() {
 
             // Lock state: require authentication if fingerprint or PIN is enabled
             val isSecurityEnabled = settings.isFingerprintEnabled || (settings.isPinEnabled && settings.pinCode.isNotEmpty())
-            var isUnlocked by remember { mutableStateOf(!isSecurityEnabled) }
+            val isUnlockedState by viewModel.isUnlocked.collectAsStateWithLifecycle()
+            val isRelocked by viewModel.isRelocked.collectAsStateWithLifecycle()
+            val isUnlocked = isUnlockedState ?: !isSecurityEnabled
+
+            LaunchedEffect(Unit) {
+                viewModel.initUnlockedIfNeeded(!isSecurityEnabled)
+            }
 
             CompositionLocalProvider(
                 LocalContext provides localizedContext,
@@ -128,50 +135,90 @@ class MainActivity : ComponentActivity() {
                 AlcanciaTheme(settings = settings) {
                     val palette = resolveInicioPalette(settings)
 
-                if (isSecurityEnabled && !isUnlocked) {
-                    AppLockScreen(
-                        settings = settings,
-                        viewModel = viewModel,
-                        onUnlock = { isUnlocked = true }
-                    )
-                } else if (isAssistantChatOpen) {
-                    AssistantChatScreen(
-                        viewModel = viewModel,
-                        onDismiss = { viewModel.closeAssistantChat() }
-                    )
-                } else {
-                    // If on secondary tab, back press returns to Inicio
-                    BackHandler(enabled = currentTab != AppTab.INICIO) {
-                        viewModel.selectTab(AppTab.INICIO)
-                    }
+                    if (isSecurityEnabled && !isUnlocked) {
+                        AppLockScreen(
+                            settings = settings,
+                            viewModel = viewModel,
+                            onUnlock = { viewModel.setUnlocked(true) }
+                        )
+                    } else {
+                        if (isAssistantChatOpen) {
+                            AssistantChatScreen(
+                                viewModel = viewModel,
+                                onDismiss = { viewModel.closeAssistantChat() }
+                            )
+                        } else {
+                            // If on secondary tab, back press returns to Inicio
+                            BackHandler(enabled = currentTab != AppTab.INICIO) {
+                                viewModel.selectTab(AppTab.INICIO)
+                            }
 
-                    // Floating layout: screen content extends completely to the bottom edge-to-edge
-                    // and the capsule floats cleanly on top with NO background behind it
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(palette.bg)
-                    ) {
-                        when (currentTab) {
-                            AppTab.INICIO -> InicioScreen(viewModel = viewModel)
-                            AppTab.METAS -> MetasScreen(viewModel = viewModel)
-                            AppTab.COMPRAS -> ComprasScreen(viewModel = viewModel)
-                            AppTab.AJUSTES -> AjustesScreen(viewModel = viewModel)
+                            // Floating layout: screen content extends completely to the bottom edge-to-edge
+                            // and the capsule floats cleanly on top with NO background behind it
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(palette.bg)
+                            ) {
+                                when (currentTab) {
+                                    AppTab.INICIO -> InicioScreen(viewModel = viewModel)
+                                    AppTab.METAS -> MetasScreen(viewModel = viewModel)
+                                    AppTab.COMPRAS -> ComprasScreen(viewModel = viewModel)
+                                    AppTab.AJUSTES -> AjustesScreen(viewModel = viewModel)
+                                }
+
+                                // Floating bottom navigation capsule overlay
+                                AlcanciaBottomNavigation(
+                                    currentTab = currentTab,
+                                    palette = palette,
+                                    onTabSelected = { viewModel.selectTab(it) },
+                                    onTabRetapped = { viewModel.onTabTapped(it) },
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                )
+                            }
                         }
 
-                        // Floating bottom navigation capsule overlay
-                        AlcanciaBottomNavigation(
-                            currentTab = currentTab,
-                            palette = palette,
-                            onTabSelected = { viewModel.selectTab(it) },
-                            onTabRetapped = { viewModel.onTabTapped(it) },
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
+                        if (isSecurityEnabled && isRelocked) {
+                            Dialog(
+                                onDismissRequest = {},
+                                properties = DialogProperties(
+                                    dismissOnBackPress = false,
+                                    dismissOnClickOutside = false,
+                                    usePlatformDefaultWidth = false,
+                                    decorFitsSystemWindows = false
+                                )
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalContext provides localizedContext,
+                                    LocalConfiguration provides localizedContext.resources.configuration
+                                ) {
+                                    AppLockScreen(
+                                        settings = settings,
+                                        viewModel = viewModel,
+                                        onUnlock = { viewModel.clearRelock() }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
-            }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val cachedSettings = SettingsRepository.getCachedSettings(applicationContext)
+        val isSecurityEnabled = cachedSettings.isFingerprintEnabled ||
+            (cachedSettings.isPinEnabled && cachedSettings.pinCode.isNotEmpty())
+        viewModel.onAppStarted(isSecurityEnabled)
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) {
+            viewModel.onAppStopped()
+        }
+        super.onStop()
     }
 }
 

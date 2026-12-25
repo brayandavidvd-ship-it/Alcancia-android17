@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -122,6 +123,46 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshLastBackupDate() {
         _lastBackupDate.value = backupManager.getLastBackupFormatted()
+    }
+
+    // In-memory lock/relock state (not persisted to disk)
+    private val _isUnlocked = MutableStateFlow<Boolean?>(null)
+    val isUnlocked: StateFlow<Boolean?> = _isUnlocked.asStateFlow()
+
+    private val _isRelocked = MutableStateFlow(false)
+    val isRelocked: StateFlow<Boolean> = _isRelocked.asStateFlow()
+
+    private var lastStopElapsedRealtime: Long? = null
+
+    fun initUnlockedIfNeeded(initialUnlocked: Boolean) {
+        if (_isUnlocked.value == null) {
+            _isUnlocked.value = initialUnlocked
+        }
+    }
+
+    fun setUnlocked(unlocked: Boolean) {
+        _isUnlocked.value = unlocked
+    }
+
+    fun clearRelock() {
+        _isRelocked.value = false
+    }
+
+    fun onAppStopped() {
+        lastStopElapsedRealtime = SystemClock.elapsedRealtime()
+    }
+
+    fun onAppStarted(isSecurityEnabled: Boolean) {
+        val stoppedAt = lastStopElapsedRealtime
+        lastStopElapsedRealtime = null
+        if (
+            stoppedAt != null &&
+            isSecurityEnabled &&
+            _isUnlocked.value == true &&
+            (SystemClock.elapsedRealtime() - stoppedAt) >= 60_000L
+        ) {
+            _isRelocked.value = true
+        }
     }
 
     // 4 Bottom navigation tabs
