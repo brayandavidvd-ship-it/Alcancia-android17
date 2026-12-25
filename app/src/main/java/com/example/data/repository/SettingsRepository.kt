@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.data.db.SettingsDao
 import com.example.data.model.AppSettingsEntity
+import com.example.util.PinHasher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 class SettingsRepository(
     private val settingsDao: SettingsDao,
@@ -227,7 +230,20 @@ class SettingsRepository(
 
     suspend fun setPinSecurity(enabled: Boolean, pinCode: String = "") {
         val current = getSettingsSync()
-        updateSettings(current.copy(isPinEnabled = enabled, pinCode = pinCode))
+        val isNewPlainPin = PinHasher.isLegacyPlainPin(pinCode)
+        val valueToStore = if (isNewPlainPin) {
+            withContext(Dispatchers.Default) { PinHasher.hashPin(pinCode) }
+        } else {
+            pinCode
+        }
+        updateSettings(current.copy(isPinEnabled = enabled, pinCode = valueToStore))
+        if (enabled && isNewPlainPin) {
+            context.getSharedPreferences("alcancia_lock_state", Context.MODE_PRIVATE)
+                .edit()
+                .putInt("failed_attempts", 0)
+                .putLong("lockout_until_ms", 0L)
+                .apply()
+        }
     }
 
     // Reminders

@@ -454,6 +454,7 @@
     <string name="lock_fp_desc">Fingerprint</string>
     <string name="lock_err_wrong_pin_fp">Wrong PIN. Use your registered fingerprint.</string>
     <string name="lock_err_wrong_pin">Wrong PIN. Please try again.</string>
+    <string name="lock_err_too_many_attempts">Too many attempts. Wait %1$d s to try again.</string>
     <string name="lock_err_mismatch">PIN codes do not match. Try again.</string>
     <string name="lock_retry_fp_desc">Retry fingerprint</string>
     <string name="lock_retry_fp_label">Tap to retry fingerprint</string>

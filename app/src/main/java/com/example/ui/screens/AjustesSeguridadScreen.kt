@@ -398,7 +398,7 @@ fun AjustesSeguridadScreen(
                                             deviceHasSecurity = false
                                             return@Switch
                                         }
-                                        if (settings.pinCode.length == 4) {
+                                        if (settings.pinCode.isNotEmpty()) {
                                             viewModel.setPinSecurity(true, settings.pinCode)
                                             scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.security_pin_enabled)) }
                                         } else {

@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,6 +68,8 @@ import com.example.data.model.AppSettingsEntity
 import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.expressivePress
 import com.example.ui.viewmodel.AlcanciaViewModel
+import com.example.util.PinHasher
+import kotlinx.coroutines.delay
 
 private enum class LockScreenMode {
     VERIFY_PIN,
@@ -82,11 +85,77 @@ fun AppLockScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lockPrefs = remember(context) {
+        context.getSharedPreferences("alcancia_lock_state", Context.MODE_PRIVATE)
+    }
+    val maxAttemptsBeforeLockout = 5
+    val lockoutDurationMs = 30_000L
+
     var lockMode by remember { mutableStateOf(LockScreenMode.VERIFY_PIN) }
     var pinEntered by remember { mutableStateOf("") }
     var newPinDraft by remember { mutableStateOf("") }
-    var failedPinAttempts by remember { mutableIntStateOf(0) }
+    var failedPinAttempts by remember(lockPrefs) {
+        mutableIntStateOf(lockPrefs.getInt("failed_attempts", 0))
+    }
+    var lockoutUntilMs by remember(lockPrefs) {
+        val savedUntil = lockPrefs.getLong("lockout_until_ms", 0L)
+        val now = System.currentTimeMillis()
+        val adjusted = when {
+            savedUntil <= now -> {
+                if (savedUntil != 0L) {
+                    lockPrefs.edit().putLong("lockout_until_ms", 0L).apply()
+                }
+                0L
+            }
+            savedUntil - now > lockoutDurationMs -> {
+                val capped = now + lockoutDurationMs
+                lockPrefs.edit().putLong("lockout_until_ms", capped).apply()
+                capped
+            }
+            else -> savedUntil
+        }
+        mutableLongStateOf(adjusted)
+    }
+    var lockoutRemainingSeconds by remember(lockPrefs) {
+        val rem = (lockoutUntilMs - System.currentTimeMillis()).coerceIn(0L, lockoutDurationMs)
+        mutableIntStateOf(if (rem > 0L) ((rem + 999L) / 1000L).toInt() else 0)
+    }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val isLockedOut = lockMode == LockScreenMode.VERIFY_PIN && lockoutRemainingSeconds > 0
+
+    fun resetLockState() {
+        failedPinAttempts = 0
+        lockoutUntilMs = 0L
+        lockoutRemainingSeconds = 0
+        lockPrefs.edit()
+            .putInt("failed_attempts", 0)
+            .putLong("lockout_until_ms", 0L)
+            .apply()
+    }
+
+    LaunchedEffect(lockoutUntilMs) {
+        if (lockoutUntilMs <= 0L) {
+            lockoutRemainingSeconds = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            val nowMs = System.currentTimeMillis()
+            var diff = lockoutUntilMs - nowMs
+            if (diff > lockoutDurationMs) {
+                lockoutUntilMs = nowMs + lockoutDurationMs
+                lockPrefs.edit().putLong("lockout_until_ms", lockoutUntilMs).apply()
+                diff = lockoutDurationMs
+            }
+            if (diff <= 0L) {
+                lockoutRemainingSeconds = 0
+                lockoutUntilMs = 0L
+                lockPrefs.edit().putLong("lockout_until_ms", 0L).apply()
+                break
+            }
+            lockoutRemainingSeconds = ((diff + 999L) / 1000L).toInt().coerceIn(1, 30)
+            delay(250L)
+        }
+    }
 
     // Legacy device credential fallback for API 24-29 PIN reset
     val confirmCredentialLauncher = rememberLauncherForActivityResult(
@@ -120,6 +189,7 @@ fun AppLockScreen(
                         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
                             super.onAuthenticationSucceeded(result)
                             viewModel.vibrateDevice("MEDIUM")
+                            resetLockState()
                             onUnlock()
                         }
 
@@ -289,9 +359,15 @@ fun AppLockScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                if (errorMessage != null) {
+                val displayErrorMessage = if (isLockedOut) {
+                    stringResource(R.string.lock_err_too_many_attempts, lockoutRemainingSeconds)
+                } else {
+                    errorMessage
+                }
+
+                if (displayErrorMessage != null) {
                     Text(
-                        text = errorMessage!!,
+                        text = displayErrorMessage,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
@@ -372,7 +448,7 @@ fun AppLockScreen(
                                 "DEL" -> {
                                     KeypadIconButton(
                                         onClick = {
-                                            if (pinEntered.isNotEmpty()) {
+                                            if (!isLockedOut && pinEntered.isNotEmpty()) {
                                                 pinEntered = pinEntered.dropLast(1)
                                                 errorMessage = null
                                                 viewModel.vibrateDevice("LOW")
@@ -391,7 +467,7 @@ fun AppLockScreen(
                                     KeypadDigitButton(
                                         digit = key,
                                         onClick = {
-                                            if (pinEntered.length < 4) {
+                                            if (!isLockedOut && pinEntered.length < 4) {
                                                 val newPin = pinEntered + key
                                                 pinEntered = newPin
                                                 viewModel.vibrateDevice("LOW")
@@ -399,13 +475,26 @@ fun AppLockScreen(
                                                 if (newPin.length == 4) {
                                                     when (lockMode) {
                                                         LockScreenMode.VERIFY_PIN -> {
-                                                            if (newPin == settings.pinCode) {
+                                                            if (PinHasher.verify(newPin, settings.pinCode)) {
                                                                 viewModel.vibrateDevice("MEDIUM")
-                                                                failedPinAttempts = 0
+                                                                resetLockState()
                                                                 onUnlock()
                                                             } else {
                                                                 viewModel.vibrateDevice("HIGH")
                                                                 failedPinAttempts += 1
+                                                                if (failedPinAttempts % maxAttemptsBeforeLockout == 0) {
+                                                                    val until = System.currentTimeMillis() + lockoutDurationMs
+                                                                    lockoutUntilMs = until
+                                                                    lockoutRemainingSeconds = 30
+                                                                    lockPrefs.edit()
+                                                                        .putInt("failed_attempts", failedPinAttempts)
+                                                                        .putLong("lockout_until_ms", until)
+                                                                        .apply()
+                                                                } else {
+                                                                    lockPrefs.edit()
+                                                                        .putInt("failed_attempts", failedPinAttempts)
+                                                                        .apply()
+                                                                }
                                                                 errorMessage = context.getString(
                                                                     if (failedPinAttempts >= 3 && settings.isFingerprintEnabled) {
                                                                         R.string.lock_err_wrong_pin_fp
@@ -426,7 +515,7 @@ fun AppLockScreen(
                                                             if (newPin == newPinDraft) {
                                                                 viewModel.vibrateDevice("MEDIUM")
                                                                 viewModel.setPinSecurity(true, newPin)
-                                                                failedPinAttempts = 0
+                                                                resetLockState()
                                                                 onUnlock()
                                                             } else {
                                                                 viewModel.vibrateDevice("HIGH")

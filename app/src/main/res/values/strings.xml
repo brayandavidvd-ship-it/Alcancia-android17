@@ -454,6 +454,7 @@
     <string name="lock_fp_desc">Huella digital</string>
     <string name="lock_err_wrong_pin_fp">PIN incorrecto. Usa tu huella digital registrada.</string>
     <string name="lock_err_wrong_pin">PIN incorrecto. Inténtalo de nuevo.</string>
+    <string name="lock_err_too_many_attempts">Demasiados intentos. Espera %1$d s para volver a intentar.</string>
     <string name="lock_err_mismatch">Los códigos PIN no coinciden. Intenta de nuevo.</string>
     <string name="lock_retry_fp_desc">Reintentar huella digital</string>
     <string name="lock_retry_fp_label">Toca para reintentar huella</string>

@@ -2674,6 +2674,17 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                 settingsRepository.setDynamicColors(true)
                 prefs.edit().putBoolean("material_you_default_migrated_v1", true).apply()
             }
+            val storedSettings = settingsRepository.getSettingsSync()
+            if (com.example.util.PinHasher.isLegacyPlainPin(storedSettings.pinCode)) {
+                try {
+                    val hashed = withContext(Dispatchers.Default) {
+                        com.example.util.PinHasher.hashPin(storedSettings.pinCode)
+                    }
+                    settingsRepository.setPinSecurity(storedSettings.isPinEnabled, hashed)
+                } catch (_: Exception) {
+                    // Never clear or log the existing PIN if migration fails
+                }
+            }
             generatePendingRecurringTransactions()
             val currentSettings = settingsState.value
             if (currentSettings.remindersEnabled) {
