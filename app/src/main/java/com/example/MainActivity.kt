@@ -13,11 +13,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -88,7 +90,9 @@ import com.example.ui.screens.InicioPalette
 import com.example.ui.screens.InicioScreen
 import com.example.ui.screens.MetasScreen
 import com.example.ui.screens.resolveInicioPalette
+import com.example.ui.components.ExpressiveMotion
 import com.example.ui.components.expressiveContrastTextColor
+import com.example.ui.components.expressivePress
 import com.example.ui.components.rememberSystemAnimationsEnabled
 import com.example.ui.theme.AlcanciaTheme
 import com.example.ui.viewmodel.AlcanciaViewModel
@@ -343,10 +347,7 @@ fun AlcanciaBottomNavigation(
                 val pillSpec = if (!animationsEnabled) {
                     snap<androidx.compose.ui.unit.Dp>()
                 } else {
-                    spring(
-                        dampingRatio = 0.62f,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
+                    ExpressiveMotion.SpatialDpDefault
                 }
                 val indicatorOffsetX by animateDpAsState(
                     targetValue = targetPillOffsetX,
@@ -358,6 +359,18 @@ fun AlcanciaBottomNavigation(
                     animationSpec = pillSpec,
                     label = "nav_pill_width"
                 )
+                val pillBounce = remember { Animatable(1f) }
+                LaunchedEffect(activeIndex, animationsEnabled) {
+                    if (!animationsEnabled) {
+                        pillBounce.snapTo(1f)
+                        return@LaunchedEffect
+                    }
+                    pillBounce.snapTo(0.92f)
+                    pillBounce.animateTo(
+                        targetValue = 1f,
+                        animationSpec = ExpressiveMotion.SpatialBouncy
+                    )
+                }
 
                 val pillColor = palette.brand
                 val activeContentColor = expressiveContrastTextColor(
@@ -370,6 +383,10 @@ fun AlcanciaBottomNavigation(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .offset(x = indicatorOffsetX)
+                        .graphicsLayer {
+                            scaleX = 1f + (1f - pillBounce.value) * 0.45f
+                            scaleY = pillBounce.value
+                        }
                         .size(width = indicatorWidth, height = indicatorHeight)
                         .clip(RoundedCornerShape(24.dp))
                         .background(pillColor)
@@ -392,14 +409,7 @@ fun AlcanciaBottomNavigation(
                         val isSelected = currentTab == tab
                         val tabWeight by animateFloatAsState(
                             targetValue = if (isSelected) activeWeight else inactiveWeight,
-                            animationSpec = if (!animationsEnabled) {
-                                snap()
-                            } else {
-                                spring(
-                                    dampingRatio = 0.68f,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            },
+                            animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialDefault,
                             label = "nav_tab_weight_$tag"
                         )
                         Box(
@@ -446,12 +456,13 @@ private fun BottomNavPillItem(
     modifier: Modifier = Modifier,
     animationsEnabled: Boolean = true
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     val tint by animateColorAsState(
         targetValue = if (selected) activeContentColor else inactiveContentColor,
         animationSpec = if (!animationsEnabled) {
             snap()
         } else {
-            spring(stiffness = Spring.StiffnessMediumLow)
+            spring(dampingRatio = 1f, stiffness = 420f)
         },
         label = "nav_icon_tint"
     )
@@ -459,9 +470,10 @@ private fun BottomNavPillItem(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .expressivePress(interactionSource, pressedScale = 0.90f)
             .clip(RoundedCornerShape(24.dp))
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             )

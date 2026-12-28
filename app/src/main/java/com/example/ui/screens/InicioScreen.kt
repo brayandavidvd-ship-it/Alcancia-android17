@@ -1,11 +1,23 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -77,11 +89,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -95,9 +107,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -108,19 +122,22 @@ import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.BalanceHeroSection
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.ExpressiveMotion
 import com.example.ui.components.GoalShapeProgress
 import com.example.ui.components.IconGesture
 import com.example.ui.components.InteractiveEmptyShape
 import com.example.ui.components.OneShotLiquidWave
+import com.example.ui.components.RollingCounterText
 import com.example.ui.components.YearStepperPill
+import com.example.ui.components.expressiveBump
 import com.example.ui.components.expressiveContrastTextColor
 import com.example.ui.components.expressivePress
+import com.example.ui.components.expressiveStaggeredEntrance
 import com.example.ui.components.iconGesture
 import com.example.ui.components.rememberSystemAnimationsEnabled
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.viewmodel.AlcanciaViewModel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.YearMonthSummary
@@ -418,6 +435,16 @@ fun InicioScreen(
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val listState = rememberLazyListState()
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val scope = rememberCoroutineScope()
+    var monthSlideDirection by remember { mutableIntStateOf(1) }
+    val movementsScrollTargetIndex = if (suggestedItems.isNotEmpty()) 5 else 4
+    val itemPlacementSpring = remember {
+        spring<IntOffset>(
+            dampingRatio = 0.72f,
+            stiffness = 300f
+        )
+    }
 
     Box(
         modifier = modifier
@@ -437,6 +464,7 @@ fun InicioScreen(
         ) {
             // 4.1 Encabezado expresivo (una sola fila, 48.dp)
             item(key = "header_row") {
+                val monthPillInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -466,6 +494,7 @@ fun InicioScreen(
                         ) {
                             AlcanciaIconButton(
                                 onClick = {
+                                    monthSlideDirection = -1
                                     alcanciaHaptics.tick()
                                     viewModel.previousMonth()
                                 },
@@ -485,8 +514,12 @@ fun InicioScreen(
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .expressivePress(monthPillInteraction, pressedScale = 0.92f)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .clickable {
+                                    .clickable(
+                                        interactionSource = monthPillInteraction,
+                                        indication = null
+                                    ) {
                                         alcanciaHaptics.tick()
                                         showMonthPickerSheet = true
                                     }
@@ -494,18 +527,39 @@ fun InicioScreen(
                                     .testTag("open_month_picker_btn"),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = monthText,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.t1,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                AnimatedContent(
+                                    targetState = monthText,
+                                    transitionSpec = {
+                                        if (!animationsEnabled) {
+                                            EnterTransition.None togetherWith ExitTransition.None
+                                        } else {
+                                            val dir = monthSlideDirection
+                                            (slideInVertically(
+                                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+                                                initialOffsetY = { (it * 0.65f * dir).toInt() }
+                                            ) + fadeIn(animationSpec = ExpressiveMotion.EffectsFast)) togetherWith
+                                                (slideOutVertically(
+                                                    animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
+                                                    targetOffsetY = { (-it * 0.65f * dir).toInt() }
+                                                ) + fadeOut(animationSpec = ExpressiveMotion.EffectsFast))
+                                        }
+                                    },
+                                    label = "month_label_slide"
+                                ) { animatedMonth ->
+                                    Text(
+                                        text = animatedMonth,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.t1,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
 
                             AlcanciaIconButton(
                                 onClick = {
+                                    monthSlideDirection = 1
                                     alcanciaHaptics.tick()
                                     viewModel.nextMonth()
                                 },
@@ -585,6 +639,7 @@ fun InicioScreen(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .padding(end = 2.dp, bottom = 2.dp)
+                                        .expressiveBump(summary.totalSavingsMonth, peakScale = 1.08f)
                                         .graphicsLayer {
                                             rotationZ = -6f
                                             translationY = 10.dp.toPx()
@@ -624,9 +679,11 @@ fun InicioScreen(
                 }
             }
 
-            // 4.3 Fila bento asimétrica (meta con onda líquida one-shot + Ingresos / Gastos tintados)
+            // 4.3 Fila bento asimétrica (meta con onda líquida one-shot + Ingresos / Gastos interactivos con RollingCounterText)
             item(key = "tiles_row") {
                 val goalInteraction = remember { MutableInteractionSource() }
+                val incomeInteraction = remember { MutableInteractionSource() }
+                val expenseInteraction = remember { MutableInteractionSource() }
                 val waveColor = MaterialTheme.colorScheme.tertiaryContainer.let {
                     if (it == palette.s1) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f) else it
                 }
@@ -638,13 +695,13 @@ fun InicioScreen(
                         .heightIn(min = 178.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Izquierda (weight 1.08f): tarjeta alta de meta con onda líquida inferior
+                    // Izquierda (weight 1.08f): tarjeta alta de meta con onda líquida spring + % animado
                     Box(
                         modifier = Modifier
                             .weight(1.08f)
                             .fillMaxHeight()
-                            .staggeredCascade(stepIndex = 0)
-                            .expressivePress(goalInteraction, pressedScale = 0.96f)
+                            .expressiveStaggeredEntrance(stepIndex = 0)
+                            .expressivePress(goalInteraction, pressedScale = 0.95f)
                             .clip(RoundedCornerShape(28.dp))
                             .background(palette.s1)
                             .clickable(
@@ -660,11 +717,20 @@ fun InicioScreen(
                             val targetProgress = if (targetAmt > 0.0) {
                                 (chosenGoal.savedAmount / targetAmt).toFloat().coerceIn(0f, 1f)
                             } else 0f
-                            val pct = (targetProgress * 100).toInt()
+                            val rawPct = (targetProgress * 100).toInt()
+                            val animatedPct by animateIntAsState(
+                                targetValue = rawPct,
+                                animationSpec = if (!animationsEnabled) {
+                                    snap()
+                                } else {
+                                    spring(dampingRatio = 0.82f, stiffness = 220f)
+                                },
+                                label = "goal_pct_spring"
+                            )
                             val savedNoDec = formatCurrencyNoDecimals(chosenGoal.savedAmount, settings.currencySymbol, appLanguage)
                             val targetNoDec = formatCurrencyNoDecimals(chosenGoal.goal.targetAmount, settings.currencySymbol, appLanguage)
 
-                            // Onda líquida one-shot en la parte inferior de la tarjeta
+                            // Onda líquida one-shot con física de resorte y burbujas en Canvas
                             OneShotLiquidWave(
                                 progress = targetProgress,
                                 color = if (targetProgress >= 1f) palette.ahorro else waveColor,
@@ -694,7 +760,7 @@ fun InicioScreen(
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = "$pct%",
+                                    text = "$animatedPct%",
                                     fontSize = 38.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = (-1).sp,
@@ -702,7 +768,8 @@ fun InicioScreen(
                                     maxLines = 1,
                                     style = MaterialTheme.typography.displaySmall.copy(
                                         fontFeatureSettings = "tnum"
-                                    )
+                                    ),
+                                    modifier = Modifier.expressiveBump(rawPct, peakScale = 1.08f)
                                 )
                                 Text(
                                     text = stringResource(R.string.inicio_progress_of_fmt, savedNoDec, targetNoDec),
@@ -739,7 +806,7 @@ fun InicioScreen(
                         }
                     }
 
-                    // Derecha (weight 1f): dos tarjetas tintadas apiladas con esquinas desiguales
+                    // Derecha (weight 1f): dos tarjetas tintadas interactivas con RollingCounterText y esquinas desiguales
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -748,15 +815,17 @@ fun InicioScreen(
                     ) {
                         val incomeText = CurrencyUtils.formatAmount(summary.totalIncome, settings.currencySymbol)
                         val incomeFontSize = when {
-                            incomeText.length <= 9 -> 24.sp
-                            incomeText.length <= 12 -> 19.sp
-                            else -> 15.sp
+                            incomeText.length <= 9 -> 24f
+                            incomeText.length <= 12 -> 19f
+                            else -> 15f
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .staggeredCascade(stepIndex = 1)
+                                .expressiveStaggeredEntrance(stepIndex = 1)
+                                .expressiveBump(summary.totalIncome, peakScale = 1.045f)
+                                .expressivePress(incomeInteraction, pressedScale = 0.95f)
                                 .clip(
                                     RoundedCornerShape(
                                         topStart = 28.dp,
@@ -766,6 +835,19 @@ fun InicioScreen(
                                     )
                                 )
                                 .background(palette.ingreso.copy(alpha = 0.14f))
+                                .clickable(
+                                    interactionSource = incomeInteraction,
+                                    indication = null
+                                ) {
+                                    alcanciaHaptics.tick()
+                                    scope.launch {
+                                        if (animationsEnabled) {
+                                            listState.animateScrollToItem(movementsScrollTargetIndex)
+                                        } else {
+                                            listState.scrollToItem(movementsScrollTargetIndex)
+                                        }
+                                    }
+                                }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
@@ -786,31 +868,36 @@ fun InicioScreen(
                                         maxLines = 1
                                     )
                                 }
-                                Text(
-                                    text = incomeText,
-                                    fontSize = incomeFontSize,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.ingreso,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    style = MaterialTheme.typography.titleLarge.copy(
+                                RollingCounterText(
+                                    formattedText = incomeText,
+                                    style = TextStyle(
+                                        fontSize = incomeFontSize.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Start,
                                         fontFeatureSettings = "tnum"
-                                    )
+                                    ),
+                                    color = palette.ingreso,
+                                    numericValue = summary.totalIncome,
+                                    animationsEnabled = animationsEnabled,
+                                    minFontSizeSp = 13f,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
 
                         val expenseText = CurrencyUtils.formatAmount(summary.totalExpense, settings.currencySymbol)
                         val expenseFontSize = when {
-                            expenseText.length <= 9 -> 24.sp
-                            expenseText.length <= 12 -> 19.sp
-                            else -> 15.sp
+                            expenseText.length <= 9 -> 24f
+                            expenseText.length <= 12 -> 19f
+                            else -> 15f
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .staggeredCascade(stepIndex = 2)
+                                .expressiveStaggeredEntrance(stepIndex = 2)
+                                .expressiveBump(summary.totalExpense, peakScale = 1.045f)
+                                .expressivePress(expenseInteraction, pressedScale = 0.95f)
                                 .clip(
                                     RoundedCornerShape(
                                         topStart = 16.dp,
@@ -820,6 +907,19 @@ fun InicioScreen(
                                     )
                                 )
                                 .background(palette.gasto.copy(alpha = 0.14f))
+                                .clickable(
+                                    interactionSource = expenseInteraction,
+                                    indication = null
+                                ) {
+                                    alcanciaHaptics.tick()
+                                    scope.launch {
+                                        if (animationsEnabled) {
+                                            listState.animateScrollToItem(movementsScrollTargetIndex)
+                                        } else {
+                                            listState.scrollToItem(movementsScrollTargetIndex)
+                                        }
+                                    }
+                                }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
@@ -840,16 +940,19 @@ fun InicioScreen(
                                         maxLines = 1
                                     )
                                 }
-                                Text(
-                                    text = expenseText,
-                                    fontSize = expenseFontSize,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.gasto,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    style = MaterialTheme.typography.titleLarge.copy(
+                                RollingCounterText(
+                                    formattedText = expenseText,
+                                    style = TextStyle(
+                                        fontSize = expenseFontSize.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Start,
                                         fontFeatureSettings = "tnum"
-                                    )
+                                    ),
+                                    color = palette.gasto,
+                                    numericValue = summary.totalExpense,
+                                    animationsEnabled = animationsEnabled,
+                                    minFontSizeSp = 13f,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
@@ -865,7 +968,7 @@ fun InicioScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 60.dp)
-                            .staggeredCascade(stepIndex = 3)
+                            .expressiveStaggeredEntrance(stepIndex = 3)
                             .testTag("offline_bar_inicio"),
                         shape = RoundedCornerShape(40.dp),
                         color = palette.s1,
@@ -911,16 +1014,30 @@ fun InicioScreen(
                 } else {
                     val voicePillLabel = if (appLanguage.startsWith("en", ignoreCase = true)) "Voice" else "Voz"
                     val voiceInteraction = remember { MutableInteractionSource() }
+                    val isAiPressed by aiBarInteraction.collectIsPressedAsState()
+                    val sparkleScale by animateFloatAsState(
+                        targetValue = if (isAiPressed && animationsEnabled) 1.28f else 1f,
+                        animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialBouncy,
+                        label = "ai_sparkle_scale"
+                    )
+                    val sparkleRotation by animateFloatAsState(
+                        targetValue = if (isAiPressed && animationsEnabled) 18f else 0f,
+                        animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialFast,
+                        label = "ai_sparkle_rotation"
+                    )
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 64.dp)
-                            .staggeredCascade(stepIndex = 3)
-                            .expressivePress(aiBarInteraction, pressedScale = 0.985f)
+                            .expressiveStaggeredEntrance(stepIndex = 3)
+                            .expressivePress(aiBarInteraction, pressedScale = 0.975f)
                             .testTag("ai_bar_inicio"),
                         shape = RoundedCornerShape(40.dp),
                         color = palette.bg,
-                        border = BorderStroke(1.5.dp, Brush.horizontalGradient(InicioPalette.AiGradient)),
+                        border = BorderStroke(
+                            width = if (isAiPressed && animationsEnabled) 2.2.dp else 1.5.dp,
+                            brush = Brush.horizontalGradient(InicioPalette.AiGradient)
+                        ),
                         interactionSource = aiBarInteraction,
                         onClick = { viewModel.openAssistantChat() }
                     ) {
@@ -939,7 +1056,13 @@ fun InicioScreen(
                                         imageVector = Icons.Default.AutoAwesome,
                                         contentDescription = stringResource(R.string.label_ai_assistant),
                                         tint = palette.accent,
-                                        modifier = Modifier.size(13.dp)
+                                        modifier = Modifier
+                                            .size(13.dp)
+                                            .graphicsLayer {
+                                                scaleX = sparkleScale
+                                                scaleY = sparkleScale
+                                                rotationZ = sparkleRotation
+                                            }
                                     )
                                     Text(
                                         text = stringResource(R.string.label_ai_assistant),
@@ -981,7 +1104,7 @@ fun InicioScreen(
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .expressivePress(voiceInteraction, pressedScale = 0.92f)
+                                    .expressivePress(voiceInteraction, pressedScale = 0.90f)
                                     .clip(RoundedCornerShape(24.dp))
                                     .background(MaterialTheme.colorScheme.tertiaryContainer)
                                     .clickable(
@@ -1025,7 +1148,9 @@ fun InicioScreen(
             if (suggestedItems.isNotEmpty()) {
                 item(key = "sugeridos_section") {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .expressiveStaggeredEntrance(stepIndex = 4),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
@@ -1040,10 +1165,16 @@ fun InicioScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             for (sug in suggestedItems) {
+                                val chipInteraction = remember { MutableInteractionSource() }
                                 Surface(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .expressivePress(chipInteraction, pressedScale = 0.92f),
                                     shape = CircleShape,
                                     color = palette.s2,
+                                    interactionSource = chipInteraction,
                                     onClick = {
+                                        alcanciaHaptics.tick()
                                         editingTransaction = null
                                         isEditFutureMode = false
                                         preselectedType = "EXPENSE"
@@ -1065,7 +1196,7 @@ fun InicioScreen(
                 }
             }
 
-            // 4.6 Movimientos: título y selector
+            // 4.6 Movimientos: título y selector animado Lista / Mosaico
             item(key = "movements_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1083,25 +1214,45 @@ fun InicioScreen(
                         onClick = { viewModel.toggleMovementsViewMode() },
                         visualSize = 40.dp
                     ) { iconModifier ->
-                        Icon(
-                            imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                            contentDescription = stringResource(
-                                if (isGridView) R.string.inicio_view_list else R.string.inicio_view_grid
-                            ),
-                            tint = palette.accent,
-                            modifier = iconModifier.size(22.dp)
-                        )
+                        AnimatedContent(
+                            targetState = isGridView,
+                            transitionSpec = {
+                                if (!animationsEnabled) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (scaleIn(initialScale = 0.72f, animationSpec = ExpressiveMotion.SpatialBouncy) +
+                                        fadeIn(animationSpec = ExpressiveMotion.EffectsFast)) togetherWith
+                                        (scaleOut(targetScale = 0.72f, animationSpec = ExpressiveMotion.EffectsFast) +
+                                            fadeOut(animationSpec = ExpressiveMotion.EffectsFast))
+                                }
+                            },
+                            label = "view_mode_icon_morph"
+                        ) { gridMode ->
+                            Icon(
+                                imageVector = if (gridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                                contentDescription = stringResource(
+                                    if (gridMode) R.string.inicio_view_list else R.string.inicio_view_grid
+                                ),
+                                tint = palette.accent,
+                                modifier = iconModifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // Estado vacío o lista/mosaico bento por día con entrada en cascada
+            // Estado vacío o lista/mosaico bento por día con animateItem() + entrada en cascada
             if (summary.groupedTransactions.isEmpty()) {
                 item(key = "empty_movements") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .staggeredCascade(stepIndex = 4)
+                            .animateItem(
+                                fadeInSpec = if (animationsEnabled) ExpressiveMotion.EffectsDefault else null,
+                                placementSpec = if (animationsEnabled) itemPlacementSpring else null,
+                                fadeOutSpec = if (animationsEnabled) ExpressiveMotion.EffectsFast else null
+                            )
+                            .expressiveStaggeredEntrance(stepIndex = 4)
                             .clip(RoundedCornerShape(28.dp))
                             .background(palette.s1)
                             .padding(32.dp),
@@ -1150,7 +1301,12 @@ fun InicioScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .staggeredCascade(stepIndex = groupStep),
+                                    .animateItem(
+                                        fadeInSpec = if (animationsEnabled) ExpressiveMotion.EffectsDefault else null,
+                                        placementSpec = if (animationsEnabled) itemPlacementSpring else null,
+                                        fadeOutSpec = if (animationsEnabled) ExpressiveMotion.EffectsFast else null
+                                    )
+                                    .expressiveStaggeredEntrance(stepIndex = groupStep),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
@@ -1316,7 +1472,13 @@ fun InicioScreen(
                         globalCardStep += 1
                         item(key = "day_group_list_${group.dateMillis}") {
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = if (animationsEnabled) ExpressiveMotion.EffectsDefault else null,
+                                        placementSpec = if (animationsEnabled) itemPlacementSpring else null,
+                                        fadeOutSpec = if (animationsEnabled) ExpressiveMotion.EffectsFast else null
+                                    ),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
@@ -1339,7 +1501,7 @@ fun InicioScreen(
                                         currencySymbol = settings.currencySymbol,
                                         palette = palette,
                                         shape = shape,
-                                        modifier = Modifier.staggeredCascade(stepIndex = groupStartStep + index),
+                                        modifier = Modifier.expressiveStaggeredEntrance(stepIndex = groupStartStep + index),
                                         onClick = { contextMenuTransaction = tx },
                                         onLongClick = {
                                             alcanciaHaptics.longPress()
@@ -1670,55 +1832,6 @@ fun InicioScreen(
     }
 }
 
-private fun Modifier.staggeredCascade(
-    stepIndex: Int
-): Modifier = composed {
-    val animationsEnabled = rememberSystemAnimationsEnabled()
-    if (!animationsEnabled) return@composed this
-
-    val clampedStep = stepIndex.coerceIn(0, 6)
-    val alpha = remember { Animatable(0f) }
-    val offsetY = remember { Animatable(24f) }
-    val scale = remember { Animatable(0.96f) }
-
-    LaunchedEffect(Unit) {
-        if (clampedStep > 0) {
-            delay(clampedStep * 60L)
-        }
-        launch {
-            alpha.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 220)
-            )
-        }
-        launch {
-            offsetY.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = 0.66f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
-        }
-        launch {
-            scale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.64f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
-        }
-    }
-
-    this.graphicsLayer {
-        this.alpha = alpha.value.coerceIn(0f, 1f)
-        translationY = offsetY.value
-        scaleX = scale.value
-        scaleY = scale.value
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun InicioListTransactionRow(
@@ -1773,12 +1886,16 @@ private fun InicioListTransactionRow(
         else -> ""
     }
 
+    val rowInteraction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .expressivePress(rowInteraction, pressedScale = 0.965f)
             .clip(shape)
             .background(palette.s1)
             .combinedClickable(
+                interactionSource = rowInteraction,
+                indication = androidx.compose.foundation.LocalIndication.current,
                 hapticFeedbackEnabled = false,
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -1902,11 +2019,15 @@ private fun InicioGridTransactionTile(
     }
     val title = if (rawNote.isNotBlank()) rawNote else defaultTitle
 
+    val tileInteraction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
+            .expressivePress(tileInteraction, pressedScale = 0.95f)
             .clip(shape)
             .background(tileSurface)
             .combinedClickable(
+                interactionSource = tileInteraction,
+                indication = androidx.compose.foundation.LocalIndication.current,
                 hapticFeedbackEnabled = false,
                 onClick = onClick,
                 onLongClick = onLongClick

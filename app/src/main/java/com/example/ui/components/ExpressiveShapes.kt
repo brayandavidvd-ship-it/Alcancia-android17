@@ -752,8 +752,9 @@ fun GoalCompletionCelebrationOverlay(
 
 /**
  * Bottom-anchored liquid fill wave that rises smoothly once to [progress] and performs
- * a single gentle damped ripple settling flat. Drawn strictly in Canvas without
- * recomposing per frame, and snaps directly to final level when system animations are disabled.
+ * a spring-damped horizontal ripple with a subtle crest sheen and one-shot rising bubbles
+ * that settle flat. Drawn strictly in Canvas without recomposing per frame, and snaps
+ * directly to final level when system animations are disabled.
  */
 @Composable
 fun OneShotLiquidWave(
@@ -773,20 +774,25 @@ fun OneShotLiquidWave(
     val fillAnim = remember { Animatable(if (animationsEnabled) 0f else visualTarget) }
     val ripplePhase = remember { Animatable(0f) }
     val rippleAmplitude = remember { Animatable(0f) }
+    val bubbleProgress = remember { Animatable(1f) }
     val wavePath = remember { Path() }
+    val crestPath = remember { Path() }
+    val highlightColor = remember(color) {
+        if (color.luminance() > 0.5f) Color.White.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.24f)
+    }
 
     LaunchedEffect(visualTarget, animationsEnabled) {
         if (!animationsEnabled) {
             fillAnim.snapTo(visualTarget)
             rippleAmplitude.snapTo(0f)
+            bubbleProgress.snapTo(1f)
             return@LaunchedEffect
         }
-        // Rise smoothly, while a single wave ripple crests and settles flat
         launch {
             fillAnim.animateTo(
                 targetValue = visualTarget,
                 animationSpec = spring(
-                    dampingRatio = 0.72f,
+                    dampingRatio = 0.56f,
                     stiffness = Spring.StiffnessVeryLow
                 )
             )
@@ -794,18 +800,35 @@ fun OneShotLiquidWave(
         if (visualTarget > 0f) {
             rippleAmplitude.snapTo(1f)
             ripplePhase.snapTo(0f)
+            bubbleProgress.snapTo(0f)
             launch {
                 ripplePhase.animateTo(
-                    targetValue = (2f * PI).toFloat() * 1.35f,
-                    animationSpec = tween(durationMillis = 1250, easing = FastOutSlowInEasing)
+                    targetValue = (2f * PI).toFloat() * 1.65f,
+                    animationSpec = spring(
+                        dampingRatio = 0.72f,
+                        stiffness = 75f
+                    )
+                )
+            }
+            launch {
+                bubbleProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.90f,
+                        stiffness = 55f
+                    )
                 )
             }
             rippleAmplitude.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 1300, easing = FastOutSlowInEasing)
+                animationSpec = spring(
+                    dampingRatio = 0.48f,
+                    stiffness = 95f
+                )
             )
         } else {
             rippleAmplitude.snapTo(0f)
+            bubbleProgress.snapTo(1f)
         }
     }
 
@@ -816,28 +839,62 @@ fun OneShotLiquidWave(
         val w = size.width
         val h = size.height
         val baseY = h * (1f - level)
-        val ampPx = (h * 0.14f) * rippleAmplitude.value.coerceIn(0f, 1f)
+        val ampPx = (h * 0.16f) * rippleAmplitude.value.coerceIn(0f, 1f)
         val phase = ripplePhase.value
 
         wavePath.reset()
+        crestPath.reset()
         wavePath.moveTo(0f, h)
         if (ampPx <= 0.25f) {
             wavePath.lineTo(0f, baseY)
             wavePath.lineTo(w, baseY)
+            crestPath.moveTo(0f, baseY)
+            crestPath.lineTo(w, baseY)
         } else {
-            val steps = 28
+            val steps = 32
             for (i in 0..steps) {
                 val frac = i.toFloat() / steps
                 val x = w * frac
-                val y = (baseY + sin(frac * (2f * PI.toFloat()) * 1.25f - phase) * ampPx)
+                val y = (baseY + sin(frac * (2f * PI.toFloat()) * 1.35f - phase) * ampPx)
                     .coerceIn(0f, h)
                 wavePath.lineTo(x, y)
+                if (i == 0) crestPath.moveTo(x, y) else crestPath.lineTo(x, y)
             }
         }
         wavePath.lineTo(w, h)
         wavePath.close()
 
         drawPath(path = wavePath, color = color)
+
+        // Subtle crest sheen while liquid is moving
+        val crestAlpha = rippleAmplitude.value.coerceIn(0f, 1f)
+        if (crestAlpha > 0.02f) {
+            drawPath(
+                path = crestPath,
+                color = highlightColor.copy(alpha = highlightColor.alpha * crestAlpha),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+            )
+        }
+
+        // One-shot rising milestone bubbles settling cleanly away
+        val bT = bubbleProgress.value.coerceIn(0f, 1f)
+        if (bT < 0.98f && animationsEnabled) {
+            val fade = ((1f - bT) * 1.2f).coerceIn(0f, 1f)
+            val bubbleSpecs = floatArrayOf(0.18f, 0.36f, 0.56f, 0.74f, 0.86f)
+            val sizeSpecs = floatArrayOf(3.5f, 5f, 3f, 4.5f, 2.8f)
+            for (i in bubbleSpecs.indices) {
+                val bx = w * bubbleSpecs[i] + sin(bT * 5f + i) * 4.dp.toPx()
+                val localProgress = ((bT - i * 0.07f) / 0.78f).coerceIn(0f, 1f)
+                val by = h - (h * level * (0.15f + localProgress * 0.85f))
+                if (by >= baseY - 2.dp.toPx() && localProgress > 0f) {
+                    drawCircle(
+                        color = highlightColor.copy(alpha = highlightColor.alpha * fade * 0.85f),
+                        radius = sizeSpecs[i].dp.toPx() * (0.7f + 0.3f * (1f - localProgress)),
+                        center = Offset(bx, by)
+                    )
+                }
+            }
+        }
     }
 }
 

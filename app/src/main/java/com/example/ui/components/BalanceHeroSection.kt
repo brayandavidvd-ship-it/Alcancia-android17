@@ -3,9 +3,6 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -44,6 +41,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -58,12 +57,13 @@ import androidx.graphics.shapes.Morph
 import com.example.util.LocalAlcanciaHaptics
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
-private const val HERO_PRESS_SCALE = 0.88f
-private const val HERO_REBOUND_DAMPING = 0.30f
-private const val HERO_SLOT_DROP_DURATION_MS = 200
-private const val HERO_MORPH_STIFFNESS = 220f
-private const val HERO_MORPH_DAMPING = 0.50f
+private const val HERO_PRESS_SCALE_X = 1.045f
+private const val HERO_PRESS_SCALE_Y = 0.875f
+private const val HERO_SLOT_DROP_DURATION_MS = 210
 private const val HERO_NEGATIVE_SHAPE_INDEX = 3 // Cushion silhouette
 
 /**
@@ -80,11 +80,12 @@ enum class HeroBalanceState {
 /**
  * Evolving coin-slot balance hero for Inicio:
  * - Single exclusive horizontal pill coin slot anchored at the top center.
- * - Tap cycles Cookie -> Clover -> Sun -> Cushion with a ~450 ms bouncy spring morph.
+ * - Tap cycles Cookie -> Clover -> Sun -> Cushion with organic spring morph,
+ *   volume-preserving elastic squash/stretch, alternating micro-wobble, and inner follow-through.
  * - Long press invokes [onToggleHidden] to hide/reveal the amount ("••••").
- * - Reflects 5 real financial states (no movements, positive, flattened coral negative,
- *   celebratory goal completed, and hidden fluted tertiary).
- * - Animates a ~200 ms coin entering through the top slot when [balance] changes.
+ * - Reflects 5 real financial states (no movements, positive, flattened negative cushion,
+ *   celebratory goal completed with one-shot radial burst, and hidden fluted tertiary).
+ * - Animates a ~210 ms coin entering through the top slot rim with slot pulse & directional tilt.
  * - Respects system "Remove animations" via [rememberSystemAnimationsEnabled].
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
@@ -159,10 +160,7 @@ fun BalanceHeroSection(
             morphProgress.snapTo(0f)
             morphProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = HERO_MORPH_DAMPING,
-                    stiffness = HERO_MORPH_STIFFNESS
-                )
+                animationSpec = ExpressiveMotion.SpatialSlow
             )
         }
     }
@@ -176,26 +174,18 @@ fun BalanceHeroSection(
     }
 
     // Flatten slightly when balance is negative (cushion silhouette)
-    val stateScaleY by animateFloatAsState(
+    val stateScaleY by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (heroState == HeroBalanceState.NEGATIVE) 0.80f else 1f,
-        animationSpec = if (!animationsEnabled) {
-            snap()
-        } else {
-            spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow)
-        },
+        animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialSlow,
         label = "hero_state_scale_y"
     )
-    val stateScaleX by animateFloatAsState(
+    val stateScaleX by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (heroState == HeroBalanceState.NEGATIVE) 1.07f else 1f,
-        animationSpec = if (!animationsEnabled) {
-            snap()
-        } else {
-            spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow)
-        },
+        animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialSlow,
         label = "hero_state_scale_x"
     )
 
-    // Smooth color transitions across the 5 financial states
+    // Smooth color transitions across the 5 financial states (critically damped, zero flicker)
     val targetContainer = when (heroState) {
         HeroBalanceState.NO_MOVEMENTS -> noMovementsContainerColor
         HeroBalanceState.POSITIVE -> positiveContainerColor
@@ -239,26 +229,53 @@ fun BalanceHeroSection(
 
     val shapeColor by animateColorAsState(
         targetValue = targetContainer,
-        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 280),
+        animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 1f, stiffness = 320f),
         label = "hero_shape_color"
     )
     val textColor by animateColorAsState(
         targetValue = targetContent,
-        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 280),
+        animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 1f, stiffness = 320f),
         label = "hero_text_color"
     )
 
-    val pressScale = remember { Animatable(1f) }
-    val hopScale = remember { Animatable(1f) }
-    val coinDropProgress = remember { Animatable(1f) } // 0 = at slot, 1 = settled/invisible
-    val interactionSource = remember { MutableInteractionSource() }
+    // Physical response animatables
+    val pressScaleX = remember { Animatable(1f) }
+    val pressScaleY = remember { Animatable(1f) }
+    val hopScaleX = remember { Animatable(1f) }
+    val hopScaleY = remember { Animatable(1f) }
+    val wobbleDeg = remember { Animatable(0f) }
+    val innerFollowScale = remember { Animatable(1f) }
+    val innerDropY = remember { Animatable(0f) }
+    val slotPulse = remember { Animatable(0f) }
+    val coinDropProgress = remember { Animatable(1f) } // 0 = above slot, 1 = dropped inside
+    val celebrationProgress = remember { Animatable(1f) }
+    var wobbleDirection by remember { mutableIntStateOf(1) }
 
+    val interactionSource = remember { MutableInteractionSource() }
     val reusablePath = remember { Path() }
     val reusableMatrix = remember { Matrix() }
 
-    // Press squash + expressive 0.30 rebound completing even on a quick tap
+    // One-shot celebration ring + confetti pips when transitioning into GOAL_COMPLETED
+    var lastGoalCompleted by remember { mutableStateOf(heroState == HeroBalanceState.GOAL_COMPLETED) }
+    LaunchedEffect(heroState, animationsEnabled, isVisible) {
+        val nowCompleted = heroState == HeroBalanceState.GOAL_COMPLETED
+        if (nowCompleted && !lastGoalCompleted && animationsEnabled && isVisible) {
+            celebrationProgress.snapTo(0f)
+            celebrationProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 85f)
+            )
+        } else if (!animationsEnabled) {
+            celebrationProgress.snapTo(1f)
+        }
+        lastGoalCompleted = nowCompleted
+    }
+
+    // Volume-preserving elastic squash-and-stretch on press completing even on quick taps
     LaunchedEffect(interactionSource, animationsEnabled) {
-        pressScale.snapTo(1f)
+        pressScaleX.snapTo(1f)
+        pressScaleY.snapTo(1f)
+        innerFollowScale.snapTo(1f)
         if (!animationsEnabled) return@LaunchedEffect
 
         var pressJob: Job? = null
@@ -271,10 +288,13 @@ fun BalanceHeroSection(
                     reboundJob = null
                     pressJob?.cancel()
                     pressJob = launch {
-                        pressScale.animateTo(
-                            targetValue = HERO_PRESS_SCALE,
-                            animationSpec = tween(durationMillis = 75, easing = FastOutSlowInEasing)
-                        )
+                        launch {
+                            pressScaleX.animateTo(HERO_PRESS_SCALE_X, ExpressiveMotion.EffectsFast)
+                        }
+                        launch {
+                            pressScaleY.animateTo(HERO_PRESS_SCALE_Y, ExpressiveMotion.EffectsFast)
+                        }
+                        innerFollowScale.animateTo(0.95f, ExpressiveMotion.EffectsFast)
                     }
                 }
                 is PressInteraction.Release, is PressInteraction.Cancel -> {
@@ -282,26 +302,31 @@ fun BalanceHeroSection(
                     reboundJob?.cancel()
                     reboundJob = launch {
                         activePressJob?.join()
-                        pressScale.animateTo(
-                            targetValue = 1f,
-                            animationSpec = spring(
-                                dampingRatio = HERO_REBOUND_DAMPING,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        )
+                        launch {
+                            pressScaleX.animateTo(1f, ExpressiveMotion.SpatialBouncy)
+                        }
+                        launch {
+                            pressScaleY.animateTo(1f, ExpressiveMotion.SpatialBouncy)
+                        }
+                        innerFollowScale.animateTo(1f, ExpressiveMotion.SpatialDefault)
                     }
                 }
             }
         }
     }
 
-    // Coin enters through top slot (~200 ms) + shape hops gently when balance changes
+    // Coin enters through top slot rim (~210 ms) + directional tilt + impact squash when balance changes
     var lastBalance by remember { mutableStateOf(balance) }
     LaunchedEffect(balance, animationsEnabled, isVisible) {
         if (balance == lastBalance) return@LaunchedEffect
+        val delta = balance - lastBalance
         lastBalance = balance
         if (!animationsEnabled || !isVisible || isBalanceHidden) {
-            hopScale.snapTo(1f)
+            hopScaleX.snapTo(1f)
+            hopScaleY.snapTo(1f)
+            wobbleDeg.snapTo(0f)
+            innerDropY.snapTo(0f)
+            slotPulse.snapTo(0f)
             coinDropProgress.snapTo(1f)
             return@LaunchedEffect
         }
@@ -315,18 +340,28 @@ fun BalanceHeroSection(
                 )
             )
         }
-        hopScale.snapTo(1f)
-        hopScale.animateTo(
-            targetValue = 1.07f,
-            animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing)
-        )
-        hopScale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = 0.36f,
-                stiffness = Spring.StiffnessMedium
-            )
-        )
+        launch {
+            slotPulse.snapTo(1f)
+            slotPulse.animateTo(0f, ExpressiveMotion.SpatialDefault)
+        }
+        launch {
+            wobbleDeg.snapTo(if (delta >= 0.0) 2.4f else -2.8f)
+            wobbleDeg.animateTo(0f, ExpressiveMotion.SpatialBouncy)
+        }
+        launch {
+            innerDropY.snapTo(8f)
+            innerDropY.animateTo(0f, ExpressiveMotion.SpatialBouncy)
+        }
+        launch {
+            hopScaleX.snapTo(1.06f)
+            hopScaleX.animateTo(1f, ExpressiveMotion.SpatialBouncy)
+        }
+        hopScaleY.snapTo(0.93f)
+        hopScaleY.animateTo(1f, ExpressiveMotion.SpatialBouncy)
+    }
+
+    val celebrationColors = remember(cs.primary, cs.tertiary, cs.secondary) {
+        listOf(cs.primary, cs.tertiary, cs.secondary)
     }
 
     val displayText = if (isBalanceHidden) "••••" else formattedBalance
@@ -361,6 +396,18 @@ fun BalanceHeroSection(
                         } else null,
                         onClick = {
                             haptics.tick()
+                            if (animationsEnabled) {
+                                val dir = wobbleDirection.toFloat()
+                                wobbleDirection = -wobbleDirection
+                                scope.launch {
+                                    wobbleDeg.snapTo(dir * 4.5f)
+                                    wobbleDeg.animateTo(0f, ExpressiveMotion.SpatialBouncy)
+                                }
+                                scope.launch {
+                                    innerDropY.snapTo(-6f)
+                                    innerDropY.animateTo(0f, ExpressiveMotion.SpatialDefault)
+                                }
+                            }
                             if (isBalanceHidden) return@combinedClickable
                             if (heroState == HeroBalanceState.NEGATIVE) return@combinedClickable
                             val nextIdx = (selectedShapeIndex + 1) % shapes.size
@@ -378,10 +425,7 @@ fun BalanceHeroSection(
                                     morphProgress.snapTo(0f)
                                     morphProgress.animateTo(
                                         targetValue = 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = HERO_MORPH_DAMPING,
-                                            stiffness = HERO_MORPH_STIFFNESS
-                                        )
+                                        animationSpec = ExpressiveMotion.SpatialSlow
                                     )
                                 }
                             }
@@ -394,12 +438,41 @@ fun BalanceHeroSection(
                     modifier = Modifier
                         .size(heroSize)
                         .graphicsLayer {
-                            val dynamicScale = pressScale.value * hopScale.value
-                            scaleX = dynamicScale * stateScaleX
-                            scaleY = dynamicScale * stateScaleY
+                            scaleX = pressScaleX.value * hopScaleX.value * stateScaleX
+                            scaleY = pressScaleY.value * hopScaleY.value * stateScaleY
+                            rotationZ = wobbleDeg.value
                         }
                 ) {
                     val sidePx = size.minDimension
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+
+                    // One-shot milestone celebration burst behind the galleta when hitting 100% goal
+                    val celT = celebrationProgress.value.coerceIn(0f, 1f)
+                    if (celT < 0.98f && animationsEnabled) {
+                        val ringRadius = sidePx * (0.44f + 0.22f * celT)
+                        val ringAlpha = (1f - celT).coerceIn(0f, 1f)
+                        drawCircle(
+                            color = cs.tertiary.copy(alpha = 0.55f * ringAlpha),
+                            radius = ringRadius,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = (6.dp.toPx() * (1f - celT * 0.6f)).coerceAtLeast(1f))
+                        )
+                        val pipCount = 8
+                        for (i in 0 until pipCount) {
+                            val angle = (i.toFloat() / pipCount) * (2f * PI.toFloat()) + 0.2f
+                            val dist = sidePx * (0.46f + 0.24f * celT)
+                            val px = cx + cos(angle) * dist
+                            val py = cy + sin(angle) * dist
+                            val pipSize = (5.5f - 2.5f * celT).dp.toPx().coerceAtLeast(2f)
+                            drawCircle(
+                                color = celebrationColors[i % celebrationColors.size].copy(alpha = ringAlpha * 0.9f),
+                                radius = pipSize,
+                                center = Offset(px, py)
+                            )
+                        }
+                    }
+
                     reusablePath.reset()
                     activeMorph.toPath(
                         progress = morphProgress.value.coerceIn(0f, 1f),
@@ -418,37 +491,51 @@ fun BalanceHeroSection(
 
                     // Exclusive single horizontal pill coin slot anchored near top center
                     val bounds = reusablePath.getBounds()
-                    val slotWidth = sidePx * 0.25f
-                    val slotHeight = sidePx * 0.044f
-                    val slotLeft = (size.width - slotWidth) / 2f
-                    val slotTop = bounds.top + bounds.height * 0.145f
+                    val slotP = slotPulse.value.coerceIn(0f, 1f)
+                    val slotWidth = sidePx * (0.25f + 0.045f * slotP)
+                    val slotHeight = sidePx * (0.044f + 0.012f * slotP)
+                    val slotLeft = cx - slotWidth / 2f
+                    val slotTop = bounds.top + bounds.height * 0.145f - (slotHeight - sidePx * 0.044f) / 2f
                     drawRoundRect(
-                        color = slotCutoutColor.copy(alpha = 0.72f),
+                        color = slotCutoutColor.copy(alpha = (0.72f + 0.16f * slotP).coerceIn(0f, 1f)),
                         topLeft = Offset(slotLeft, slotTop),
                         size = Size(slotWidth, slotHeight),
                         cornerRadius = CornerRadius(slotHeight / 2f, slotHeight / 2f)
                     )
 
-                    // Quick ~200 ms coin entering through the top slot when balance changes
+                    // Quick ~210 ms coin entering cleanly through the slot rim when balance changes
                     val dropT = coinDropProgress.value.coerceIn(0f, 1f)
                     if (dropT < 0.99f && animationsEnabled) {
-                        val coinRadius = slotHeight * 1.45f
-                        val startY = slotTop - coinRadius * 0.9f
-                        val endY = slotTop + bounds.height * 0.22f
-                        val coinY = startY + (endY - startY) * dropT
-                        val coinAlpha = (1f - dropT * 0.85f).coerceIn(0f, 1f)
-                        drawCircle(
-                            color = textColor.copy(alpha = 0.45f * coinAlpha),
-                            radius = coinRadius * (1f - dropT * 0.22f),
-                            center = Offset(size.width / 2f, coinY)
-                        )
+                        clipRect(
+                            left = slotLeft - 8.dp.toPx(),
+                            top = bounds.top - 12.dp.toPx(),
+                            right = slotLeft + slotWidth + 8.dp.toPx(),
+                            bottom = slotTop + bounds.height * 0.28f
+                        ) {
+                            val coinRadius = (sidePx * 0.044f) * 1.35f
+                            val startY = slotTop - coinRadius * 1.15f
+                            val endY = slotTop + bounds.height * 0.20f
+                            val coinY = startY + (endY - startY) * dropT
+                            val coinAlpha = (1f - dropT * 0.78f).coerceIn(0f, 1f)
+                            drawCircle(
+                                color = textColor.copy(alpha = 0.52f * coinAlpha),
+                                radius = coinRadius * (1f - dropT * 0.25f),
+                                center = Offset(cx, coinY)
+                            )
+                        }
                     }
                 }
 
-                // Label and balance stay crisp and level below the top coin slot
+                // Label and balance follow through gently while staying upright and readable
                 Column(
                     modifier = Modifier
                         .widthIn(max = innerTextMaxWidth)
+                        .graphicsLayer {
+                            val s = innerFollowScale.value
+                            scaleX = s
+                            scaleY = s
+                            translationY = innerDropY.value
+                        }
                         .padding(top = 18.dp, start = 8.dp, end = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)

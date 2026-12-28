@@ -31,29 +31,65 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.floor
 
 private const val EXPRESSIVE_PRESS_REBOUND_DAMPING = 0.30f
 
 /**
+ * Coherent Material 3 Expressive spring language shared across Inicio and navigation.
+ * Spatial springs allow controlled elasticity; Effects springs are critically damped
+ * so opacity/color transitions never flicker or overshoot.
+ */
+object ExpressiveMotion {
+    val SpatialFast: SpringSpec<Float> = spring(
+        dampingRatio = 0.56f,
+        stiffness = 420f
+    )
+    val SpatialDefault: SpringSpec<Float> = spring(
+        dampingRatio = 0.58f,
+        stiffness = 280f
+    )
+    val SpatialSlow: SpringSpec<Float> = spring(
+        dampingRatio = 0.52f,
+        stiffness = 200f
+    )
+    val SpatialBouncy: SpringSpec<Float> = spring(
+        dampingRatio = EXPRESSIVE_PRESS_REBOUND_DAMPING,
+        stiffness = 320f
+    )
+    val SpatialDpDefault: SpringSpec<Dp> = spring(
+        dampingRatio = 0.58f,
+        stiffness = 280f
+    )
+    val EffectsFast: SpringSpec<Float> = spring(
+        dampingRatio = 1f,
+        stiffness = 620f
+    )
+    val EffectsDefault: SpringSpec<Float> = spring(
+        dampingRatio = 1f,
+        stiffness = 340f
+    )
+    val CounterSpring: SpringSpec<Float> = spring(
+        dampingRatio = 0.86f,
+        stiffness = 260f
+    )
+}
+
+/**
  * Reusable Material 3 Expressive springs calibrated slightly above standard
  * for crisp, tactile rebound without exaggeration.
  */
-val ExpressiveSpringFloat: SpringSpec<Float> = spring(
-    dampingRatio = 0.56f,
-    stiffness = Spring.StiffnessMedium
-)
+val ExpressiveSpringFloat: SpringSpec<Float> = ExpressiveMotion.SpatialDefault
 
-val ExpressiveSpringDp: SpringSpec<Dp> = spring(
-    dampingRatio = 0.58f,
-    stiffness = Spring.StiffnessMediumLow
-)
+val ExpressiveSpringDp: SpringSpec<Dp> = ExpressiveMotion.SpatialDpDefault
 
 val ExpressiveSoftSpring: SpringSpec<Float> = spring(
     dampingRatio = 0.68f,
@@ -88,10 +124,7 @@ fun Modifier.expressivePress(
                     pressJob = launch {
                         scale.animateTo(
                             targetValue = currentPressedScale,
-                            animationSpec = spring(
-                                dampingRatio = 1f,
-                                stiffness = Spring.StiffnessHigh
-                            )
+                            animationSpec = ExpressiveMotion.EffectsFast
                         )
                     }
                 }
@@ -102,10 +135,7 @@ fun Modifier.expressivePress(
                         activePressJob?.join()
                         scale.animateTo(
                             targetValue = 1f,
-                            animationSpec = spring(
-                                dampingRatio = EXPRESSIVE_PRESS_REBOUND_DAMPING,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
+                            animationSpec = ExpressiveMotion.SpatialBouncy
                         )
                     }
                 }
@@ -114,6 +144,91 @@ fun Modifier.expressivePress(
     }
 
     this.graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
+/**
+ * One-shot spring pop when [triggerKey] changes (skips initial composition).
+ * Zero idle work and completely bypassed when system animations are disabled.
+ */
+fun Modifier.expressiveBump(
+    triggerKey: Any?,
+    peakScale: Float = 1.055f
+): Modifier = composed {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    if (!animationsEnabled) return@composed this
+
+    val scale = remember { Animatable(1f) }
+    var initialized by remember { mutableStateOf(false) }
+
+    LaunchedEffect(triggerKey, animationsEnabled) {
+        if (!initialized) {
+            initialized = true
+            return@LaunchedEffect
+        }
+        scale.snapTo(1f)
+        scale.animateTo(
+            targetValue = peakScale,
+            animationSpec = ExpressiveMotion.EffectsFast
+        )
+        scale.animateTo(
+            targetValue = 1f,
+            animationSpec = ExpressiveMotion.SpatialBouncy
+        )
+    }
+
+    this.graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
+/**
+ * Staggered spring cascade entrance for bento cards and list groups.
+ * Returns immediately with final state when system animations are disabled.
+ */
+fun Modifier.expressiveStaggeredEntrance(
+    stepIndex: Int,
+    delayPerStepMs: Long = 55L,
+    maxSteps: Int = 6
+): Modifier = composed {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    if (!animationsEnabled) return@composed this
+
+    val clampedStep = stepIndex.coerceIn(0, maxSteps)
+    val alpha = remember { Animatable(0f) }
+    val offsetY = remember { Animatable(24f) }
+    val scale = remember { Animatable(0.955f) }
+
+    LaunchedEffect(Unit) {
+        if (clampedStep > 0) {
+            delay(clampedStep * delayPerStepMs)
+        }
+        launch {
+            alpha.animateTo(
+                targetValue = 1f,
+                animationSpec = ExpressiveMotion.EffectsDefault
+            )
+        }
+        launch {
+            offsetY.animateTo(
+                targetValue = 0f,
+                animationSpec = ExpressiveMotion.SpatialDefault
+            )
+        }
+        launch {
+            scale.animateTo(
+                targetValue = 1f,
+                animationSpec = ExpressiveMotion.SpatialDefault
+            )
+        }
+    }
+
+    this.graphicsLayer {
+        this.alpha = alpha.value.coerceIn(0f, 1f)
+        translationY = offsetY.value
         scaleX = scale.value
         scaleY = scale.value
     }
@@ -192,7 +307,7 @@ fun RollingCounterText(
         rollProgress.snapTo(0f)
         rollProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+            animationSpec = ExpressiveMotion.CounterSpring
         )
         previousText = formattedText
         previousNumericValue = numericValue
@@ -293,8 +408,15 @@ fun RollingCounterText(
             val oldStr = previousText
             val newStr = formattedText
 
+            val isStart = baseStyle.textAlign == TextAlign.Start || baseStyle.textAlign == TextAlign.Left
+            val isEnd = baseStyle.textAlign == TextAlign.End || baseStyle.textAlign == TextAlign.Right
+
             if (p >= 0.999f || oldStr == newStr) {
-                val x = (size.width - finalLayout.size.width) / 2f
+                val x = when {
+                    isStart -> 0f
+                    isEnd -> (size.width - finalLayout.size.width).coerceAtLeast(0f)
+                    else -> (size.width - finalLayout.size.width) / 2f
+                }
                 val y = (size.height - finalLayout.size.height) / 2f
                 drawText(
                     textLayoutResult = finalLayout,
@@ -315,8 +437,12 @@ fun RollingCounterText(
                 finalLayout.getBoundingBox(i).width
             }
 
-            // Right-align characters so decimal and ones columns stay anchored during roll
-            var cursorRight = (size.width + totalWidth) / 2f
+            // Right-align characters relative to the block end so decimal and ones columns stay anchored during roll
+            var cursorRight = when {
+                isStart -> totalWidth
+                isEnd -> size.width
+                else -> (size.width + totalWidth) / 2f
+            }
 
             clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
                 for (offsetFromRight in 0 until maxLen) {
