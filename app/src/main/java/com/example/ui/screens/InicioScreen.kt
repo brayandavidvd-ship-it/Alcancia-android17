@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -69,14 +71,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -84,6 +89,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
@@ -105,12 +111,17 @@ import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.GoalShapeProgress
 import com.example.ui.components.IconGesture
 import com.example.ui.components.InteractiveEmptyShape
+import com.example.ui.components.OneShotLiquidWave
 import com.example.ui.components.YearStepperPill
+import com.example.ui.components.expressiveContrastTextColor
 import com.example.ui.components.expressivePress
 import com.example.ui.components.iconGesture
+import com.example.ui.components.rememberSystemAnimationsEnabled
 import com.example.ui.theme.ColorblindExpenseColor
 import com.example.ui.theme.ColorblindIncomeColor
 import com.example.ui.viewmodel.AlcanciaViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.YearMonthSummary
 import com.example.util.LocalAlcanciaHaptics
@@ -341,6 +352,7 @@ fun InicioScreen(
     var contextMenuTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var repeatedEditChoiceTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var repeatedDeleteChoiceTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var isBalanceHidden by rememberSaveable { mutableStateOf(false) }
 
     // Mes localizado (ej. "Nov 2026")
     val monthText = remember(selectedCalendar, appLanguage) {
@@ -419,57 +431,37 @@ fun InicioScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = statusBarTop + 8.dp,
-                bottom = 124.dp
+                bottom = 136.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 4.1 Encabezado (una sola fila, 48.dp)
+            // 4.1 Encabezado expresivo (una sola fila, 48.dp)
             item(key = "header_row") {
-                BoxWithConstraints(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(48.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val showBadge = maxWidth >= 340.dp
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (showBadge) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(palette.s3),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Savings,
-                                        contentDescription = null,
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.t1,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
+                        color = palette.t1,
+                        maxLines = 1,
+                        softWrap = false
+                    )
 
-                        // Cápsula de mes (altura 40.dp, s2, forma de cápsula)
+                    // Cápsula de mes (altura 40.dp, s2, borde sutil s3)
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.s2,
+                        border = BorderStroke(1.dp, palette.s3)
+                    ) {
                         Row(
-                            modifier = Modifier
-                                .height(40.dp)
-                                .clip(CircleShape)
-                                .background(palette.s2),
+                            modifier = Modifier.height(40.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AlcanciaIconButton(
@@ -485,28 +477,28 @@ fun InicioScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = stringResource(R.string.inicio_prev_month),
-                                    tint = palette.accent,
-                                    modifier = iconModifier.size(18.dp)
+                                    tint = palette.t1,
+                                    modifier = iconModifier.size(16.dp)
                                 )
                             }
 
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(16.dp))
                                     .clickable {
                                         alcanciaHaptics.tick()
                                         showMonthPickerSheet = true
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .padding(horizontal = 6.dp, vertical = 6.dp)
                                     .testTag("open_month_picker_btn"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = monthText,
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = palette.accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.t1,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -525,8 +517,8 @@ fun InicioScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = stringResource(R.string.inicio_next_month),
-                                    tint = palette.accent,
-                                    modifier = iconModifier.size(18.dp)
+                                    tint = palette.t1,
+                                    modifier = iconModifier.size(16.dp)
                                 )
                             }
                         }
@@ -534,7 +526,7 @@ fun InicioScreen(
                 }
             }
 
-            // 4.2 Saldo protagonista con figura MaterialShapes animada
+            // 4.2 Galleta evolutiva con ranura exclusiva + etiqueta inclinada "Ahorrado este mes"
             item(key = "saldo_section") {
                 val isSaldoVisible by remember(listState) {
                     derivedStateOf {
@@ -542,101 +534,190 @@ fun InicioScreen(
                     }
                 }
                 val balanceFormatted = CurrencyUtils.formatAmount(summary.balance, settings.currencySymbol)
+                val hasMovements = summary.groupedTransactions.isNotEmpty() ||
+                    summary.totalIncome > 0.0 ||
+                    summary.totalExpense > 0.0 ||
+                    summary.totalSavingsMonth > 0.0
+                val isGoalCompleted = chosenGoal != null &&
+                    chosenGoal.goal.targetAmount > 0.0 &&
+                    (chosenGoal.savedAmount / chosenGoal.goal.targetAmount) >= 1.0
+                val availableLabel = stringResource(R.string.inicio_available_balance)
+                    .lowercase(LocaleDateHelper.localeFor(appLanguage))
+                    .replaceFirstChar { it.titlecase(LocaleDateHelper.localeFor(appLanguage)) }
 
-                Column(
+                val savingsBadgeColor = MaterialTheme.colorScheme.tertiary
+                val savingsBadgeTextColor = expressiveContrastTextColor(
+                    background = savingsBadgeColor,
+                    preferred = MaterialTheme.colorScheme.onTertiary
+                )
+                val savingsLabelRaw = stringResource(R.string.inicio_saved_month_fmt, "")
+                    .substringBefore(":")
+                    .trim()
+                val savingsAmountStr = CurrencyUtils.formatAmount(summary.totalSavingsMonth, settings.currencySymbol)
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(top = 4.dp, bottom = if (summary.totalSavingsMonth > 0.0) 10.dp else 2.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     BalanceHeroSection(
-                        label = stringResource(R.string.inicio_available_balance),
+                        label = availableLabel,
                         balance = summary.balance,
                         formattedBalance = balanceFormatted,
-                        isVisible = isSaldoVisible
+                        isVisible = isSaldoVisible,
+                        hasMovements = hasMovements,
+                        isGoalCompleted = isGoalCompleted,
+                        isBalanceHidden = isBalanceHidden,
+                        onToggleHidden = { isBalanceHidden = !isBalanceHidden },
+                        positiveContainerColor = palette.brand,
+                        positiveContentColor = palette.onBrand,
+                        negativeContainerColor = palette.gasto,
+                        goalCompletedContainerColor = MaterialTheme.colorScheme.tertiary,
+                        noMovementsContainerColor = palette.s3,
+                        noMovementsContentColor = palette.t1,
+                        hiddenContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        hiddenContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        slotCutoutColor = palette.bg,
+                        overlayBadge = if (summary.totalSavingsMonth > 0.0) {
+                            {
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = 2.dp, bottom = 2.dp)
+                                        .graphicsLayer {
+                                            rotationZ = -6f
+                                            translationY = 10.dp.toPx()
+                                        },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = savingsBadgeColor,
+                                    shadowElevation = 6.dp
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.Start
+                                    ) {
+                                        Text(
+                                            text = savingsLabelRaw,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = savingsBadgeTextColor.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                        Text(
+                                            text = savingsAmountStr,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = savingsBadgeTextColor,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontFeatureSettings = "tnum"
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        } else null
                     )
-
-                    if (summary.totalSavingsMonth > 0.0) {
-                        Surface(
-                            shape = CircleShape,
-                            color = palette.chipBg
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.inicio_saved_month_fmt,
-                                    CurrencyUtils.formatAmount(summary.totalSavingsMonth, settings.currencySymbol)
-                                ),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.chipLight,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
                 }
             }
 
-            // 4.3 Fila de mosaicos (Row con altura intrínseca y mínimo 156.dp, separación 8.dp)
+            // 4.3 Fila bento asimétrica (meta con onda líquida one-shot + Ingresos / Gastos tintados)
             item(key = "tiles_row") {
+                val goalInteraction = remember { MutableInteractionSource() }
+                val waveColor = MaterialTheme.colorScheme.tertiaryContainer.let {
+                    if (it == palette.s1) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f) else it
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .heightIn(min = 156.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .heightIn(min = 178.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Izquierda (weight 1f): mosaico de meta, forma 24.dp (simétrica con Ingresos y Gastos), fondo s1
+                    // Izquierda (weight 1.08f): tarjeta alta de meta con onda líquida inferior
                     Box(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.08f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(24.dp))
+                            .staggeredCascade(stepIndex = 0)
+                            .expressivePress(goalInteraction, pressedScale = 0.96f)
+                            .clip(RoundedCornerShape(28.dp))
                             .background(palette.s1)
-                            .clickable { viewModel.selectTab(AppTab.METAS) }
-                            .padding(12.dp),
-                        contentAlignment = Alignment.Center
+                            .clickable(
+                                interactionSource = goalInteraction,
+                                indication = null
+                            ) {
+                                alcanciaHaptics.tick()
+                                viewModel.selectTab(AppTab.METAS)
+                            }
                     ) {
                         if (chosenGoal != null) {
                             val targetAmt = chosenGoal.goal.targetAmount
                             val targetProgress = if (targetAmt > 0.0) {
                                 (chosenGoal.savedAmount / targetAmt).toFloat().coerceIn(0f, 1f)
                             } else 0f
+                            val pct = (targetProgress * 100).toInt()
+                            val savedNoDec = formatCurrencyNoDecimals(chosenGoal.savedAmount, settings.currencySymbol, appLanguage)
+                            val targetNoDec = formatCurrencyNoDecimals(chosenGoal.goal.targetAmount, settings.currencySymbol, appLanguage)
+
+                            // Onda líquida one-shot en la parte inferior de la tarjeta
+                            OneShotLiquidWave(
+                                progress = targetProgress,
+                                color = if (targetProgress >= 1f) palette.ahorro else waveColor,
+                                minVisibleFraction = 0.28f,
+                                maxFillFraction = 0.88f,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(0.40f)
+                            )
 
                             Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopCenter)
+                                    .padding(horizontal = 14.dp, vertical = 18.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                GoalShapeProgress(
-                                    goalId = chosenGoal.goal.id,
-                                    progress = targetProgress,
-                                    size = 88.dp,
-                                    percentageFontSize = 16.sp,
-                                    trackColor = palette.ringTrack,
-                                    fillColor = palette.ahorro,
-                                    unfilledTextColor = palette.t1,
-                                    filledTextColor = palette.bg
-                                )
-
-                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = stringResource(R.string.inicio_goal_fmt, chosenGoal.goal.name),
+                                    text = chosenGoal.goal.name,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.t1,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "$pct%",
+                                    fontSize = 38.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-1).sp,
+                                    color = palette.t1,
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                                Text(
+                                    text = stringResource(R.string.inicio_progress_of_fmt, savedNoDec, targetNoDec),
                                     fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
                                     color = palette.t2,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val savedNoDec = formatCurrencyNoDecimals(chosenGoal.savedAmount, settings.currencySymbol, appLanguage)
-                                val targetNoDec = formatCurrencyNoDecimals(chosenGoal.goal.targetAmount, settings.currencySymbol, appLanguage)
-                                Text(
-                                    text = stringResource(R.string.inicio_progress_of_fmt, savedNoDec, targetNoDec),
-                                    fontSize = 11.sp,
-                                    color = palette.t2,
-                                    maxLines = 1
-                                )
                             }
                         } else {
                             Column(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
@@ -644,12 +725,13 @@ fun InicioScreen(
                                     imageVector = Icons.Default.Flag,
                                     contentDescription = null,
                                     tint = palette.accent,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(30.dp)
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = stringResource(R.string.inicio_create_first_goal),
-                                    fontSize = 12.sp,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
                                     color = palette.t2,
                                     textAlign = TextAlign.Center
                                 )
@@ -657,95 +739,117 @@ fun InicioScreen(
                         }
                     }
 
-                    // Derecha (weight 1f): Column con separación 8.dp y dos mosaicos de igual altura, forma 24.dp
+                    // Derecha (weight 1f): dos tarjetas tintadas apiladas con esquinas desiguales
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Mosaico Ingresos
                         val incomeText = CurrencyUtils.formatAmount(summary.totalIncome, settings.currencySymbol)
                         val incomeFontSize = when {
-                            incomeText.length <= 10 -> 20.sp
-                            incomeText.length <= 13 -> 17.sp
-                            else -> 14.sp
+                            incomeText.length <= 9 -> 24.sp
+                            incomeText.length <= 12 -> 19.sp
+                            else -> 15.sp
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(palette.ingreso.copy(alpha = 0.10f))
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .staggeredCascade(stepIndex = 1)
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = 28.dp,
+                                        topEnd = 28.dp,
+                                        bottomStart = 16.dp,
+                                        bottomEnd = 16.dp
+                                    )
+                                )
+                                .background(palette.ingreso.copy(alpha = 0.14f))
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            Column(verticalArrangement = Arrangement.Center) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         imageVector = Icons.Default.ArrowUpward,
                                         contentDescription = null,
                                         tint = palette.ingreso,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = stringResource(R.string.inicio_income_label),
                                         fontSize = 12.sp,
-                                        color = palette.ingreso
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.ingreso,
+                                        maxLines = 1
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = incomeText,
                                     fontSize = incomeFontSize,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Bold,
                                     color = palette.ingreso,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontFeatureSettings = "tnum"
+                                    )
                                 )
                             }
                         }
 
-                        // Mosaico Gastos
                         val expenseText = CurrencyUtils.formatAmount(summary.totalExpense, settings.currencySymbol)
                         val expenseFontSize = when {
-                            expenseText.length <= 10 -> 20.sp
-                            expenseText.length <= 13 -> 17.sp
-                            else -> 14.sp
+                            expenseText.length <= 9 -> 24.sp
+                            expenseText.length <= 12 -> 19.sp
+                            else -> 15.sp
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(palette.gasto.copy(alpha = 0.10f))
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .staggeredCascade(stepIndex = 2)
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = 16.dp,
+                                        topEnd = 16.dp,
+                                        bottomStart = 28.dp,
+                                        bottomEnd = 28.dp
+                                    )
+                                )
+                                .background(palette.gasto.copy(alpha = 0.14f))
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            Column(verticalArrangement = Arrangement.Center) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         imageVector = Icons.Default.ArrowDownward,
                                         contentDescription = null,
                                         tint = palette.gasto,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = stringResource(R.string.inicio_expense_label),
                                         fontSize = 12.sp,
-                                        color = palette.gasto
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.gasto,
+                                        maxLines = 1
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = expenseText,
                                     fontSize = expenseFontSize,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Bold,
                                     color = palette.gasto,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontFeatureSettings = "tnum"
+                                    )
                                 )
                             }
                         }
@@ -753,22 +857,24 @@ fun InicioScreen(
                 }
             }
 
-            // 4.4 Barra de IA (o barra simple sin IA en modo 100% offline)
+            // 4.4 Barra de IA delineada con cápsula de Voz y botón + circular
             item(key = "ai_bar") {
+                val aiBarInteraction = remember { MutableInteractionSource() }
                 if (isOfflineMode) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp)
+                            .heightIn(min = 60.dp)
+                            .staggeredCascade(stepIndex = 3)
                             .testTag("offline_bar_inicio"),
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(40.dp),
                         color = palette.s1,
                         border = BorderStroke(1.dp, palette.s3)
                     ) {
                         Row(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(start = 16.dp, end = 8.dp),
+                                .fillMaxWidth()
+                                .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -803,44 +909,58 @@ fun InicioScreen(
                         }
                     }
                 } else {
+                    val voicePillLabel = if (appLanguage.startsWith("en", ignoreCase = true)) "Voice" else "Voz"
+                    val voiceInteraction = remember { MutableInteractionSource() }
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp)
+                            .heightIn(min = 64.dp)
+                            .staggeredCascade(stepIndex = 3)
+                            .expressivePress(aiBarInteraction, pressedScale = 0.985f)
                             .testTag("ai_bar_inicio"),
-                        shape = CircleShape,
-                        color = palette.s1,
+                        shape = RoundedCornerShape(40.dp),
+                        color = palette.bg,
                         border = BorderStroke(1.5.dp, Brush.horizontalGradient(InicioPalette.AiGradient)),
+                        interactionSource = aiBarInteraction,
                         onClick = { viewModel.openAssistantChat() }
                     ) {
                         Row(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(start = 16.dp, end = 8.dp),
+                                .fillMaxWidth()
+                                .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = stringResource(R.string.label_ai_assistant),
-                                tint = InicioPalette.AiSparkle,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(R.string.inicio_voice_prompt),
-                                fontSize = 14.sp,
-                                color = palette.t2,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            AiVoiceMicButton(
-                                palette = palette,
-                                onClick = { launchVoiceInput() },
-                                modifier = Modifier.testTag("mic_bar_inicio_btn")
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = stringResource(R.string.label_ai_assistant),
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.label_ai_assistant),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.t1,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.inicio_voice_prompt),
+                                    fontSize = 14.sp,
+                                    color = palette.t2,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(6.dp))
+
                             AiAddActionButton(
                                 palette = palette,
                                 contentDescription = stringResource(R.string.inicio_new_movement),
@@ -854,6 +974,48 @@ fun InicioScreen(
                                 },
                                 modifier = Modifier.testTag("add_movement_btn")
                             )
+
+                            Spacer(modifier = Modifier.width(4.dp))
+
+                            // Cápsula expresiva "Voz" (touch target mínimo 48.dp)
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .expressivePress(voiceInteraction, pressedScale = 0.92f)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(MaterialTheme.colorScheme.tertiaryContainer)
+                                    .clickable(
+                                        interactionSource = voiceInteraction,
+                                        indication = null,
+                                        onClick = {
+                                            alcanciaHaptics.press()
+                                            launchVoiceInput()
+                                        }
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .testTag("mic_bar_inicio_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MicNone,
+                                        contentDescription = stringResource(R.string.label_voice_dictate),
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = voicePillLabel,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -933,13 +1095,14 @@ fun InicioScreen(
                 }
             }
 
-            // Estado vacío o lista/cuadrícula por día
+            // Estado vacío o lista/mosaico bento por día con entrada en cascada
             if (summary.groupedTransactions.isEmpty()) {
                 item(key = "empty_movements") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
+                            .staggeredCascade(stepIndex = 4)
+                            .clip(RoundedCornerShape(28.dp))
                             .background(palette.s1)
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
@@ -978,72 +1141,205 @@ fun InicioScreen(
                     }
                 }
             } else {
+                var globalCardStep = 4
                 for (group in summary.groupedTransactions) {
                     if (isGridView) {
+                        val groupStep = globalCardStep
+                        globalCardStep += 1
                         item(key = "day_group_grid_${group.dateMillis}") {
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .staggeredCascade(stepIndex = groupStep),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
                                     text = LocaleDateHelper.formatDayGroupHeader(group.dateMillis, appLanguage),
-                                    fontSize = 14.sp,
-                                    color = palette.accent,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(bottom = 2.dp)
+                                    fontSize = 16.sp,
+                                    color = palette.t1,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                                 )
                                 val chunks = group.transactions.chunked(3)
                                 for (chunk in chunks) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        for (tx in chunk) {
+                                    when (chunk.size) {
+                                        3 -> {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(IntrinsicSize.Min)
+                                                    .heightIn(min = 132.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                InicioGridTransactionTile(
+                                                    transaction = chunk[0],
+                                                    currencySymbol = settings.currencySymbol,
+                                                    palette = palette,
+                                                    isHeroTile = true,
+                                                    shape = RoundedCornerShape(
+                                                        topStart = 28.dp,
+                                                        topEnd = 16.dp,
+                                                        bottomStart = 28.dp,
+                                                        bottomEnd = 16.dp
+                                                    ),
+                                                    modifier = Modifier
+                                                        .weight(1.12f)
+                                                        .fillMaxHeight(),
+                                                    onClick = { contextMenuTransaction = chunk[0] },
+                                                    onLongClick = {
+                                                        alcanciaHaptics.longPress()
+                                                        contextMenuTransaction = chunk[0]
+                                                    }
+                                                )
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight(),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    InicioGridTransactionTile(
+                                                        transaction = chunk[1],
+                                                        currencySymbol = settings.currencySymbol,
+                                                        palette = palette,
+                                                        isHeroTile = false,
+                                                        shape = RoundedCornerShape(
+                                                            topStart = 16.dp,
+                                                            topEnd = 28.dp,
+                                                            bottomStart = 16.dp,
+                                                            bottomEnd = 16.dp
+                                                        ),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .weight(1f),
+                                                        onClick = { contextMenuTransaction = chunk[1] },
+                                                        onLongClick = {
+                                                            alcanciaHaptics.longPress()
+                                                            contextMenuTransaction = chunk[1]
+                                                        }
+                                                    )
+                                                    InicioGridTransactionTile(
+                                                        transaction = chunk[2],
+                                                        currencySymbol = settings.currencySymbol,
+                                                        palette = palette,
+                                                        isHeroTile = false,
+                                                        shape = RoundedCornerShape(
+                                                            topStart = 16.dp,
+                                                            topEnd = 16.dp,
+                                                            bottomStart = 16.dp,
+                                                            bottomEnd = 28.dp
+                                                        ),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .weight(1f),
+                                                        onClick = { contextMenuTransaction = chunk[2] },
+                                                        onLongClick = {
+                                                            alcanciaHaptics.longPress()
+                                                            contextMenuTransaction = chunk[2]
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        2 -> {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(IntrinsicSize.Min)
+                                                    .heightIn(min = 104.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                InicioGridTransactionTile(
+                                                    transaction = chunk[0],
+                                                    currencySymbol = settings.currencySymbol,
+                                                    palette = palette,
+                                                    isHeroTile = false,
+                                                    shape = RoundedCornerShape(
+                                                        topStart = 28.dp,
+                                                        topEnd = 16.dp,
+                                                        bottomStart = 28.dp,
+                                                        bottomEnd = 16.dp
+                                                    ),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight(),
+                                                    onClick = { contextMenuTransaction = chunk[0] },
+                                                    onLongClick = {
+                                                        alcanciaHaptics.longPress()
+                                                        contextMenuTransaction = chunk[0]
+                                                    }
+                                                )
+                                                InicioGridTransactionTile(
+                                                    transaction = chunk[1],
+                                                    currencySymbol = settings.currencySymbol,
+                                                    palette = palette,
+                                                    isHeroTile = false,
+                                                    shape = RoundedCornerShape(
+                                                        topStart = 16.dp,
+                                                        topEnd = 28.dp,
+                                                        bottomStart = 16.dp,
+                                                        bottomEnd = 28.dp
+                                                    ),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight(),
+                                                    onClick = { contextMenuTransaction = chunk[1] },
+                                                    onLongClick = {
+                                                        alcanciaHaptics.longPress()
+                                                        contextMenuTransaction = chunk[1]
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        else -> {
                                             InicioGridTransactionTile(
-                                                transaction = tx,
+                                                transaction = chunk[0],
                                                 currencySymbol = settings.currencySymbol,
                                                 palette = palette,
-                                                modifier = Modifier.weight(1f),
-                                                onClick = { contextMenuTransaction = tx },
+                                                isHeroTile = true,
+                                                shape = RoundedCornerShape(28.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 84.dp),
+                                                onClick = { contextMenuTransaction = chunk[0] },
                                                 onLongClick = {
                                                     alcanciaHaptics.longPress()
-                                                    contextMenuTransaction = tx
+                                                    contextMenuTransaction = chunk[0]
                                                 }
                                             )
-                                        }
-                                        for (i in 0 until (3 - chunk.size)) {
-                                            Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
                                 }
                             }
                         }
                     } else {
+                        val groupStartStep = globalCardStep
+                        globalCardStep += 1
                         item(key = "day_group_list_${group.dateMillis}") {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
                                     text = LocaleDateHelper.formatDayGroupHeader(group.dateMillis, appLanguage),
-                                    fontSize = 14.sp,
-                                    color = palette.accent,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(bottom = 4.dp)
+                                    fontSize = 16.sp,
+                                    color = palette.t1,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                                 )
                                 val transactions = group.transactions
                                 transactions.forEachIndexed { index, tx ->
                                     val shape = when {
-                                        transactions.size == 1 -> RoundedCornerShape(20.dp)
-                                        index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                                        index == transactions.size - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
-                                        else -> RoundedCornerShape(6.dp)
+                                        transactions.size == 1 -> RoundedCornerShape(28.dp)
+                                        index == 0 -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
+                                        index == transactions.size - 1 -> RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 28.dp, bottomEnd = 28.dp)
+                                        else -> RoundedCornerShape(8.dp)
                                     }
                                     InicioListTransactionRow(
                                         transaction = tx,
                                         currencySymbol = settings.currencySymbol,
                                         palette = palette,
                                         shape = shape,
+                                        modifier = Modifier.staggeredCascade(stepIndex = groupStartStep + index),
                                         onClick = { contextMenuTransaction = tx },
                                         onLongClick = {
                                             alcanciaHaptics.longPress()
@@ -1374,6 +1670,55 @@ fun InicioScreen(
     }
 }
 
+private fun Modifier.staggeredCascade(
+    stepIndex: Int
+): Modifier = composed {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    if (!animationsEnabled) return@composed this
+
+    val clampedStep = stepIndex.coerceIn(0, 6)
+    val alpha = remember { Animatable(0f) }
+    val offsetY = remember { Animatable(24f) }
+    val scale = remember { Animatable(0.96f) }
+
+    LaunchedEffect(Unit) {
+        if (clampedStep > 0) {
+            delay(clampedStep * 60L)
+        }
+        launch {
+            alpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 220)
+            )
+        }
+        launch {
+            offsetY.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = 0.66f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+        launch {
+            scale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.64f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
+    this.graphicsLayer {
+        this.alpha = alpha.value.coerceIn(0f, 1f)
+        translationY = offsetY.value
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun InicioListTransactionRow(
@@ -1391,30 +1736,42 @@ private fun InicioListTransactionRow(
 
     val typeColor = when {
         isIncome -> palette.ingreso
+        isSaving && isWithdraw -> MaterialTheme.colorScheme.tertiary
         isSaving -> palette.ahorro
         else -> palette.gasto
     }
+    val badgeContentColor = expressiveContrastTextColor(
+        background = typeColor,
+        preferred = palette.bg
+    )
 
     val typeIcon = when {
         isIncome -> Icons.Default.ArrowUpward
-        isSaving -> Icons.Default.Savings
+        isSaving && isWithdraw -> Icons.AutoMirrored.Filled.ArrowBack
+        isSaving -> Icons.AutoMirrored.Filled.ArrowForward
         else -> Icons.Default.ArrowDownward
     }
 
     val rawNote = transaction.note.trim()
-    val defaultTitle = when {
+    val typeLabel = when {
         isIncome -> stringResource(R.string.inicio_type_income)
-        isSaving -> if (isWithdraw) stringResource(R.string.inicio_type_goal_withdraw) else stringResource(R.string.inicio_type_saving)
+        isSaving -> if (isWithdraw) stringResource(R.string.inicio_type_saving_withdraw) else stringResource(R.string.inicio_type_saving_deposit)
         else -> stringResource(R.string.inicio_type_expense)
     }
-    val title = if (rawNote.isNotBlank()) rawNote else defaultTitle
+    val title = if (rawNote.isNotBlank()) rawNote else typeLabel
 
     val sign = when {
         isIncome || isWithdraw -> "+"
         else -> "-"
     }
     val amountText = "$sign${CurrencyUtils.formatAmount(transaction.amount, currencySymbol)}"
-    val subtitle = transaction.timeString?.trim() ?: ""
+    val timeStr = transaction.timeString?.trim().orEmpty()
+    val subtitle = when {
+        rawNote.isNotBlank() && timeStr.isNotBlank() -> "$typeLabel · $timeStr"
+        rawNote.isNotBlank() -> typeLabel
+        timeStr.isNotBlank() -> timeStr
+        else -> ""
+    }
 
     Box(
         modifier = modifier
@@ -1426,7 +1783,7 @@ private fun InicioListTransactionRow(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(12.dp)
+            .padding(horizontal = 14.dp, vertical = 14.dp)
             .testTag("tx_item_${transaction.id}")
     ) {
         Row(
@@ -1438,19 +1795,19 @@ private fun InicioListTransactionRow(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                // Círculo de 36.dp con el ícono del tipo
+                // Círculo de 42.dp sólido expresivo con flecha de contraste WCAG
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
-                        .background(typeColor.copy(alpha = 0.14f)),
+                        .background(typeColor),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = typeIcon,
                         contentDescription = null,
-                        tint = typeColor,
-                        modifier = Modifier.size(18.dp)
+                        tint = badgeContentColor,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
@@ -1459,8 +1816,8 @@ private fun InicioListTransactionRow(
                 Column {
                     Text(
                         text = title,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = palette.t1,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1468,7 +1825,7 @@ private fun InicioListTransactionRow(
                     if (subtitle.isNotBlank()) {
                         Text(
                             text = subtitle,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.t2,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1477,13 +1834,18 @@ private fun InicioListTransactionRow(
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
             Text(
                 text = amountText,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = typeColor
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = typeColor,
+                maxLines = 1,
+                softWrap = false,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFeatureSettings = "tnum"
+                )
             )
         }
     }
@@ -1495,6 +1857,8 @@ private fun InicioGridTransactionTile(
     transaction: TransactionEntity,
     currencySymbol: String,
     palette: InicioPalette.Colors,
+    isHeroTile: Boolean = false,
+    shape: Shape = RoundedCornerShape(24.dp),
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -1505,13 +1869,22 @@ private fun InicioGridTransactionTile(
 
     val typeColor = when {
         isIncome -> palette.ingreso
+        isSaving && isWithdraw -> MaterialTheme.colorScheme.tertiary
         isSaving -> palette.ahorro
         else -> palette.gasto
     }
+    val tileSurface = typeColor.copy(alpha = 0.22f).compositeOver(palette.bg)
+    val contentColor = expressiveContrastTextColor(
+        background = tileSurface,
+        preferred = palette.t1,
+        lightFallback = MaterialTheme.colorScheme.onBackground,
+        darkFallback = MaterialTheme.colorScheme.background
+    )
 
     val typeIcon = when {
         isIncome -> Icons.Default.ArrowUpward
-        isSaving -> Icons.Default.Savings
+        isSaving && isWithdraw -> Icons.AutoMirrored.Filled.ArrowBack
+        isSaving -> Icons.AutoMirrored.Filled.ArrowForward
         else -> Icons.Default.ArrowDownward
     }
 
@@ -1531,57 +1904,54 @@ private fun InicioGridTransactionTile(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(palette.s1)
+            .clip(shape)
+            .background(tileSurface)
             .combinedClickable(
                 hapticFeedbackEnabled = false,
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(vertical = 12.dp, horizontal = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("grid_tx_${transaction.id}"),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.CenterStart
     ) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Center
         ) {
-            // Círculo de 36.dp con el ícono del tipo
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(typeColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                Text(
+                    text = title,
+                    fontSize = if (isHeroTile) 13.sp else 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = contentColor.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 Icon(
                     imageVector = typeIcon,
                     contentDescription = null,
                     tint = typeColor,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(if (isHeroTile) 16.dp else 14.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(if (isHeroTile) 6.dp else 2.dp))
 
             Text(
                 text = amountText,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = typeColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = title,
-                fontSize = 11.sp,
-                color = palette.t2,
+                fontSize = if (isHeroTile) 24.sp else 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFeatureSettings = "tnum"
+                )
             )
         }
     }

@@ -60,8 +60,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.rectangle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -88,6 +90,25 @@ private fun expressiveShapeList(): List<RoundedPolygon> = listOf(
 )
 
 /**
+ * Swappable 4-shape catalog for Inicio's coin-slot balance cookie:
+ * Cookie (Galleta), Clover (Trébol), Sun (Sol), and pillowy Cushion (Cojín).
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+internal fun expressiveHeroShapeList(): List<RoundedPolygon> {
+    val cushion = RoundedPolygon.rectangle(
+        width = 0.92f,
+        height = 0.92f,
+        rounding = CornerRounding(radius = 0.30f, smoothing = 0.7f)
+    ).normalized()
+    return listOf(
+        MaterialShapes.Cookie9Sided,
+        MaterialShapes.Clover4Leaf,
+        MaterialShapes.Sunny,
+        cushion
+    )
+}
+
+/**
  * Deterministic shape index (0..3) derived strictly from [goalId].
  */
 fun goalShapeIndexForId(goalId: Long): Int = ((goalId % 4L + 4L) % 4L).toInt()
@@ -98,6 +119,22 @@ private fun wcagContrastRatio(c1: Color, c2: Color): Float {
     val lighter = maxOf(l1, l2)
     val darker = minOf(l1, l2)
     return (lighter + 0.05f) / (darker + 0.05f)
+}
+
+/**
+ * Picks [preferred] when it meets WCAG AA (4.5:1) against [background],
+ * otherwise selects whichever of [lightFallback] or [darkFallback] contrasts best.
+ */
+fun expressiveContrastTextColor(
+    background: Color,
+    preferred: Color,
+    lightFallback: Color = Color.White,
+    darkFallback: Color = Color.Black
+): Color {
+    if (wcagContrastRatio(preferred, background) >= 4.5f) return preferred
+    val lightRatio = wcagContrastRatio(lightFallback, background)
+    val darkRatio = wcagContrastRatio(darkFallback, background)
+    return if (lightRatio >= darkRatio) lightFallback else darkFallback
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -712,3 +749,95 @@ fun GoalCompletionCelebrationOverlay(
         }
     }
 }
+
+/**
+ * Bottom-anchored liquid fill wave that rises smoothly once to [progress] and performs
+ * a single gentle damped ripple settling flat. Drawn strictly in Canvas without
+ * recomposing per frame, and snaps directly to final level when system animations are disabled.
+ */
+@Composable
+fun OneShotLiquidWave(
+    progress: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    minVisibleFraction: Float = 0.20f,
+    maxFillFraction: Float = 0.88f
+) {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val clamped = progress.coerceIn(0f, 1f)
+    val visualTarget = when {
+        clamped <= 0f -> 0f
+        else -> minVisibleFraction + (maxFillFraction - minVisibleFraction) * clamped
+    }
+
+    val fillAnim = remember { Animatable(if (animationsEnabled) 0f else visualTarget) }
+    val ripplePhase = remember { Animatable(0f) }
+    val rippleAmplitude = remember { Animatable(0f) }
+    val wavePath = remember { Path() }
+
+    LaunchedEffect(visualTarget, animationsEnabled) {
+        if (!animationsEnabled) {
+            fillAnim.snapTo(visualTarget)
+            rippleAmplitude.snapTo(0f)
+            return@LaunchedEffect
+        }
+        // Rise smoothly, while a single wave ripple crests and settles flat
+        launch {
+            fillAnim.animateTo(
+                targetValue = visualTarget,
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = Spring.StiffnessVeryLow
+                )
+            )
+        }
+        if (visualTarget > 0f) {
+            rippleAmplitude.snapTo(1f)
+            ripplePhase.snapTo(0f)
+            launch {
+                ripplePhase.animateTo(
+                    targetValue = (2f * PI).toFloat() * 1.35f,
+                    animationSpec = tween(durationMillis = 1250, easing = FastOutSlowInEasing)
+                )
+            }
+            rippleAmplitude.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 1300, easing = FastOutSlowInEasing)
+            )
+        } else {
+            rippleAmplitude.snapTo(0f)
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        val level = fillAnim.value.coerceIn(0f, 1f)
+        if (level <= 0.001f) return@Canvas
+
+        val w = size.width
+        val h = size.height
+        val baseY = h * (1f - level)
+        val ampPx = (h * 0.14f) * rippleAmplitude.value.coerceIn(0f, 1f)
+        val phase = ripplePhase.value
+
+        wavePath.reset()
+        wavePath.moveTo(0f, h)
+        if (ampPx <= 0.25f) {
+            wavePath.lineTo(0f, baseY)
+            wavePath.lineTo(w, baseY)
+        } else {
+            val steps = 28
+            for (i in 0..steps) {
+                val frac = i.toFloat() / steps
+                val x = w * frac
+                val y = (baseY + sin(frac * (2f * PI.toFloat()) * 1.25f - phase) * ampPx)
+                    .coerceIn(0f, h)
+                wavePath.lineTo(x, y)
+            }
+        }
+        wavePath.lineTo(w, h)
+        wavePath.close()
+
+        drawPath(path = wavePath, color = color)
+    }
+}
+

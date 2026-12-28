@@ -1,6 +1,10 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -24,6 +28,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -490,11 +496,16 @@ fun AddTransactionBottomSheet(
                 "SAVINGS" -> if (savingSubtype == "WITHDRAW") "+" else "-"
                 else -> "-"
             }
+            val animationsEnabled = rememberSystemAnimationsEnabled()
             AnimatedContent(
                 targetState = "$prefixSign$currencySymbol$amountString",
                 transitionSpec = {
-                    (fadeIn(tween(110)) + slideInVertically(tween(120)) { it / 4 } + scaleIn(tween(120), initialScale = 0.96f)) togetherWith
-                        fadeOut(tween(80))
+                    if (!animationsEnabled) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(110)) + slideInVertically(tween(120)) { it / 4 } + scaleIn(tween(120), initialScale = 0.96f)) togetherWith
+                            fadeOut(tween(80))
+                    }
                 },
                 label = "keypad_amount_anim",
                 modifier = Modifier
@@ -635,12 +646,10 @@ fun AddTransactionBottomSheet(
             val isYesterday = dayFormat.format(Date(selectedDateMillis)) == dayFormat.format(Date(yesterdayMillis))
             val isCustomDate = !isToday && !isYesterday
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 val todayChipInteraction = remember { MutableInteractionSource() }
                 FilterChip(
@@ -777,11 +786,10 @@ fun AddTransactionBottomSheet(
                     "CUSTOM" to stringResource(R.string.keypad_repeat_custom)
                 )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     for ((key, title) in repeatOptions) {
                         val isSelected = repeatOption == key
@@ -1466,12 +1474,10 @@ fun RegisterShoppingExpenseSheet(
             val isYesterday = dayFormat.format(Date(selectedDateMillis)) == dayFormat.format(Date(yesterdayMillis))
             val isCustomDate = !isToday && !isYesterday
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 val shopTodayInteraction = remember { MutableInteractionSource() }
                 FilterChip(

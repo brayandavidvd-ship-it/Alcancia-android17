@@ -69,11 +69,13 @@ fun Modifier.expressivePress(
     interactionSource: MutableInteractionSource,
     pressedScale: Float = 0.95f
 ): Modifier = composed {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
     val scale = remember(interactionSource) { Animatable(1f) }
     val currentPressedScale by rememberUpdatedState(pressedScale)
 
-    LaunchedEffect(interactionSource) {
+    LaunchedEffect(interactionSource, animationsEnabled) {
         scale.snapTo(1f)
+        if (!animationsEnabled) return@LaunchedEffect
         var pressJob: Job? = null
         var reboundJob: Job? = null
 
@@ -124,7 +126,7 @@ fun Modifier.expressiveEntrance(
     enabled: Boolean = true,
     initialScale: Float = 0.97f
 ): Modifier = composed {
-    if (!enabled) return@composed this
+    if (!enabled || !rememberSystemAnimationsEnabled()) return@composed this
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
 

@@ -1,17 +1,22 @@
 package com.example.ui.components
 
-import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,27 +24,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,117 +55,208 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.Morph
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.util.LocalAlcanciaHaptics
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.sin
 
-private const val HERO_SPIN_PERIOD_MS = 11_000f
-private const val HERO_BREATH_PERIOD_MS = 3_600f
-private const val HERO_BREATH_AMPLITUDE = 0.015f
-private const val HERO_PRESS_SCALE = 0.86f
+private const val HERO_PRESS_SCALE = 0.88f
 private const val HERO_REBOUND_DAMPING = 0.30f
+private const val HERO_SLOT_DROP_DURATION_MS = 200
+private const val HERO_MORPH_STIFFNESS = 220f
+private const val HERO_MORPH_DAMPING = 0.50f
+private const val HERO_NEGATIVE_SHAPE_INDEX = 3 // Cushion silhouette
 
 /**
- * Hero balance display for Inicio with an animated morphing MaterialShapes backdrop.
- * - Starts on Cookie9Sided and cycles Cookie -> Flower -> Sunny -> Clover4Leaf -> Cookie on tap.
- * - Shape uses tertiaryContainer; label and balance text use onTertiaryContainer.
- * - Spins continuously (1 full turn / 11s) and breathes gently (1.5%); text stays completely still.
- * - Tap squashes to 0.86, rebounds with dampingRatio 0.30, morphs smoothly, and fires one haptics.tick().
- * - Pauses continuous animation when off-screen, in background, or when "Remove animations" is active.
+ * Visual state of the coin-slot piggy-bank cookie in Inicio.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+enum class HeroBalanceState {
+    NO_MOVEMENTS,
+    POSITIVE,
+    NEGATIVE,
+    GOAL_COMPLETED,
+    HIDDEN
+}
+
+/**
+ * Evolving coin-slot balance hero for Inicio:
+ * - Single exclusive horizontal pill coin slot anchored at the top center.
+ * - Tap cycles Cookie -> Clover -> Sun -> Cushion with a ~450 ms bouncy spring morph.
+ * - Long press invokes [onToggleHidden] to hide/reveal the amount ("••••").
+ * - Reflects 5 real financial states (no movements, positive, flattened coral negative,
+ *   celebratory goal completed, and hidden fluted tertiary).
+ * - Animates a ~200 ms coin entering through the top slot when [balance] changes.
+ * - Respects system "Remove animations" via [rememberSystemAnimationsEnabled].
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun BalanceHeroSection(
     label: String,
     balance: Double,
     formattedBalance: String,
     isVisible: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasMovements: Boolean = true,
+    isGoalCompleted: Boolean = false,
+    isBalanceHidden: Boolean = false,
+    onToggleHidden: (() -> Unit)? = null,
+    positiveContainerColor: Color = MaterialTheme.colorScheme.primary,
+    positiveContentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    negativeContainerColor: Color = MaterialTheme.colorScheme.errorContainer,
+    goalCompletedContainerColor: Color = MaterialTheme.colorScheme.tertiary,
+    noMovementsContainerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    noMovementsContentColor: Color = MaterialTheme.colorScheme.onSurface,
+    hiddenContainerColor: Color = MaterialTheme.colorScheme.tertiaryContainer,
+    hiddenContentColor: Color = MaterialTheme.colorScheme.onTertiaryContainer,
+    slotCutoutColor: Color = MaterialTheme.colorScheme.background,
+    overlayBadge: (@Composable BoxScope.() -> Unit)? = null
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val animationsEnabled = rememberSystemAnimationsEnabled()
     val haptics = LocalAlcanciaHaptics.current
     val scope = rememberCoroutineScope()
 
-    var isLifecycleActive by remember(lifecycleOwner) {
-        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
-    }
-    var animationsEnabled by remember(context) {
-        mutableStateOf(readAnimatorScaleEnabled(context))
-    }
-
-    DisposableEffect(lifecycleOwner, context) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> {
-                    isLifecycleActive = true
-                    animationsEnabled = readAnimatorScaleEnabled(context)
-                }
-                Lifecycle.Event.ON_STOP -> {
-                    isLifecycleActive = false
-                }
-                else -> Unit
-            }
+    val heroState = remember(isBalanceHidden, balance, hasMovements, isGoalCompleted) {
+        when {
+            isBalanceHidden -> HeroBalanceState.HIDDEN
+            balance < -0.005 -> HeroBalanceState.NEGATIVE
+            isGoalCompleted -> HeroBalanceState.GOAL_COMPLETED
+            !hasMovements -> HeroBalanceState.NO_MOVEMENTS
+            else -> HeroBalanceState.POSITIVE
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val morphs = remember {
-        val shapes = listOf(
-            MaterialShapes.Cookie9Sided,
-            MaterialShapes.Flower,
-            MaterialShapes.Sunny,
-            MaterialShapes.Clover4Leaf
-        )
+    val shapes = remember { expressiveHeroShapeList() }
+    val morphs = remember(shapes) {
         List(shapes.size) { index ->
             Morph(shapes[index], shapes[(index + 1) % shapes.size])
         }
     }
 
-    var morphIndex by remember { mutableIntStateOf(0) }
-    val morphProgress = remember { Animatable(0f) }
-    val pressScale = remember { Animatable(1f) }
-    val jumpScale = remember { Animatable(1f) }
-    val interactionSource = remember { MutableInteractionSource() }
+    var selectedShapeIndex by rememberSaveable { mutableIntStateOf(0) }
+    var morphFromIndex by remember { mutableIntStateOf(0) }
+    var morphToIndex by remember { mutableIntStateOf(0) }
+    val morphProgress = remember { Animatable(1f) }
+    var activeMorphJob by remember { mutableStateOf<Job?>(null) }
 
-    val rotationDeg = remember { mutableFloatStateOf(0f) }
-    val breathPhaseRad = remember { mutableFloatStateOf(0f) }
-    val breathScale = remember { mutableFloatStateOf(1f) }
+    val effectiveTargetShapeIndex = when (heroState) {
+        HeroBalanceState.NEGATIVE -> HERO_NEGATIVE_SHAPE_INDEX
+        HeroBalanceState.HIDDEN -> 0 // Fluted scalloped cookie
+        else -> selectedShapeIndex
+    }
+
+    // Morph smoothly whenever state forces a silhouette switch (e.g. negative cushion or hidden cookie)
+    LaunchedEffect(effectiveTargetShapeIndex, animationsEnabled) {
+        if (effectiveTargetShapeIndex == morphToIndex && morphProgress.value >= 0.999f) {
+            return@LaunchedEffect
+        }
+        activeMorphJob?.cancel()
+        if (!animationsEnabled) {
+            morphFromIndex = effectiveTargetShapeIndex
+            morphToIndex = effectiveTargetShapeIndex
+            morphProgress.snapTo(1f)
+        } else {
+            morphFromIndex = morphToIndex
+            morphToIndex = effectiveTargetShapeIndex
+            morphProgress.snapTo(0f)
+            morphProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = HERO_MORPH_DAMPING,
+                    stiffness = HERO_MORPH_STIFFNESS
+                )
+            )
+        }
+    }
+
+    val activeMorph = remember(morphFromIndex, morphToIndex, shapes, morphs) {
+        if ((morphFromIndex + 1) % shapes.size == morphToIndex) {
+            morphs[morphFromIndex]
+        } else {
+            Morph(shapes[morphFromIndex], shapes[morphToIndex])
+        }
+    }
+
+    // Flatten slightly when balance is negative (cushion silhouette)
+    val stateScaleY by animateFloatAsState(
+        targetValue = if (heroState == HeroBalanceState.NEGATIVE) 0.80f else 1f,
+        animationSpec = if (!animationsEnabled) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow)
+        },
+        label = "hero_state_scale_y"
+    )
+    val stateScaleX by animateFloatAsState(
+        targetValue = if (heroState == HeroBalanceState.NEGATIVE) 1.07f else 1f,
+        animationSpec = if (!animationsEnabled) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow)
+        },
+        label = "hero_state_scale_x"
+    )
+
+    // Smooth color transitions across the 5 financial states
+    val targetContainer = when (heroState) {
+        HeroBalanceState.NO_MOVEMENTS -> noMovementsContainerColor
+        HeroBalanceState.POSITIVE -> positiveContainerColor
+        HeroBalanceState.NEGATIVE -> negativeContainerColor
+        HeroBalanceState.GOAL_COMPLETED -> goalCompletedContainerColor
+        HeroBalanceState.HIDDEN -> hiddenContainerColor
+    }
+    val cs = MaterialTheme.colorScheme
+    val targetContent = when (heroState) {
+        HeroBalanceState.NO_MOVEMENTS -> expressiveContrastTextColor(
+            background = noMovementsContainerColor,
+            preferred = noMovementsContentColor,
+            lightFallback = cs.onBackground,
+            darkFallback = cs.background
+        )
+        HeroBalanceState.POSITIVE -> expressiveContrastTextColor(
+            background = positiveContainerColor,
+            preferred = positiveContentColor,
+            lightFallback = cs.onBackground,
+            darkFallback = cs.background
+        )
+        HeroBalanceState.NEGATIVE -> expressiveContrastTextColor(
+            background = negativeContainerColor,
+            preferred = cs.onErrorContainer,
+            lightFallback = cs.onBackground,
+            darkFallback = cs.background
+        )
+        HeroBalanceState.GOAL_COMPLETED -> expressiveContrastTextColor(
+            background = goalCompletedContainerColor,
+            preferred = cs.onTertiary,
+            lightFallback = cs.onBackground,
+            darkFallback = cs.background
+        )
+        HeroBalanceState.HIDDEN -> expressiveContrastTextColor(
+            background = hiddenContainerColor,
+            preferred = hiddenContentColor,
+            lightFallback = cs.onBackground,
+            darkFallback = cs.background
+        )
+    }
+
+    val shapeColor by animateColorAsState(
+        targetValue = targetContainer,
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 280),
+        label = "hero_shape_color"
+    )
+    val textColor by animateColorAsState(
+        targetValue = targetContent,
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 280),
+        label = "hero_text_color"
+    )
+
+    val pressScale = remember { Animatable(1f) }
+    val hopScale = remember { Animatable(1f) }
+    val coinDropProgress = remember { Animatable(1f) } // 0 = at slot, 1 = settled/invisible
+    val interactionSource = remember { MutableInteractionSource() }
 
     val reusablePath = remember { Path() }
     val reusableMatrix = remember { Matrix() }
 
-    // Continuous spin + breathing strictly in draw layer (no recomposition per frame)
-    val shouldAnimateContinuous = isVisible && isLifecycleActive && animationsEnabled
-    LaunchedEffect(shouldAnimateContinuous) {
-        if (!shouldAnimateContinuous) {
-            breathScale.floatValue = 1f
-            return@LaunchedEffect
-        }
-        var lastNanos = 0L
-        val degPerMs = 360f / HERO_SPIN_PERIOD_MS
-        val radPerMs = (2f * PI.toFloat()) / HERO_BREATH_PERIOD_MS
-        while (true) {
-            withFrameNanos { frameNanos ->
-                if (lastNanos != 0L) {
-                    val dtMs = ((frameNanos - lastNanos) / 1_000_000f).coerceIn(0f, 100f)
-                    rotationDeg.floatValue = (rotationDeg.floatValue + dtMs * degPerMs) % 360f
-                    val nextPhase = (breathPhaseRad.floatValue + dtMs * radPerMs) % (2f * PI.toFloat())
-                    breathPhaseRad.floatValue = nextPhase
-                    breathScale.floatValue = 1f + HERO_BREATH_AMPLITUDE * sin(nextPhase)
-                }
-                lastNanos = frameNanos
-            }
-        }
-    }
-
-    // Press squash + expressive 0.30 rebound that completes even on a quick tap
+    // Press squash + expressive 0.30 rebound completing even on a quick tap
     LaunchedEffect(interactionSource, animationsEnabled) {
         pressScale.snapTo(1f)
         if (!animationsEnabled) return@LaunchedEffect
@@ -199,21 +295,32 @@ fun BalanceHeroSection(
         }
     }
 
-    // Hop the shape when balance changes (skip initial composition)
+    // Coin enters through top slot (~200 ms) + shape hops gently when balance changes
     var lastBalance by remember { mutableStateOf(balance) }
-    LaunchedEffect(balance, animationsEnabled) {
+    LaunchedEffect(balance, animationsEnabled, isVisible) {
         if (balance == lastBalance) return@LaunchedEffect
         lastBalance = balance
-        if (!animationsEnabled) {
-            jumpScale.snapTo(1f)
+        if (!animationsEnabled || !isVisible || isBalanceHidden) {
+            hopScale.snapTo(1f)
+            coinDropProgress.snapTo(1f)
             return@LaunchedEffect
         }
-        jumpScale.snapTo(1f)
-        jumpScale.animateTo(
-            targetValue = 1.09f,
+        launch {
+            coinDropProgress.snapTo(0f)
+            coinDropProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = HERO_SLOT_DROP_DURATION_MS,
+                    easing = FastOutLinearInEasing
+                )
+            )
+        }
+        hopScale.snapTo(1f)
+        hopScale.animateTo(
+            targetValue = 1.07f,
             animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing)
         )
-        jumpScale.animateTo(
+        hopScale.animateTo(
             targetValue = 1f,
             animationSpec = spring(
                 dampingRatio = 0.36f,
@@ -222,130 +329,171 @@ fun BalanceHeroSection(
         )
     }
 
-    // Track active morph transition job so quick taps still morph smoothly
-    var activeMorphJob by remember { mutableStateOf<Job?>(null) }
-
-    val shapeColor = MaterialTheme.colorScheme.tertiaryContainer
-    val textColor = MaterialTheme.colorScheme.onTertiaryContainer
+    val displayText = if (isBalanceHidden) "••••" else formattedBalance
+    val a11yDescription = if (isBalanceHidden) "$label ••••" else "$label $formattedBalance"
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
-        val heroSize = maxWidth.coerceAtMost(240.dp)
-        val innerTextMaxWidth = heroSize * 0.84f
+        val heroSize = maxWidth.coerceAtMost(246.dp)
+        val innerTextMaxWidth = heroSize * 0.80f
 
         Box(
-            modifier = Modifier
-                .size(heroSize)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = "$label $formattedBalance"
-                }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button
-                ) {
-                    haptics.tick()
-                    val currentMorphJob = activeMorphJob
-                    activeMorphJob = scope.launch {
-                        if (!animationsEnabled) {
-                            currentMorphJob?.cancel()
-                            morphIndex = (morphIndex + 1) % morphs.size
-                            morphProgress.snapTo(0f)
-                        } else {
-                            if (currentMorphJob?.isActive == true) {
-                                currentMorphJob.cancel()
-                                morphIndex = (morphIndex + 1) % morphs.size
-                            }
-                            morphProgress.snapTo(0f)
-                            morphProgress.animateTo(
-                                targetValue = 1f,
-                                animationSpec = spring(
-                                    dampingRatio = 0.62f,
-                                    stiffness = 260f
-                                )
-                            )
-                            morphIndex = (morphIndex + 1) % morphs.size
-                            morphProgress.snapTo(0f)
-                        }
-                    }
-                }
-                .testTag("balance_hero_shape"),
+            modifier = Modifier.widthIn(max = (heroSize + 44.dp).coerceAtMost(maxWidth)),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(
+            Box(
                 modifier = Modifier
                     .size(heroSize)
-                    .graphicsLayer {
-                        rotationZ = rotationDeg.floatValue
-                        val s = breathScale.floatValue * pressScale.value * jumpScale.value
-                        scaleX = s
-                        scaleY = s
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = a11yDescription
                     }
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onLongClick = if (onToggleHidden != null) {
+                            {
+                                haptics.longPress()
+                                onToggleHidden()
+                            }
+                        } else null,
+                        onClick = {
+                            haptics.tick()
+                            if (isBalanceHidden) return@combinedClickable
+                            if (heroState == HeroBalanceState.NEGATIVE) return@combinedClickable
+                            val nextIdx = (selectedShapeIndex + 1) % shapes.size
+                            selectedShapeIndex = nextIdx
+                            val prevJob = activeMorphJob
+                            activeMorphJob = scope.launch {
+                                prevJob?.cancel()
+                                if (!animationsEnabled) {
+                                    morphFromIndex = nextIdx
+                                    morphToIndex = nextIdx
+                                    morphProgress.snapTo(1f)
+                                } else {
+                                    morphFromIndex = morphToIndex
+                                    morphToIndex = nextIdx
+                                    morphProgress.snapTo(0f)
+                                    morphProgress.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = HERO_MORPH_DAMPING,
+                                            stiffness = HERO_MORPH_STIFFNESS
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    )
+                    .testTag("balance_hero_shape"),
+                contentAlignment = Alignment.Center
             ) {
-                val sidePx = size.minDimension
-                val currentMorph = morphs[morphIndex]
-                reusablePath.reset()
-                currentMorph.toPath(
-                    progress = morphProgress.value.coerceIn(0f, 1f),
-                    path = reusablePath
-                )
-                reusableMatrix.reset()
-                reusableMatrix.translate(
-                    x = (size.width - sidePx) / 2f,
-                    y = (size.height - sidePx) / 2f
-                )
-                reusableMatrix.scale(x = sidePx, y = sidePx)
-                reusablePath.transform(reusableMatrix)
-                drawPath(path = reusablePath, color = shapeColor)
+                Canvas(
+                    modifier = Modifier
+                        .size(heroSize)
+                        .graphicsLayer {
+                            val dynamicScale = pressScale.value * hopScale.value
+                            scaleX = dynamicScale * stateScaleX
+                            scaleY = dynamicScale * stateScaleY
+                        }
+                ) {
+                    val sidePx = size.minDimension
+                    reusablePath.reset()
+                    activeMorph.toPath(
+                        progress = morphProgress.value.coerceIn(0f, 1f),
+                        path = reusablePath
+                    )
+                    reusableMatrix.reset()
+                    reusableMatrix.translate(
+                        x = (size.width - sidePx) / 2f,
+                        y = (size.height - sidePx) / 2f
+                    )
+                    reusableMatrix.scale(x = sidePx, y = sidePx)
+                    reusablePath.transform(reusableMatrix)
+
+                    // Primary galleta silhouette
+                    drawPath(path = reusablePath, color = shapeColor)
+
+                    // Exclusive single horizontal pill coin slot anchored near top center
+                    val bounds = reusablePath.getBounds()
+                    val slotWidth = sidePx * 0.25f
+                    val slotHeight = sidePx * 0.044f
+                    val slotLeft = (size.width - slotWidth) / 2f
+                    val slotTop = bounds.top + bounds.height * 0.145f
+                    drawRoundRect(
+                        color = slotCutoutColor.copy(alpha = 0.72f),
+                        topLeft = Offset(slotLeft, slotTop),
+                        size = Size(slotWidth, slotHeight),
+                        cornerRadius = CornerRadius(slotHeight / 2f, slotHeight / 2f)
+                    )
+
+                    // Quick ~200 ms coin entering through the top slot when balance changes
+                    val dropT = coinDropProgress.value.coerceIn(0f, 1f)
+                    if (dropT < 0.99f && animationsEnabled) {
+                        val coinRadius = slotHeight * 1.45f
+                        val startY = slotTop - coinRadius * 0.9f
+                        val endY = slotTop + bounds.height * 0.22f
+                        val coinY = startY + (endY - startY) * dropT
+                        val coinAlpha = (1f - dropT * 0.85f).coerceIn(0f, 1f)
+                        drawCircle(
+                            color = textColor.copy(alpha = 0.45f * coinAlpha),
+                            radius = coinRadius * (1f - dropT * 0.22f),
+                            center = Offset(size.width / 2f, coinY)
+                        )
+                    }
+                }
+
+                // Label and balance stay crisp and level below the top coin slot
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = innerTextMaxWidth)
+                        .padding(top = 18.dp, start = 8.dp, end = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textColor.copy(alpha = 0.88f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+
+                    if (isBalanceHidden) {
+                        Text(
+                            text = displayText,
+                            fontSize = 36.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 6.sp,
+                            color = textColor,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
+                        )
+                    } else {
+                        RollingCounterText(
+                            formattedText = formattedBalance,
+                            style = TextStyle(
+                                fontSize = 42.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = textColor,
+                            numericValue = balance,
+                            animationsEnabled = animationsEnabled,
+                            minFontSizeSp = 18f,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
 
-            // Label and balance stay completely still (no rotation or breathing)
-            Column(
-                modifier = Modifier
-                    .widthIn(max = innerTextMaxWidth)
-                    .padding(horizontal = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = textColor,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-
-                RollingCounterText(
-                    formattedText = formattedBalance,
-                    style = TextStyle(
-                        fontSize = 44.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = textColor,
-                    numericValue = balance,
-                    animationsEnabled = animationsEnabled,
-                    minFontSizeSp = 18f,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            if (overlayBadge != null) {
+                overlayBadge()
             }
         }
-    }
-}
-
-private fun readAnimatorScaleEnabled(context: android.content.Context): Boolean {
-    return try {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f
-        ) > 0f
-    } catch (_: Exception) {
-        true
     }
 }

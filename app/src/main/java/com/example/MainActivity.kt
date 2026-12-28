@@ -9,10 +9,19 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +53,9 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +65,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +88,8 @@ import com.example.ui.screens.InicioPalette
 import com.example.ui.screens.InicioScreen
 import com.example.ui.screens.MetasScreen
 import com.example.ui.screens.resolveInicioPalette
+import com.example.ui.components.expressiveContrastTextColor
+import com.example.ui.components.rememberSystemAnimationsEnabled
 import com.example.ui.theme.AlcanciaTheme
 import com.example.ui.viewmodel.AlcanciaViewModel
 import com.example.ui.viewmodel.AppTab
@@ -166,6 +182,23 @@ class MainActivity : ComponentActivity() {
                                     AppTab.COMPRAS -> ComprasScreen(viewModel = viewModel)
                                     AppTab.AJUSTES -> AjustesScreen(viewModel = viewModel)
                                 }
+
+                                // Bottom gradient scrim so scrolling content fades cleanly behind capsule and gesture bar
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    palette.bg.copy(alpha = 0f),
+                                                    palette.bg
+                                                )
+                                            )
+                                        )
+                                        .navigationBarsPadding()
+                                        .height(BottomNavMetrics.NavBarTotalOffset + 24.dp)
+                                )
 
                                 // Floating bottom navigation capsule overlay
                                 AlcanciaBottomNavigation(
@@ -296,38 +329,55 @@ fun AlcanciaBottomNavigation(
                         )
                     }
             ) {
+                val animationsEnabled = rememberSystemAnimationsEnabled()
                 val activeIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
-                val segmentWidth = maxWidth / tabs.size
-                val indicatorWidth = minOf(60.dp, segmentWidth - 6.dp).coerceAtLeast(48.dp)
+                val activeWeight = 1.9f
+                val inactiveWeight = 1f
+                val totalWeight = activeWeight + inactiveWeight * (tabs.size - 1)
+                val unitWidth = maxWidth / totalWeight
+
+                val targetPillWidth = (unitWidth * activeWeight).coerceAtLeast(88.dp)
+                val targetPillOffsetX = unitWidth * inactiveWeight * activeIndex
                 val indicatorHeight = 48.dp
-                val targetOffsetX = (segmentWidth * activeIndex) + (segmentWidth - indicatorWidth) / 2
-                val indicatorOffsetX by animateDpAsState(
-                    targetValue = targetOffsetX,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
+
+                val pillSpec = if (!animationsEnabled) {
+                    snap<androidx.compose.ui.unit.Dp>()
+                } else {
+                    spring(
+                        dampingRatio = 0.62f,
                         stiffness = Spring.StiffnessMediumLow
-                    ),
+                    )
+                }
+                val indicatorOffsetX by animateDpAsState(
+                    targetValue = targetPillOffsetX,
+                    animationSpec = pillSpec,
                     label = "nav_pill_offset"
                 )
+                val indicatorWidth by animateDpAsState(
+                    targetValue = targetPillWidth,
+                    animationSpec = pillSpec,
+                    label = "nav_pill_width"
+                )
 
-                // Floating active oval indicator sliding smoothly behind the 4 icons
+                val pillColor = palette.brand
+                val activeContentColor = expressiveContrastTextColor(
+                    background = pillColor,
+                    preferred = palette.onBrand
+                )
+
+                // Traveling expandable active pill behind the 4 tab items
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .offset(x = indicatorOffsetX)
                         .size(width = indicatorWidth, height = indicatorHeight)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(palette.navPillActive)
-                        .border(
-                            width = 1.dp,
-                            color = palette.ahorro.copy(alpha = 0.30f),
-                            shape = RoundedCornerShape(24.dp)
-                        )
+                        .background(pillColor)
                 )
 
                 Row(
                     modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val items = listOf(
@@ -339,18 +389,33 @@ fun AlcanciaBottomNavigation(
                     for ((tab, labelAndTag, icons) in items) {
                         val (label, tag) = labelAndTag
                         val (selectedIcon, unselectedIcon) = icons
+                        val isSelected = currentTab == tab
+                        val tabWeight by animateFloatAsState(
+                            targetValue = if (isSelected) activeWeight else inactiveWeight,
+                            animationSpec = if (!animationsEnabled) {
+                                snap()
+                            } else {
+                                spring(
+                                    dampingRatio = 0.68f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            },
+                            label = "nav_tab_weight_$tag"
+                        )
                         Box(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(tabWeight)
                                 .fillMaxHeight(),
                             contentAlignment = Alignment.Center
                         ) {
                             BottomNavPillItem(
                                 label = label,
-                                selected = currentTab == tab,
+                                selected = isSelected,
                                 selectedIcon = selectedIcon,
                                 unselectedIcon = unselectedIcon,
-                                palette = palette,
+                                activeContentColor = activeContentColor,
+                                inactiveContentColor = palette.inactiveBlueGray,
+                                animationsEnabled = animationsEnabled,
                                 onClick = {
                                     haptics.tick()
                                     if (currentTab != tab) {
@@ -375,33 +440,77 @@ private fun BottomNavPillItem(
     selected: Boolean,
     selectedIcon: ImageVector,
     unselectedIcon: ImageVector,
-    palette: InicioPalette.Colors,
+    activeContentColor: Color,
+    inactiveContentColor: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    animationsEnabled: Boolean = true
 ) {
     val tint by animateColorAsState(
-        targetValue = if (selected) palette.accent else palette.inactiveBlueGray,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (selected) activeContentColor else inactiveContentColor,
+        animationSpec = if (!animationsEnabled) {
+            snap()
+        } else {
+            spring(stiffness = Spring.StiffnessMediumLow)
+        },
         label = "nav_icon_tint"
     )
-    Box(
+    Row(
         modifier = modifier
+            .fillMaxWidth()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .size(width = 60.dp, height = 48.dp)
             .clip(RoundedCornerShape(24.dp))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
+            )
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = if (selected) selectedIcon else unselectedIcon,
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(22.dp)
         )
+        AnimatedVisibility(
+            visible = selected,
+            enter = if (!animationsEnabled) {
+                EnterTransition.None
+            } else {
+                fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
+                    expandHorizontally(
+                        expandFrom = Alignment.Start,
+                        animationSpec = spring(
+                            dampingRatio = 0.72f,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+            },
+            exit = if (!animationsEnabled) {
+                ExitTransition.None
+            } else {
+                fadeOut(animationSpec = spring(stiffness = Spring.StiffnessHigh)) +
+                    shrinkHorizontally(
+                        shrinkTowards = Alignment.Start,
+                        animationSpec = spring(stiffness = Spring.StiffnessMedium)
+                    )
+            }
+        ) {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tint,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 6.dp)
+            )
+        }
     }
 }
+
 
