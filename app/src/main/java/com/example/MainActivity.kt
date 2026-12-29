@@ -19,6 +19,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -62,8 +63,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -168,8 +171,17 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = { viewModel.closeAssistantChat() }
                             )
                         } else {
-                            // If on secondary tab, back press returns to Inicio
-                            BackHandler(enabled = currentTab != AppTab.INICIO) {
+                            var isMetasDetailOpen by remember { mutableStateOf(false) }
+                            LaunchedEffect(currentTab) {
+                                if (currentTab != AppTab.METAS) {
+                                    isMetasDetailOpen = false
+                                }
+                            }
+                            val showBottomBar = !(currentTab == AppTab.METAS && isMetasDetailOpen)
+                            val bottomBarAnimEnabled = rememberSystemAnimationsEnabled()
+
+                            // If on secondary tab, back press returns to Inicio (only when Metas detail isn't handling back)
+                            BackHandler(enabled = currentTab != AppTab.INICIO && !isMetasDetailOpen) {
                                 viewModel.selectTab(AppTab.INICIO)
                             }
 
@@ -182,36 +194,51 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 when (currentTab) {
                                     AppTab.INICIO -> InicioScreen(viewModel = viewModel)
-                                    AppTab.METAS -> MetasScreen(viewModel = viewModel)
+                                    AppTab.METAS -> MetasScreen(
+                                        viewModel = viewModel,
+                                        onDetailVisibilityChanged = { isMetasDetailOpen = it }
+                                    )
                                     AppTab.COMPRAS -> ComprasScreen(viewModel = viewModel)
                                     AppTab.AJUSTES -> AjustesScreen(viewModel = viewModel)
                                 }
 
                                 // Bottom gradient scrim so scrolling content fades cleanly behind capsule and gesture bar
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    palette.bg.copy(alpha = 0f),
-                                                    palette.bg
+                                AnimatedVisibility(
+                                    visible = showBottomBar,
+                                    enter = if (!bottomBarAnimEnabled) EnterTransition.None else fadeIn(tween(160)),
+                                    exit = if (!bottomBarAnimEnabled) ExitTransition.None else fadeOut(tween(120)),
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        palette.bg.copy(alpha = 0f),
+                                                        palette.bg
+                                                    )
                                                 )
                                             )
-                                        )
-                                        .navigationBarsPadding()
-                                        .height(BottomNavMetrics.NavBarTotalOffset + 24.dp)
-                                )
+                                            .navigationBarsPadding()
+                                            .height(BottomNavMetrics.NavBarTotalOffset + 24.dp)
+                                    )
+                                }
 
                                 // Floating bottom navigation capsule overlay
-                                AlcanciaBottomNavigation(
-                                    currentTab = currentTab,
-                                    palette = palette,
-                                    onTabSelected = { viewModel.selectTab(it) },
-                                    onTabRetapped = { viewModel.onTabTapped(it) },
+                                AnimatedVisibility(
+                                    visible = showBottomBar,
+                                    enter = if (!bottomBarAnimEnabled) EnterTransition.None else fadeIn(tween(160)),
+                                    exit = if (!bottomBarAnimEnabled) ExitTransition.None else fadeOut(tween(120)),
                                     modifier = Modifier.align(Alignment.BottomCenter)
-                                )
+                                ) {
+                                    AlcanciaBottomNavigation(
+                                        currentTab = currentTab,
+                                        palette = palette,
+                                        onTabSelected = { viewModel.selectTab(it) },
+                                        onTabRetapped = { viewModel.onTabTapped(it) }
+                                    )
+                                }
                             }
                         }
 

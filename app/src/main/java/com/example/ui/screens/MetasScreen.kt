@@ -1,20 +1,26 @@
+@file:OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,20 +29,23 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -60,19 +69,18 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -80,12 +88,14 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -95,77 +105,128 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.RoundedPolygon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BottomNavMetrics
 import com.example.R
 import com.example.data.model.GoalEntity
 import com.example.data.model.TransactionEntity
-import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.CustomDatePickerSheet
+import com.example.ui.components.ExpressiveMotion
 import com.example.ui.components.GoalCompletionCelebrationOverlay
-import com.example.ui.components.GoalShapeBadge
-import com.example.ui.components.GoalShapeProgress
 import com.example.ui.components.IconGesture
 import com.example.ui.components.InteractiveEmptyShape
-import com.example.ui.components.contrastingSchemeContentColor
+import com.example.ui.components.RollingCounterText
+import com.example.ui.components.expressiveContrastTextColor
 import com.example.ui.components.expressivePress
 import com.example.ui.components.iconGesture
-import com.example.ui.theme.ColorblindExpenseColor
-import com.example.ui.theme.ColorblindIncomeColor
+import com.example.ui.components.rememberSystemAnimationsEnabled
 import com.example.ui.theme.LocalExpenseColor
+import com.example.ui.theme.LocalIncomeColor
 import com.example.ui.theme.LocalNumberFontFamily
-import com.example.ui.theme.LocalSavingsColor
 import com.example.ui.viewmodel.AlcanciaViewModel
+import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.GoalWithProgress
 import com.example.util.LocalAlcanciaHaptics
 import com.example.util.LocaleDateHelper
 import java.util.Calendar
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.sin
+
+private const val AMOUNT_EPSILON = 0.005
+
+private fun formatChipNumeric(value: Double): String {
+    val safe = value.coerceAtLeast(0.0)
+    val rounded = kotlin.math.round(safe * 100.0) / 100.0
+    return if (abs(rounded - rounded.toLong().toDouble()) < AMOUNT_EPSILON) {
+        rounded.toLong().toString()
+    } else {
+        String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
+    }
+}
+
+private fun milestoneCount(progress: Float): Int {
+    val pct = (progress.coerceIn(0f, 1f) * 100f)
+    return when {
+        pct >= 99.95f -> 4
+        pct >= 75f -> 3
+        pct >= 50f -> 2
+        pct >= 25f -> 1
+        else -> 0
+    }
+}
+
+private fun metasCookieCatalog(): List<RoundedPolygon> = listOf(
+    MaterialShapes.Cookie9Sided,
+    MaterialShapes.Sunny,
+    MaterialShapes.Flower,
+    MaterialShapes.Clover4Leaf,
+    MaterialShapes.Cookie9Sided
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MetasScreen(
     viewModel: AlcanciaViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDetailVisibilityChanged: (Boolean) -> Unit = {}
 ) {
     val alcanciaHaptics = LocalAlcanciaHaptics.current
+    val animationsEnabled = rememberSystemAnimationsEnabled()
     val goalsWithProgress by viewModel.goalsWithProgressState.collectAsStateWithLifecycle()
+    val financialSummary by viewModel.financialSummaryState.collectAsStateWithLifecycle()
     val isGridView by viewModel.isGoalsGridView.collectAsStateWithLifecycle()
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
     val pinnedGoalId by viewModel.pinnedGoalId.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
 
-    // Palette resolution (Material You or native dark blue)
     val palette = resolveInicioPalette(settings)
+    val cs = MaterialTheme.colorScheme
+    val incomeGreen = LocalIncomeColor.current
+    val expenseColor = LocalExpenseColor.current
+    val availableBalance = financialSummary.balance
 
     val togglePin: (Long) -> Unit = { goalId ->
+        alcanciaHaptics.tick()
         viewModel.togglePinGoal(goalId)
     }
 
-    // Clean up orphaned pinnedGoalId safely outside composition
     LaunchedEffect(goalsWithProgress, pinnedGoalId) {
         if (pinnedGoalId != -1L && goalsWithProgress.isNotEmpty() && goalsWithProgress.none { it.goal.id == pinnedGoalId }) {
             viewModel.clearPinnedGoalIfMatches(pinnedGoalId)
         }
     }
 
-    // Resolve hero goal: pinned goal if exists, otherwise fallback to first active or first goal
     val pinnedGoal = remember(goalsWithProgress, pinnedGoalId) {
         if (goalsWithProgress.isEmpty()) null
         else {
@@ -175,98 +236,98 @@ fun MetasScreen(
     }
 
     var selectedGoalId by remember { mutableStateOf<Long?>(null) }
+    var originBounds by remember { mutableStateOf<Rect?>(null) }
+    var containerRootBounds by remember { mutableStateOf<Rect?>(null) }
+
     var showCreateGoalDialog by remember { mutableStateOf(false) }
     var goalToEdit by remember { mutableStateOf<GoalEntity?>(null) }
     var goalToDelete by remember { mutableStateOf<GoalEntity?>(null) }
 
-    // Quick Keypad Modal for Aportar / Retirar
     var activeKeypadGoal by remember { mutableStateOf<GoalWithProgress?>(null) }
     var activeKeypadIsWithdrawal by remember { mutableStateOf(false) }
 
-    // Completed goals accordion state
     var isCompletedExpanded by remember { mutableStateOf(false) }
-
-    // One-shot goal completion celebration overlay (not saveable so it never replays on rotate/reopen)
     var celebratingGoal by remember { mutableStateOf<GoalEntity?>(null) }
+
+    // Report detail visibility to MainActivity so bottom nav hides cleanly on Goal Detail
+    LaunchedEffect(selectedGoalId) {
+        onDetailVisibilityChanged(selectedGoalId != null)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onDetailVisibilityChanged(false) }
+    }
+
+    // Track last seen goal id while closing so container-transform exit animates smoothly with zero ghost frame
+    var renderedDetailGoalId by remember { mutableStateOf<Long?>(null) }
+    val detailExpandProgress = remember { Animatable(0f) }
+    val detailExitAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(selectedGoalId, animationsEnabled) {
+        if (selectedGoalId != null) {
+            renderedDetailGoalId = selectedGoalId
+            if (!animationsEnabled) {
+                detailExpandProgress.snapTo(1f)
+                detailExitAlpha.snapTo(1f)
+            } else {
+                detailExpandProgress.snapTo(0f)
+                detailExitAlpha.snapTo(0f)
+                // Fast clean opacity settle (no bounce) + bouncy spatial container expand
+                detailExitAlpha.animateTo(1f, tween(durationMillis = 120))
+                detailExpandProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 340f)
+                )
+            }
+        } else if (renderedDetailGoalId != null) {
+            if (!animationsEnabled) {
+                detailExpandProgress.snapTo(0f)
+                detailExitAlpha.snapTo(0f)
+                renderedDetailGoalId = null
+            } else {
+                // Fast fade-out coordinated with contraction so zero residual texture lingers
+                detailExitAlpha.animateTo(0f, tween(durationMillis = 120))
+                detailExpandProgress.animateTo(0f, tween(durationMillis = 140))
+                renderedDetailGoalId = null
+            }
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.tabResetEvent.collect { tab ->
-            if (tab == com.example.ui.viewmodel.AppTab.METAS && selectedGoalId != null) {
+            if (tab == AppTab.METAS && selectedGoalId != null) {
                 selectedGoalId = null
             }
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-    // Secondary Screen: Goal Detail View with one-shot horizontal slide + fade
-    AnimatedContent(
-        targetState = selectedGoalId,
-        transitionSpec = {
-            val enteringDetail = targetState != null && initialState == null
-            if (enteringDetail) {
-                (slideInHorizontally(tween(220)) { it / 5 } + fadeIn(tween(180))) togetherWith
-                    (slideOutHorizontally(tween(200)) { -it / 8 } + fadeOut(tween(140)))
-            } else {
-                (slideInHorizontally(tween(220)) { -it / 8 } + fadeIn(tween(180))) togetherWith
-                    (slideOutHorizontally(tween(200)) { it / 5 } + fadeOut(tween(140)))
-            }
-        },
-        label = "metas_detail_transition"
-    ) { activeGoalId ->
-    if (activeGoalId != null) {
-        val selectedGoalProgress = goalsWithProgress.find { it.goal.id == activeGoalId }
-        if (selectedGoalProgress != null) {
-            GoalDetailView(
-                goalWithProgress = selectedGoalProgress,
-                isPinned = (pinnedGoalId == selectedGoalProgress.goal.id),
-                currencySymbol = settings.currencySymbol,
-                languageCode = appLanguage,
-                palette = palette,
-                onBack = { selectedGoalId = null },
-                onTogglePin = { togglePin(selectedGoalProgress.goal.id) },
-                onEditGoal = { goalToEdit = selectedGoalProgress.goal },
-                onDeleteGoal = {
-                    goalToDelete = selectedGoalProgress.goal
-                },
-                onOpenKeypad = { isWithdrawal ->
-                    activeKeypadGoal = selectedGoalProgress
-                    activeKeypadIsWithdrawal = isWithdrawal
-                },
-                onDeleteTransaction = { tx ->
-                    viewModel.deleteTransaction(tx)
-                },
-                onUpdateTransaction = { tx, newAmount, newNote, newDate ->
-                    viewModel.updateTransaction(
-                        id = tx.id,
-                        type = tx.type,
-                        amount = newAmount,
-                        category = null,
-                        note = newNote,
-                        dateMillis = newDate,
-                        repeatInterval = tx.repeatInterval,
-                        customRepeatDays = tx.customRepeatDays,
-                        timeString = tx.timeString
-                    )
-                }
-            )
-        } else {
-            selectedGoalId = null
-        }
-    } else {
-        // Main Metas Screen
-        val otherGoals = remember(goalsWithProgress, pinnedGoal) {
-            goalsWithProgress.filter { it.goal.id != pinnedGoal?.goal?.id && !it.isCompleted }
-        }
-        val completedGoals = remember(goalsWithProgress) {
-            goalsWithProgress.filter { it.isCompleted }
-        }
+    val openGoalDetail: (Long, Rect?) -> Unit = { goalId, cardRect ->
+        alcanciaHaptics.tick()
+        originBounds = cardRect
+        selectedGoalId = goalId
+    }
 
-        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val otherGoals = remember(goalsWithProgress, pinnedGoal) {
+        goalsWithProgress.filter { it.goal.id != pinnedGoal?.goal?.id && !it.isCompleted }
+    }
+    val completedGoals = remember(goalsWithProgress) {
+        goalsWithProgress.filter { it.isCompleted }
+    }
+    val totalSaved = remember(goalsWithProgress) { goalsWithProgress.sumOf { it.savedAmount } }
+    val totalTarget = remember(goalsWithProgress) { goalsWithProgress.sumOf { it.goal.targetAmount } }
+    val activeGoalsCount = remember(goalsWithProgress) { goalsWithProgress.count { !it.isCompleted } }
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(cs.background)
+            .onGloballyPositioned { containerRootBounds = it.boundsInRoot() }
+    ) {
+        // 1. LISTA DE METAS
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .background(palette.bg)
                 .statusBarsPadding()
         ) {
             LazyColumn(
@@ -277,77 +338,94 @@ fun MetasScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = navBarBottom + BottomNavMetrics.NavBarTotalOffset + 16.dp + 64.dp
+                    bottom = navBarBottom + BottomNavMetrics.NavBarTotalOffset + 96.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Header: Circle Flag Icon (40dp, s3) + Title + Circle Grid Toggle (40dp, s2) - C5
+                // Header: Title + Grid/List view toggle (48dp touch target)
                 item(key = "metas_header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp),
+                            .padding(top = 6.dp, start = 4.dp, end = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.offset(x = (-4).dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Text(
+                            text = stringResource(R.string.goals_title),
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.5).sp
+                            ),
+                            color = cs.onBackground
+                        )
+
+                        val toggleInteraction = remember { MutableInteractionSource() }
+                        val togglePressed by toggleInteraction.collectIsPressedAsState()
+                        val toggleCorner by animateDpAsState(
+                            targetValue = if (togglePressed) 12.dp else 22.dp,
+                            animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 0.55f, stiffness = 420f),
+                            label = "metas_view_toggle_corner"
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(48.dp)
+                                .expressivePress(toggleInteraction, pressedScale = 0.90f)
+                                .clip(RoundedCornerShape(toggleCorner))
+                                .clickable(
+                                    interactionSource = toggleInteraction,
+                                    indication = null,
+                                    role = Role.Button
+                                ) {
+                                    alcanciaHaptics.tick()
+                                    viewModel.toggleGoalsViewMode()
+                                },
+                            shape = RoundedCornerShape(toggleCorner),
+                            color = cs.surfaceContainerHigh
                         ) {
-                            InteractiveEmptyShape(
-                                initialShapeIndex = 0,
-                                containerColor = palette.s3,
-                                size = 40.dp,
-                                touchTargetSize = 48.dp
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.Flag,
-                                    contentDescription = null,
-                                    tint = palette.t1,
+                                    imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                                    contentDescription = stringResource(R.string.goals_change_view),
+                                    tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
-                            Text(
-                                text = stringResource(R.string.goals_title),
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.t1
-                            )
-                        }
-
-                        AlcanciaIconButton(
-                            onClick = { viewModel.toggleGoalsViewMode() },
-                            visualSize = 40.dp,
-                            containerColor = palette.s2
-                        ) { iconModifier ->
-                            Icon(
-                                imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                                contentDescription = stringResource(R.string.goals_change_view),
-                                tint = palette.t2,
-                                modifier = iconModifier.size(20.dp)
-                            )
                         }
                     }
                 }
 
-                // HERO CARD: Pinned / Featured Goal
+                // Summary Hero Card: "Ahorrado en metas"
+                item(key = "metas_summary_hero") {
+                    MetasSummaryHeroCard(
+                        totalSaved = totalSaved,
+                        totalTarget = totalTarget,
+                        activeCount = activeGoalsCount,
+                        currencySymbol = settings.currencySymbol,
+                        animationsEnabled = animationsEnabled
+                    )
+                }
+
+                // Hero / Pinned Goal Card
                 if (pinnedGoal != null) {
                     item(key = "hero_pinned_goal") {
+                        var cardRect by remember { mutableStateOf<Rect?>(null) }
                         HeroGoalCard(
                             goalWithProgress = pinnedGoal,
                             isExplicitlyPinned = (pinnedGoalId == pinnedGoal.goal.id),
                             currencySymbol = settings.currencySymbol,
-                            palette = palette,
-                            onClick = {
-                                alcanciaHaptics.tick()
-                                selectedGoalId = pinnedGoal.goal.id
-                            },
+                            incomeColor = incomeGreen,
+                            animationsEnabled = animationsEnabled,
+                            modifier = Modifier.onGloballyPositioned { cardRect = it.boundsInRoot() },
+                            onClick = { openGoalDetail(pinnedGoal.goal.id, cardRect) },
                             onAportar = {
+                                alcanciaHaptics.tick()
                                 activeKeypadGoal = pinnedGoal
                                 activeKeypadIsWithdrawal = false
                             },
                             onRetirar = {
+                                alcanciaHaptics.tick()
                                 activeKeypadGoal = pinnedGoal
                                 activeKeypadIsWithdrawal = true
                             }
@@ -355,44 +433,42 @@ fun MetasScreen(
                     }
                 }
 
-                // Empty state if no goals at all
+                // Empty state when no goals exist
                 if (goalsWithProgress.isEmpty()) {
                     item(key = "metas_empty_state") {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = palette.s1,
-                            border = BorderStroke(1.dp, palette.s3)
+                            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
+                            color = cs.surfaceContainerLow
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(32.dp),
+                                    .padding(horizontal = 28.dp, vertical = 32.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 InteractiveEmptyShape(
-                                    containerColor = palette.chipBg,
+                                    containerColor = cs.secondaryContainer,
                                     initialShapeIndex = 0,
-                                    size = 68.dp
+                                    size = 64.dp
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Flag,
                                         contentDescription = null,
-                                        tint = palette.ahorro,
+                                        tint = cs.onSecondaryContainer,
                                         modifier = Modifier.size(28.dp)
                                     )
                                 }
                                 Text(
                                     text = stringResource(R.string.goals_empty_title),
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.t1
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = cs.onSurface
                                 )
                                 Text(
                                     text = stringResource(R.string.goals_empty_body),
-                                    fontSize = 13.sp,
-                                    color = palette.t2,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -400,37 +476,39 @@ fun MetasScreen(
                     }
                 }
 
-                // OTRAS METAS Section
+                // OTRAS METAS
                 if (otherGoals.isNotEmpty()) {
                     item(key = "otras_metas_header") {
                         Text(
                             text = stringResource(R.string.goals_other_header),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = palette.t2,
-                            letterSpacing = 1.2.sp,
-                            modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                            color = cs.onSurfaceVariant,
+                            letterSpacing = 1.4.sp,
+                            modifier = Modifier.padding(top = 6.dp, start = 4.dp)
                         )
                     }
 
                     if (isGridView) {
-                        // 2-column grid layout
                         val pairs = otherGoals.chunked(2)
-                        items(pairs, key = { it.first().goal.id }) { rowItems ->
+                        items(pairs, key = { "grid_${it.first().goal.id}" }) { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 for (item in rowItems) {
-                                    Box(modifier = Modifier.weight(1f)) {
+                                    var cardRect by remember { mutableStateOf<Rect?>(null) }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .onGloballyPositioned { cardRect = it.boundsInRoot() }
+                                    ) {
                                         OtherGoalGridCard(
                                             goalWithProgress = item,
                                             currencySymbol = settings.currencySymbol,
-                                            palette = palette,
-                                            onClick = {
-                                                alcanciaHaptics.tick()
-                                                selectedGoalId = item.goal.id
-                                            },
+                                            incomeColor = incomeGreen,
+                                            animationsEnabled = animationsEnabled,
+                                            onClick = { openGoalDetail(item.goal.id, cardRect) },
                                             onPinClick = { togglePin(item.goal.id) }
                                         )
                                     }
@@ -441,29 +519,39 @@ fun MetasScreen(
                             }
                         }
                     } else {
-                        // 1-column list layout
-                        items(otherGoals, key = { it.goal.id }) { item ->
+                        items(otherGoals, key = { "list_${it.goal.id}" }) { item ->
+                            var cardRect by remember { mutableStateOf<Rect?>(null) }
                             OtherGoalListCard(
                                 goalWithProgress = item,
                                 currencySymbol = settings.currencySymbol,
-                                palette = palette,
-                                onClick = {
+                                incomeColor = incomeGreen,
+                                animationsEnabled = animationsEnabled,
+                                modifier = Modifier.onGloballyPositioned { cardRect = it.boundsInRoot() },
+                                onClick = { openGoalDetail(item.goal.id, cardRect) },
+                                onPinClick = { togglePin(item.goal.id) },
+                                onAportar = {
                                     alcanciaHaptics.tick()
-                                    selectedGoalId = item.goal.id
+                                    activeKeypadGoal = item
+                                    activeKeypadIsWithdrawal = false
                                 },
-                                onPinClick = { togglePin(item.goal.id) }
+                                onRetirar = {
+                                    alcanciaHaptics.tick()
+                                    activeKeypadGoal = item
+                                    activeKeypadIsWithdrawal = true
+                                }
                             )
                         }
                     }
                 }
 
-                // COMPLETADAS Section
+                // COMPLETADAS Accordion
                 if (completedGoals.isNotEmpty()) {
                     item(key = "completadas_accordion") {
                         val completedAccordionInteraction = remember { MutableInteractionSource() }
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
                                 .clickable(
                                     interactionSource = completedAccordionInteraction,
                                     indication = null
@@ -471,30 +559,29 @@ fun MetasScreen(
                                     alcanciaHaptics.tick()
                                     isCompletedExpanded = !isCompletedExpanded
                                 },
-                            shape = RoundedCornerShape(16.dp),
-                            color = palette.s1,
-                            border = BorderStroke(1.dp, palette.s3)
+                            shape = RoundedCornerShape(24.dp),
+                            color = cs.surfaceContainerLow
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        .defaultMinSize(minHeight = 56.dp)
+                                        .padding(horizontal = 18.dp, vertical = 14.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = stringResource(R.string.goals_completed_fmt, completedGoals.size),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.t1
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = cs.onSurface
                                     )
                                     Icon(
                                         imageVector = if (isCompletedExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.ChevronRight,
                                         contentDescription = stringResource(R.string.goals_expand_completed),
-                                        tint = palette.t2,
+                                        tint = cs.onSurfaceVariant,
                                         modifier = Modifier
-                                            .size(20.dp)
+                                            .size(22.dp)
                                             .iconGesture(
                                                 completedAccordionInteraction,
                                                 if (isCompletedExpanded) IconGesture.NudgeDown else IconGesture.NudgeRight
@@ -502,29 +589,34 @@ fun MetasScreen(
                                     )
                                 }
 
-                                if (isCompletedExpanded) {
+                                AnimatedVisibility(
+                                    visible = isCompletedExpanded,
+                                    enter = if (!animationsEnabled) androidx.compose.animation.EnterTransition.None else expandVertically(spring(dampingRatio = 0.78f, stiffness = 360f)) + fadeIn(tween(140)),
+                                    exit = if (!animationsEnabled) androidx.compose.animation.ExitTransition.None else shrinkVertically(tween(160)) + fadeOut(tween(100))
+                                ) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp)
-                                            .padding(bottom = 12.dp),
+                                            .padding(horizontal = 14.dp)
+                                            .padding(bottom = 14.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         for (item in completedGoals) {
+                                            var rowRect by remember { mutableStateOf<Rect?>(null) }
                                             Surface(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clickable {
-                                                        alcanciaHaptics.tick()
-                                                        selectedGoalId = item.goal.id
-                                                    },
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = palette.s2
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .onGloballyPositioned { rowRect = it.boundsInRoot() }
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .clickable { openGoalDetail(item.goal.id, rowRect) },
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = cs.surfaceContainer
                                             ) {
                                                 Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                                     horizontalArrangement = Arrangement.SpaceBetween,
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
@@ -534,31 +626,29 @@ fun MetasScreen(
                                                     ) {
                                                         Box(
                                                             modifier = Modifier
-                                                                .size(28.dp)
+                                                                .size(30.dp)
                                                                 .clip(CircleShape)
-                                                                .background(palette.ingreso.copy(alpha = 0.2f)),
+                                                                .background(incomeGreen.copy(alpha = 0.18f)),
                                                             contentAlignment = Alignment.Center
                                                         ) {
                                                             Icon(
                                                                 imageVector = Icons.Default.Check,
                                                                 contentDescription = null,
-                                                                tint = palette.ingreso,
+                                                                tint = incomeGreen,
                                                                 modifier = Modifier.size(16.dp)
                                                             )
                                                         }
                                                         Text(
                                                             text = item.goal.name,
-                                                            fontSize = 14.sp,
-                                                            fontWeight = FontWeight.Medium,
-                                                            color = palette.t1
+                                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                            color = cs.onSurface
                                                         )
                                                     }
 
                                                     Text(
                                                         text = CurrencyUtils.formatCompact(item.goal.targetAmount, settings.currencySymbol),
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = palette.t2
+                                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = cs.onSurfaceVariant
                                                     )
                                                 }
                                             }
@@ -571,82 +661,173 @@ fun MetasScreen(
                 }
             }
 
-            // Bottom Right "+ Nueva meta" Button (C1: fondo brand #5B708B, texto onBrand #EEF2F8)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(
-                        end = 20.dp,
-                        bottom = BottomNavMetrics.NavBarTotalOffset + 16.dp
-                    )
-            ) {
-                val newGoalInteraction = remember { MutableInteractionSource() }
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = palette.brand,
-                    shadowElevation = 8.dp,
+            // Expressive "+ Nueva meta" morphing FAB
+            if (renderedDetailGoalId == null) {
+                Box(
                     modifier = Modifier
-                        .testTag("nueva_meta_button")
-                        .clickable(
-                            interactionSource = newGoalInteraction,
-                            indication = null
-                        ) {
-                            alcanciaHaptics.tick()
-                            showCreateGoalDialog = true
-                        }
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(
+                            end = 20.dp,
+                            bottom = BottomNavMetrics.NavBarTotalOffset + 16.dp
+                        )
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    val newGoalInteraction = remember { MutableInteractionSource() }
+                    val fabPressed by newGoalInteraction.collectIsPressedAsState()
+                    val fabCorner by animateDpAsState(
+                        targetValue = if (fabPressed) 14.dp else 24.dp,
+                        animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 0.50f, stiffness = 380f),
+                        label = "metas_fab_corner"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(fabCorner),
+                        color = cs.primaryContainer,
+                        contentColor = cs.onPrimaryContainer,
+                        shadowElevation = if (fabPressed) 2.dp else 8.dp,
+                        modifier = Modifier
+                            .testTag("nueva_meta_button")
+                            .defaultMinSize(minHeight = 56.dp)
+                            .expressivePress(newGoalInteraction, pressedScale = 0.90f)
+                            .clip(RoundedCornerShape(fabCorner))
+                            .clickable(
+                                interactionSource = newGoalInteraction,
+                                indication = null,
+                                role = Role.Button
+                            ) {
+                                alcanciaHaptics.tick()
+                                showCreateGoalDialog = true
+                            }
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            tint = palette.onBrand,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .iconGesture(newGoalInteraction, IconGesture.Rotate90)
-                        )
-                        Text(
-                            text = stringResource(R.string.goals_new_goal),
-                            color = palette.onBrand,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                tint = cs.onPrimaryContainer,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .iconGesture(newGoalInteraction, IconGesture.Rotate90)
+                            )
+                            Text(
+                                text = stringResource(R.string.goals_new_goal),
+                                color = cs.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                        }
                     }
                 }
             }
         }
-    }
+
+        // 2. DETALLE DE META (Container-origin morph transition from tapped card)
+        val activeDetailId = renderedDetailGoalId
+        val detailGoalProgress = remember(activeDetailId, goalsWithProgress) {
+            if (activeDetailId != null) goalsWithProgress.find { it.goal.id == activeDetailId } else null
+        }
+
+        if (activeDetailId != null && detailGoalProgress != null) {
+            val containerWidth = containerRootBounds?.width?.coerceAtLeast(1f) ?: 1f
+            val containerHeight = containerRootBounds?.height?.coerceAtLeast(1f) ?: 1f
+            val localOrigin = originBounds?.let { rect ->
+                val base = containerRootBounds
+                if (base != null) rect.translate(-base.left, -base.top) else rect
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = detailExpandProgress.value.coerceIn(0f, 1.08f)
+                        val clampedAlpha = detailExitAlpha.value.coerceIn(0f, 1f)
+                        alpha = clampedAlpha
+                        if (localOrigin != null && animationsEnabled && p < 0.999f) {
+                            val clampedP = p.coerceIn(0f, 1f)
+                            val startScaleX = (localOrigin.width / containerWidth).coerceIn(0.35f, 1f)
+                            val startScaleY = (localOrigin.height / containerHeight).coerceIn(0.18f, 1f)
+                            val originCenterX = localOrigin.center.x - containerWidth / 2f
+                            val originCenterY = localOrigin.center.y - containerHeight / 2f
+                            scaleX = startScaleX + (1f - startScaleX) * p
+                            scaleY = startScaleY + (1f - startScaleY) * p
+                            translationX = originCenterX * (1f - clampedP)
+                            translationY = originCenterY * (1f - clampedP)
+                            shape = RoundedCornerShape(((1f - clampedP) * 28f).dp)
+                            clip = true
+                            transformOrigin = TransformOrigin.Center
+                        } else {
+                            clip = false
+                        }
+                    }
+            ) {
+                GoalDetailView(
+                    goalWithProgress = detailGoalProgress,
+                    isPinned = (pinnedGoalId == detailGoalProgress.goal.id),
+                    currencySymbol = settings.currencySymbol,
+                    languageCode = appLanguage,
+                    palette = palette,
+                    incomeColor = incomeGreen,
+                    expenseColor = expenseColor,
+                    animationsEnabled = animationsEnabled,
+                    viewModel = viewModel,
+                    onBack = { selectedGoalId = null },
+                    onTogglePin = { togglePin(detailGoalProgress.goal.id) },
+                    onEditGoal = { goalToEdit = detailGoalProgress.goal },
+                    onDeleteGoal = { goalToDelete = detailGoalProgress.goal },
+                    onOpenKeypad = { isWithdrawal ->
+                        alcanciaHaptics.tick()
+                        activeKeypadGoal = detailGoalProgress
+                        activeKeypadIsWithdrawal = isWithdrawal
+                    },
+                    onDeleteTransaction = { tx -> viewModel.deleteTransaction(tx) }
+                )
+            }
+        } else if (selectedGoalId != null && detailGoalProgress == null) {
+            LaunchedEffect(Unit) { selectedGoalId = null }
+        }
+
+        // Celebration overlay sits strictly above list and detail
+        val activeCelebration = celebratingGoal
+        if (activeCelebration != null) {
+            GoalCompletionCelebrationOverlay(
+                goalId = activeCelebration.id,
+                goalName = activeCelebration.name,
+                goalEmoji = activeCelebration.emoji,
+                onDismiss = { celebratingGoal = null }
+            )
+        }
     }
 
-    // Celebration overlay sits strictly above both list and GoalDetailView
-    val activeCelebration = celebratingGoal
-    if (activeCelebration != null) {
-        GoalCompletionCelebrationOverlay(
-            goalId = activeCelebration.id,
-            goalName = activeCelebration.name,
-            goalEmoji = activeCelebration.emoji,
-            onDismiss = { celebratingGoal = null }
-        )
-    }
-    }
-
-    // Modal Sheet: Aportar / Retirar Keypad (C2 & C3)
-    if (activeKeypadGoal != null) {
+    // 3. HOJA APORTAR / RETIRAR
+    val keypadTarget = activeKeypadGoal
+    if (keypadTarget != null) {
+        val latestTarget = goalsWithProgress.find { it.goal.id == keypadTarget.goal.id } ?: keypadTarget
         GoalKeypadBottomSheet(
-            goalWithProgress = activeKeypadGoal!!,
+            goalWithProgress = latestTarget,
             initialIsWithdrawal = activeKeypadIsWithdrawal,
+            availableBalance = availableBalance,
             currencySymbol = settings.currencySymbol,
-            palette = palette,
+            incomeColor = incomeGreen,
+            expenseColor = expenseColor,
+            animationsEnabled = animationsEnabled,
             onDismiss = { activeKeypadGoal = null },
             onConfirm = { isWithdrawal, amount, note ->
-                val targetGoal = activeKeypadGoal!!
+                val prevMilestones = milestoneCount(latestTarget.progress)
+                val nextSaved = if (isWithdrawal) {
+                    (latestTarget.savedAmount - amount).coerceAtLeast(0.0)
+                } else {
+                    latestTarget.savedAmount + amount
+                }
+                val nextProgress = if (latestTarget.goal.targetAmount > 0.0) {
+                    (nextSaved / latestTarget.goal.targetAmount).toFloat().coerceIn(0f, 1f)
+                } else 0f
+                val nextMilestones = milestoneCount(nextProgress)
                 val willCompleteGoal = !isWithdrawal &&
-                    !targetGoal.isCompleted &&
-                    (targetGoal.savedAmount + amount) >= targetGoal.goal.targetAmount
+                    !latestTarget.isCompleted &&
+                    (latestTarget.savedAmount + amount) >= (latestTarget.goal.targetAmount - AMOUNT_EPSILON)
+
                 viewModel.addTransaction(
                     type = if (isWithdrawal) "SAVING_WITHDRAW" else "SAVING_DEPOSIT",
                     amount = amount,
@@ -654,20 +835,28 @@ fun MetasScreen(
                     note = note,
                     dateMillis = System.currentTimeMillis(),
                     repeatInterval = "NONE",
-                    goal = targetGoal.goal
+                    goal = latestTarget.goal
                 )
-                if (willCompleteGoal) {
-                    alcanciaHaptics.celebrate()
-                    celebratingGoal = targetGoal.goal
-                } else {
-                    alcanciaHaptics.confirm()
+
+                when {
+                    willCompleteGoal -> {
+                        alcanciaHaptics.celebrate()
+                        celebratingGoal = latestTarget.goal
+                    }
+                    !isWithdrawal && nextMilestones > prevMilestones -> {
+                        alcanciaHaptics.confirm()
+                        alcanciaHaptics.tick()
+                    }
+                    else -> {
+                        alcanciaHaptics.confirm()
+                    }
                 }
                 activeKeypadGoal = null
             }
         )
     }
 
-    // Dialog: Create or Edit Goal
+    // Create / Edit Goal Dialog
     if (showCreateGoalDialog || goalToEdit != null) {
         GoalEditorDialog(
             goalToEdit = goalToEdit,
@@ -697,127 +886,525 @@ fun MetasScreen(
         )
     }
 
-    // Dialog: Delete Goal Confirmation
-    if (goalToDelete != null) {
-        val target = goalToDelete!!
+    // Delete Goal Confirmation Dialog
+    val deleteTarget = goalToDelete
+    if (deleteTarget != null) {
         AlertDialog(
             onDismissRequest = { goalToDelete = null },
-            containerColor = palette.s1,
-            titleContentColor = palette.t1,
-            textContentColor = palette.t2,
-            title = { Text(stringResource(R.string.goals_delete_dialog_title_fmt, target.name)) },
+            containerColor = cs.surfaceContainerHigh,
+            titleContentColor = cs.onSurface,
+            textContentColor = cs.onSurfaceVariant,
+            title = {
+                Text(
+                    text = stringResource(R.string.goals_delete_dialog_title_fmt, deleteTarget.name),
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = { Text(stringResource(R.string.goals_delete_dialog_body)) },
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.deleteGoal(target)
-                        if (selectedGoalId == target.id) {
+                        alcanciaHaptics.confirm()
+                        viewModel.deleteGoal(deleteTarget)
+                        if (selectedGoalId == deleteTarget.id) {
                             selectedGoalId = null
                         }
                         goalToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError
+                    )
                 ) {
-                    Text(stringResource(R.string.action_remove), color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_remove), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { goalToDelete = null }) {
-                    Text(stringResource(R.string.action_cancel), color = palette.t2)
+                    Text(stringResource(R.string.action_cancel), color = cs.onSurfaceVariant)
                 }
             }
         )
     }
 }
 
-// Donut Progress Ring Component (C3: color ahorro #8FA4BF / pista #1A2331)
+// =========================================================================
+// SHARED EXPRESSIVE METAS PRIMITIVES
+// =========================================================================
+
+/**
+ * Slowly rotating scalloped cookie polygon that morphs its silhouette across progress tiers.
+ * Strictly has NO coin slot (coin slot lives exclusively on Inicio's balance cookie).
+ * All rotation runs inside graphicsLayer; pauses completely when reduced motion is active.
+ */
 @Composable
-private fun GoalDonutRing(
+private fun ExpressiveMetasCookie(
     progress: Float,
+    size: Dp,
+    containerColor: Color,
+    animationsEnabled: Boolean,
     modifier: Modifier = Modifier,
-    size: Dp = 80.dp,
-    strokeWidth: Dp = 8.dp,
-    percentageFontSize: TextUnit = 16.sp,
-    trackColor: Color,
-    progressColor: Color,
-    textColor: Color
+    rotationDurationMs: Int = 26000,
+    content: @Composable () -> Unit
 ) {
-    val clampedProgress = progress.coerceIn(0f, 1f)
-    val animatedProgress by animateFloatAsState(
-        targetValue = clampedProgress,
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "goal_donut_sweep"
+    val clamped = progress.coerceIn(0f, 1f)
+    val animatedMorphTarget by animateFloatAsState(
+        targetValue = clamped * 3f,
+        animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 0.62f, stiffness = 220f),
+        label = "metas_cookie_morph"
     )
-    val percentage = (clampedProgress * 100).toInt()
+    val animatedColor by animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 220),
+        label = "metas_cookie_color"
+    )
+
+    val rotationDeg = if (animationsEnabled) {
+        val infiniteTransition = rememberInfiniteTransition(label = "metas_cookie_spin")
+        val deg by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = rotationDurationMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "metas_cookie_deg"
+        )
+        deg
+    } else {
+        0f
+    }
+
+    val morphs = remember {
+        val catalog = metasCookieCatalog()
+        List(catalog.size - 1) { i -> Morph(catalog[i], catalog[i + 1]) }
+    }
+    val reusablePath = remember { Path() }
+    val reusableMatrix = remember { Matrix() }
+
     Box(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokePx = strokeWidth.toPx()
-            val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
-            val topLeft = Offset(strokePx / 2f, strokePx / 2f)
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    rotationZ = rotationDeg
+                }
+        ) {
+            val sidePx = this.size.minDimension
+            val clampedIdx = animatedMorphTarget.coerceIn(0f, (morphs.size - 0.001f))
+            val segIdx = floor(clampedIdx).toInt().coerceIn(0, morphs.lastIndex)
+            val localT = (clampedIdx - segIdx).coerceIn(0f, 1f)
 
-            // Background circle track
-            drawArc(
-                color = trackColor,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            reusablePath.reset()
+            morphs[segIdx].toPath(progress = localT, path = reusablePath)
+            reusableMatrix.reset()
+            reusableMatrix.translate(
+                x = (this.size.width - sidePx) / 2f,
+                y = (this.size.height - sidePx) / 2f
             )
-
-            // Progress arc
-            if (animatedProgress > 0f) {
-                drawArc(
-                    color = progressColor,
-                    startAngle = -90f,
-                    sweepAngle = animatedProgress * 360f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
-            }
+            reusableMatrix.scale(x = sidePx, y = sidePx)
+            reusablePath.transform(reusableMatrix)
+            drawPath(path = reusablePath, color = animatedColor)
         }
-        Text(
-            text = "$percentage%",
-            color = textColor,
-            fontSize = percentageFontSize,
-            fontWeight = FontWeight.Bold
-        )
+        // Inner content stays upright
+        content()
     }
 }
 
-// Hero Card (Pinned Goal)
+/**
+ * 4-segment wavy progress indicator (25% / 50% / 75% / 100%).
+ * Triggers a gentle haptic tick whenever progress crosses a segment boundary.
+ * Phase animation is draw-only and respects system "remove animations".
+ */
+@Composable
+private fun FourSegmentWavyProgress(
+    progress: Float,
+    activeColor: Color,
+    trackColor: Color,
+    animationsEnabled: Boolean,
+    modifier: Modifier = Modifier,
+    strokeHeight: Dp = 6.dp,
+    milestoneLabels: List<String>? = null,
+    labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    activeLabelColor: Color = MaterialTheme.colorScheme.onSurface
+) {
+    val haptics = LocalAlcanciaHaptics.current
+    val clamped = progress.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 0.68f, stiffness = 240f),
+        label = "wavy_progress"
+    )
+
+    // Haptic tick when crossing a 25% / 50% / 75% / 100% threshold
+    var lastBucket by remember { mutableIntStateOf(milestoneCount(clamped)) }
+    LaunchedEffect(clamped) {
+        val currentBucket = milestoneCount(clamped)
+        if (currentBucket > lastBucket) {
+            haptics.tick()
+        }
+        lastBucket = currentBucket
+    }
+
+    val wavePhase = if (animationsEnabled && clamped > 0f) {
+        val inf = rememberInfiniteTransition(label = "wavy_phase_inf")
+        val p by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "wavy_phase"
+        )
+        p
+    } else {
+        0f
+    }
+
+    val wavePath = remember { Path() }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(strokeHeight + 10.dp)
+        ) {
+            val gapPx = 8.dp.toPx()
+            val strokePx = strokeHeight.toPx()
+            val segmentWidth = ((size.width - gapPx * 3f) / 4f).coerceAtLeast(4f)
+            val centerY = size.height / 2f
+            val ampPx = 2.6.dp.toPx()
+
+            for (seg in 0 until 4) {
+                val startX = seg * (segmentWidth + gapPx)
+                val endX = startX + segmentWidth
+                val segStart = seg * 0.25f
+                val segFill = ((animatedProgress - segStart) / 0.25f).coerceIn(0f, 1f)
+
+                // Track segment
+                drawLine(
+                    color = trackColor,
+                    start = Offset(startX, centerY),
+                    end = Offset(endX, centerY),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+
+                // Active wavy segment
+                if (segFill > 0.01f) {
+                    val fillEndX = startX + segmentWidth * segFill
+                    wavePath.reset()
+                    val steps = 18
+                    for (i in 0..steps) {
+                        val t = i.toFloat() / steps
+                        val x = startX + (fillEndX - startX) * t
+                        val y = if (animationsEnabled) {
+                            val freq = 2.2f * PI.toFloat()
+                            centerY + sin(t * freq - wavePhase + seg * 0.9f) * ampPx * segFill.coerceAtMost(1f)
+                        } else {
+                            centerY
+                        }
+                        if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                    }
+                    drawPath(
+                        path = wavePath,
+                        color = activeColor,
+                        style = Stroke(
+                            width = strokePx,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                }
+            }
+        }
+
+        if (milestoneLabels != null && milestoneLabels.size == 4) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val currentBucket = milestoneCount(clamped)
+                milestoneLabels.forEachIndexed { idx, label ->
+                    val reached = idx < currentBucket
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = if (reached) FontWeight.Bold else FontWeight.Medium,
+                        color = if (reached) activeLabelColor else labelColor,
+                        textAlign = if (idx == 3) TextAlign.End else TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Connected morphing button group for "+ Aportar" and "Retirar":
+ * - Strong contrast: "+ Aportar" uses existing income green; "Retirar" uses tonal surfaceContainerHighest.
+ * - Pressing one button morphs its inner corners and compresses its neighbor with bouncy spring.
+ */
+@Composable
+private fun ConnectedGoalActionButtons(
+    depositLabel: String,
+    withdrawLabel: String,
+    incomeColor: Color,
+    animationsEnabled: Boolean,
+    onAportar: () -> Unit,
+    onRetirar: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 52.dp,
+    depositRestWeight: Float = 1.45f,
+    withdrawRestWeight: Float = 1f
+) {
+    val cs = MaterialTheme.colorScheme
+    val depInteraction = remember { MutableInteractionSource() }
+    val wdInteraction = remember { MutableInteractionSource() }
+    val depPressed by depInteraction.collectIsPressedAsState()
+    val wdPressed by wdInteraction.collectIsPressedAsState()
+
+    val weightSpec = if (!animationsEnabled) snap<Float>() else spring(dampingRatio = 0.56f, stiffness = 360f)
+    val cornerSpec = if (!animationsEnabled) snap<Dp>() else spring(dampingRatio = 0.52f, stiffness = 380f)
+
+    val depWeightTarget = when {
+        depPressed -> depositRestWeight + 0.24f
+        wdPressed -> (depositRestWeight - 0.16f).coerceAtLeast(0.8f)
+        else -> depositRestWeight
+    }
+    val wdWeightTarget = when {
+        wdPressed -> withdrawRestWeight + 0.22f
+        depPressed -> (withdrawRestWeight - 0.14f).coerceAtLeast(0.75f)
+        else -> withdrawRestWeight
+    }
+
+    val depWeight by animateFloatAsState(depWeightTarget, weightSpec, label = "dep_btn_weight")
+    val wdWeight by animateFloatAsState(wdWeightTarget, weightSpec, label = "wd_btn_weight")
+
+    val depInnerCorner by animateDpAsState(if (depPressed) 22.dp else 10.dp, cornerSpec, label = "dep_inner_r")
+    val depOuterCorner by animateDpAsState(if (depPressed) 14.dp else 26.dp, cornerSpec, label = "dep_outer_r")
+    val wdInnerCorner by animateDpAsState(if (wdPressed) 22.dp else 10.dp, cornerSpec, label = "wd_inner_r")
+    val wdOuterCorner by animateDpAsState(if (wdPressed) 14.dp else 26.dp, cornerSpec, label = "wd_outer_r")
+
+    val depShape = RoundedCornerShape(
+        topStart = depOuterCorner,
+        bottomStart = depOuterCorner,
+        topEnd = depInnerCorner,
+        bottomEnd = depInnerCorner
+    )
+    val wdShape = RoundedCornerShape(
+        topStart = wdInnerCorner,
+        bottomStart = wdInnerCorner,
+        topEnd = wdOuterCorner,
+        bottomEnd = wdOuterCorner
+    )
+
+    val onIncomeColor = remember(incomeColor, cs.onPrimary) {
+        expressiveContrastTextColor(incomeColor, cs.onPrimary)
+    }
+
+    val depBg by animateColorAsState(
+        targetValue = if (depPressed) incomeColor.copy(alpha = 0.88f) else incomeColor,
+        animationSpec = if (!animationsEnabled) snap() else tween(80),
+        label = "dep_btn_bg"
+    )
+    val wdBg by animateColorAsState(
+        targetValue = if (wdPressed) cs.surfaceContainerHighest.copy(alpha = 0.82f) else cs.surfaceContainerHighest,
+        animationSpec = if (!animationsEnabled) snap() else tween(80),
+        label = "wd_btn_bg"
+    )
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            modifier = Modifier
+                .weight(depWeight)
+                .heightIn(min = height.coerceAtLeast(48.dp))
+                .expressivePress(depInteraction, pressedScale = 0.94f)
+                .clip(depShape)
+                .clickable(
+                    interactionSource = depInteraction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onAportar
+                ),
+            shape = depShape,
+            color = depBg
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = depositLabel,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = onIncomeColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .weight(wdWeight)
+                .heightIn(min = height.coerceAtLeast(48.dp))
+                .expressivePress(wdInteraction, pressedScale = 0.94f)
+                .clip(wdShape)
+                .clickable(
+                    interactionSource = wdInteraction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onRetirar
+                ),
+            shape = wdShape,
+            color = wdBg
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = withdrawLabel,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+// =========================================================================
+// 1. LISTA DE METAS
+// =========================================================================
+
+@Composable
+private fun MetasSummaryHeroCard(
+    totalSaved: Double,
+    totalTarget: Double,
+    activeCount: Int,
+    currencySymbol: String,
+    animationsEnabled: Boolean
+) {
+    val cs = MaterialTheme.colorScheme
+    val numberFont = LocalNumberFontFamily.current
+    val formattedSaved = CurrencyUtils.formatCompact(totalSaved, currencySymbol)
+    val formattedTarget = CurrencyUtils.formatCompact(totalTarget, currencySymbol)
+
+    val subtitle = when (activeCount) {
+        0 -> stringResource(R.string.goals_saved_summary_sub_zero_fmt, formattedTarget)
+        1 -> stringResource(R.string.goals_saved_summary_sub_one_fmt, formattedTarget)
+        else -> stringResource(R.string.goals_saved_summary_sub_many_fmt, formattedTarget, activeCount)
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(
+            topStart = 28.dp,
+            topEnd = 12.dp,
+            bottomStart = 28.dp,
+            bottomEnd = 28.dp
+        ),
+        color = cs.primaryContainer
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 20.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.goals_saved_summary_title),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = cs.onPrimaryContainer.copy(alpha = 0.85f)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            RollingCounterText(
+                formattedText = formattedSaved,
+                numericValue = totalSaved,
+                style = TextStyle(
+                    fontSize = 44.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = numberFont,
+                    letterSpacing = (-1.2).sp,
+                    textAlign = TextAlign.Start
+                ),
+                color = cs.onPrimaryContainer,
+                animationsEnabled = animationsEnabled,
+                minFontSizeSp = 28f,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = cs.onPrimaryContainer.copy(alpha = 0.82f)
+            )
+        }
+    }
+}
+
 @Composable
 private fun HeroGoalCard(
     goalWithProgress: GoalWithProgress,
     isExplicitlyPinned: Boolean,
     currencySymbol: String,
-    palette: InicioPalette.Colors,
+    incomeColor: Color,
+    animationsEnabled: Boolean,
     onClick: () -> Unit,
     onAportar: () -> Unit,
-    onRetirar: () -> Unit
+    onRetirar: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     val goal = goalWithProgress.goal
     val saved = goalWithProgress.savedAmount
     val target = goal.targetAmount
     val remaining = (target - saved).coerceAtLeast(0.0)
+    val clamped = goalWithProgress.progress.coerceIn(0f, 1f)
+    val percentage = (clamped * 100).toInt()
+
+    val cardInteraction = remember { MutableInteractionSource() }
+    val cookieColor = when {
+        goalWithProgress.isCompleted -> incomeColor
+        clamped > 0f -> cs.secondaryContainer
+        else -> cs.surfaceContainerHighest
+    }
+    val cookieTextColor = expressiveContrastTextColor(
+        background = cookieColor,
+        preferred = if (goalWithProgress.isCompleted) cs.onPrimary else cs.onSecondaryContainer
+    )
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .clickable { onClick() },
-        shape = RoundedCornerShape(24.dp),
-        color = palette.s1,
-        border = BorderStroke(1.dp, palette.s3)
+            .expressivePress(cardInteraction, pressedScale = 0.97f)
+            .clip(RoundedCornerShape(28.dp))
+            .clickable(
+                interactionSource = cardInteraction,
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(28.dp),
+        color = cs.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -828,302 +1415,256 @@ private fun HeroGoalCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Morph-silhouette progress shape filled bottom-to-top
-                GoalShapeProgress(
-                    goalId = goal.id,
-                    progress = goalWithProgress.progress,
-                    size = 80.dp,
-                    percentageFontSize = 16.sp,
-                    trackColor = palette.ringTrack,
-                    fillColor = palette.ahorro,
-                    unfilledTextColor = palette.t1,
-                    filledTextColor = contrastingSchemeContentColor(palette.ahorro)
-                )
+                ExpressiveMetasCookie(
+                    progress = clamped,
+                    size = 86.dp,
+                    containerColor = cookieColor,
+                    animationsEnabled = animationsEnabled,
+                    rotationDurationMs = 24000
+                ) {
+                    Text(
+                        text = "$percentage%",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = cookieTextColor,
+                        maxLines = 1
+                    )
+                }
 
                 Spacer(modifier = Modifier.width(16.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    // Pinned Chip (shown when explicitly pinned)
                     if (isExplicitlyPinned) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = palette.chipBg,
-                            modifier = Modifier.padding(bottom = 6.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(bottom = 2.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PushPin,
-                                    contentDescription = null,
-                                    tint = palette.chipLight,
-                                    modifier = Modifier
-                                        .size(11.dp)
-                                        .rotate(45f)
-                                )
-                                Text(
-                                    text = stringResource(R.string.goals_pinned_badge),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.chipLight
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = null,
+                                tint = incomeColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.goals_pinned_badge),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = incomeColor
+                            )
                         }
                     }
 
-                    // Goal Name
                     Text(
                         text = goal.name,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.t1,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    // Target Amounts
-                    Text(
-                        text = stringResource(
-                            R.string.inicio_progress_of_fmt,
-                            CurrencyUtils.formatCompact(saved, currencySymbol),
-                            CurrencyUtils.formatCompact(target, currencySymbol)
-                        ),
-                        fontSize = 13.sp,
-                        color = palette.t2,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-
-                    // Remaining
                     Text(
                         text = if (goalWithProgress.isCompleted) {
                             stringResource(R.string.goals_completed_label)
                         } else {
                             stringResource(R.string.goals_remaining_fmt, CurrencyUtils.formatCompact(remaining, currencySymbol))
                         },
-                        fontSize = 13.sp,
-                        color = palette.t2,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            FourSegmentWavyProgress(
+                progress = clamped,
+                activeColor = incomeColor,
+                trackColor = cs.surfaceContainerHighest,
+                animationsEnabled = animationsEnabled,
+                strokeHeight = 7.dp
+            )
+
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Action Buttons: + Aportar / - Retirar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                GoalActionPillButton(
-                    label = stringResource(R.string.goals_deposit_chip),
-                    palette = palette,
-                    height = 44.dp,
-                    onClick = onAportar,
-                    modifier = Modifier.weight(1f)
-                )
-
-                GoalActionPillButton(
-                    label = stringResource(R.string.goals_withdraw_chip),
-                    palette = palette,
-                    height = 44.dp,
-                    onClick = onRetirar,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoalActionPillButton(
-    label: String,
-    palette: InicioPalette.Colors,
-    height: androidx.compose.ui.unit.Dp,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessHigh
-        ),
-        label = "goal_action_pill_scale"
-    )
-    val bgColor by animateColorAsState(
-        targetValue = if (isPressed) palette.s3 else palette.s2,
-        animationSpec = tween(durationMillis = 80),
-        label = "goal_action_pill_bg"
-    )
-
-    Surface(
-        modifier = modifier
-            .height(height)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        shape = RoundedCornerShape(16.dp),
-        color = bgColor
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.t1
+            ConnectedGoalActionButtons(
+                depositLabel = stringResource(R.string.goals_deposit_chip),
+                withdrawLabel = stringResource(R.string.goals_withdraw_label),
+                incomeColor = incomeColor,
+                animationsEnabled = animationsEnabled,
+                onAportar = onAportar,
+                onRetirar = onRetirar,
+                height = 50.dp,
+                depositRestWeight = 1.55f,
+                withdrawRestWeight = 0.92f
             )
         }
     }
 }
 
-// Other Goal Card (2-column Grid, C6: pin con zona táctil 40dp y color t2)
 @Composable
 private fun OtherGoalGridCard(
     goalWithProgress: GoalWithProgress,
     currencySymbol: String,
-    palette: InicioPalette.Colors,
+    incomeColor: Color,
+    animationsEnabled: Boolean,
     onClick: () -> Unit,
     onPinClick: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     val goal = goalWithProgress.goal
-    val percentage = (goalWithProgress.progress.coerceIn(0f, 1f) * 100).toInt()
+    val clamped = goalWithProgress.progress.coerceIn(0f, 1f)
+    val percentage = (clamped * 100).toInt()
+    val cardInteraction = remember { MutableInteractionSource() }
+
+    val cookieColor = when {
+        goalWithProgress.isCompleted -> incomeColor
+        clamped > 0f -> cs.secondaryContainer
+        else -> cs.surfaceContainerHighest
+    }
+    val cookieTextColor = expressiveContrastTextColor(
+        background = cookieColor,
+        preferred = if (goalWithProgress.isCompleted) cs.onPrimary else cs.onSecondaryContainer
+    )
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable { onClick() },
-        shape = RoundedCornerShape(18.dp),
-        color = palette.s1,
-        border = BorderStroke(1.dp, palette.s3)
+            .expressivePress(cardInteraction, pressedScale = 0.96f)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(
+                interactionSource = cardInteraction,
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp)
         ) {
-            // Top Row: Flag circle + Pin button (min 40dp touch target, color t2)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GoalShapeBadge(
-                    goalId = goal.id,
-                    emoji = goal.emoji,
-                    containerColor = palette.chipBg,
-                    size = 32.dp,
-                    emojiFontSize = 15.sp
-                )
+                ExpressiveMetasCookie(
+                    progress = clamped,
+                    size = 46.dp,
+                    containerColor = cookieColor,
+                    animationsEnabled = animationsEnabled,
+                    rotationDurationMs = 28000
+                ) {
+                    Text(
+                        text = "$percentage%",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = cookieTextColor,
+                        maxLines = 1
+                    )
+                }
 
-                AlcanciaIconButton(
-                    onClick = onPinClick,
-                    gesture = IconGesture.Jump,
-                    visualSize = 40.dp
-                ) { iconModifier ->
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onPinClick),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = Icons.Default.PushPin,
                         contentDescription = stringResource(R.string.goals_pin_goal_desc),
-                        tint = palette.t2,
-                        modifier = iconModifier
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier
                             .size(18.dp)
                             .rotate(45f)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Goal Name
             Text(
                 text = goal.name,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.t1,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
 
-            // Amounts
             Text(
                 text = stringResource(
                     R.string.inicio_progress_of_fmt,
                     CurrencyUtils.formatCompact(goalWithProgress.savedAmount, currencySymbol),
                     CurrencyUtils.formatCompact(goal.targetAmount, currencySymbol)
                 ),
-                fontSize = 12.sp,
-                color = palette.t2,
-                modifier = Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp)
             )
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Linear Progress Bar (acento principal brand #5B708B sobre pista ringTrack #1A2331)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(palette.ringTrack)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction = goalWithProgress.progress.coerceIn(0f, 1f))
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(palette.brand)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Percentage (C3: color ahorro)
-            Text(
-                text = "$percentage%",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.ahorro
+            FourSegmentWavyProgress(
+                progress = clamped,
+                activeColor = incomeColor,
+                trackColor = cs.surfaceContainerHighest,
+                animationsEnabled = animationsEnabled,
+                strokeHeight = 5.dp
             )
         }
     }
 }
 
-// Other Goal Card (1-column List, C6: pin con zona táctil 40dp y color t2)
 @Composable
 private fun OtherGoalListCard(
     goalWithProgress: GoalWithProgress,
     currencySymbol: String,
-    palette: InicioPalette.Colors,
+    incomeColor: Color,
+    animationsEnabled: Boolean,
     onClick: () -> Unit,
-    onPinClick: () -> Unit
+    onPinClick: () -> Unit,
+    onAportar: () -> Unit,
+    onRetirar: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     val goal = goalWithProgress.goal
-    val percentage = (goalWithProgress.progress.coerceIn(0f, 1f) * 100).toInt()
+    val clamped = goalWithProgress.progress.coerceIn(0f, 1f)
+    val percentage = (clamped * 100).toInt()
+    val remaining = (goal.targetAmount - goalWithProgress.savedAmount).coerceAtLeast(0.0)
+    val cardInteraction = remember { MutableInteractionSource() }
+
+    val cookieColor = when {
+        goalWithProgress.isCompleted -> incomeColor
+        clamped > 0f -> cs.secondaryContainer
+        else -> cs.surfaceContainerHighest
+    }
+    val cookieTextColor = expressiveContrastTextColor(
+        background = cookieColor,
+        preferred = if (goalWithProgress.isCompleted) cs.onPrimary else cs.onSecondaryContainer
+    )
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable { onClick() },
-        shape = RoundedCornerShape(18.dp),
-        color = palette.s1,
-        border = BorderStroke(1.dp, palette.s3)
+            .expressivePress(cardInteraction, pressedScale = 0.97f)
+            .clip(RoundedCornerShape(26.dp))
+            .clickable(
+                interactionSource = cardInteraction,
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(26.dp),
+        color = cs.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -1132,89 +1673,96 @@ private fun OtherGoalListCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ExpressiveMetasCookie(
+                    progress = clamped,
+                    size = 64.dp,
+                    containerColor = cookieColor,
+                    animationsEnabled = animationsEnabled,
+                    rotationDurationMs = 26000
                 ) {
-                    GoalShapeBadge(
-                        goalId = goal.id,
-                        emoji = goal.emoji,
-                        containerColor = palette.chipBg,
-                        size = 36.dp,
-                        emojiFontSize = 17.sp
-                    )
-
-                    Column {
-                        Text(
-                            text = goal.name,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.t1
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.inicio_progress_of_fmt,
-                                CurrencyUtils.formatCompact(goalWithProgress.savedAmount, currencySymbol),
-                                CurrencyUtils.formatCompact(goal.targetAmount, currencySymbol)
-                            ),
-                            fontSize = 12.sp,
-                            color = palette.t2
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "$percentage%",
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.ahorro,
-                        modifier = Modifier.padding(end = 4.dp)
+                        fontWeight = FontWeight.ExtraBold,
+                        color = cookieTextColor,
+                        maxLines = 1
                     )
+                }
 
-                    AlcanciaIconButton(
-                        onClick = onPinClick,
-                        gesture = IconGesture.Jump,
-                        visualSize = 40.dp
-                    ) { iconModifier ->
-                        Icon(
-                            imageVector = Icons.Default.PushPin,
-                            contentDescription = stringResource(R.string.goals_pin_goal_desc),
-                            tint = palette.t2,
-                            modifier = iconModifier
-                                .size(18.dp)
-                                .rotate(45f)
-                        )
-                    }
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = goal.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (goalWithProgress.isCompleted) {
+                            stringResource(R.string.goals_completed_label)
+                        } else {
+                            stringResource(R.string.goals_remaining_fmt, CurrencyUtils.formatCompact(remaining, currencySymbol))
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onPinClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = stringResource(R.string.goals_pin_goal_desc),
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(45f)
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Linear Progress Bar (acento principal brand #5B708B sobre pista ringTrack #1A2331)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(palette.ringTrack)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction = goalWithProgress.progress.coerceIn(0f, 1f))
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(palette.brand)
-                )
-            }
+            FourSegmentWavyProgress(
+                progress = clamped,
+                activeColor = incomeColor,
+                trackColor = cs.surfaceContainerHighest,
+                animationsEnabled = animationsEnabled,
+                strokeHeight = 6.dp
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            ConnectedGoalActionButtons(
+                depositLabel = stringResource(R.string.goals_deposit_chip),
+                withdrawLabel = stringResource(R.string.goals_withdraw_label),
+                incomeColor = incomeColor,
+                animationsEnabled = animationsEnabled,
+                onAportar = onAportar,
+                onRetirar = onRetirar,
+                height = 48.dp,
+                depositRestWeight = 1.45f,
+                withdrawRestWeight = 0.95f
+            )
         }
     }
 }
 
-// Goal Detail View (C3 & C4: contentPadding inferior 124dp, colores de InicioPalette)
+// =========================================================================
+// 2. DETALLE DE META
+// =========================================================================
+
 @Composable
 private fun GoalDetailView(
     goalWithProgress: GoalWithProgress,
@@ -1222,248 +1770,320 @@ private fun GoalDetailView(
     currencySymbol: String,
     languageCode: String,
     palette: InicioPalette.Colors,
+    incomeColor: Color,
+    expenseColor: Color,
+    animationsEnabled: Boolean,
+    viewModel: AlcanciaViewModel,
     onBack: () -> Unit,
     onTogglePin: () -> Unit,
     onEditGoal: () -> Unit,
     onDeleteGoal: () -> Unit,
     onOpenKeypad: (isWithdrawal: Boolean) -> Unit,
-    onDeleteTransaction: (TransactionEntity) -> Unit,
-    onUpdateTransaction: (TransactionEntity, Double, String, Long) -> Unit
+    onDeleteTransaction: (TransactionEntity) -> Unit
 ) {
     BackHandler { onBack() }
 
+    val cs = MaterialTheme.colorScheme
     val alcanciaHaptics = LocalAlcanciaHaptics.current
     val goal = goalWithProgress.goal
     val numberFont = LocalNumberFontFamily.current
     val saved = goalWithProgress.savedAmount
     val target = goal.targetAmount
     val remaining = (target - saved).coerceAtLeast(0.0)
+    val clamped = goalWithProgress.progress.coerceIn(0f, 1f)
+    val percentage = (clamped * 100).toInt()
 
-    val viewModel: AlcanciaViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val transactions by viewModel.getTransactionsForGoal(goal.id).collectAsStateWithLifecycle(emptyList())
 
     var txToDelete by remember { mutableStateOf<TransactionEntity?>(null) }
     var txToEdit by remember { mutableStateOf<TransactionEntity?>(null) }
 
+    val milestoneLabels = remember(target, currencySymbol) {
+        listOf(0.25, 0.50, 0.75, 1.0).map { frac ->
+            CurrencyUtils.formatCompact(target * frac, currencySymbol)
+        }
+    }
+
+    val heroCookieColor = if (goalWithProgress.isCompleted) incomeColor else cs.primaryContainer
+    val heroCookieContentColor = expressiveContrastTextColor(
+        background = heroCookieColor,
+        preferred = if (goalWithProgress.isCompleted) cs.onPrimary else cs.onPrimaryContainer
+    )
+
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bg)
+            .background(cs.background)
             .statusBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Bar
+            // Top Bar: Back + Name + Fijar + Editar (Eliminar is cleanly separated at the bottom!)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AlcanciaIconButton(
-                    onClick = onBack,
-                    gesture = IconGesture.NudgeLeft,
-                    visualSize = 40.dp
-                ) { iconModifier ->
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        tint = palette.t1,
-                        modifier = iconModifier
-                    )
+                val backInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(48.dp)
+                        .expressivePress(backInteraction, pressedScale = 0.88f)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = backInteraction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = {
+                                alcanciaHaptics.tick()
+                                onBack()
+                            }
+                        ),
+                    shape = CircleShape,
+                    color = cs.surfaceContainerHigh
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            tint = cs.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 Text(
                     text = goal.name,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.t1,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 4.dp),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onBackground,
+                    modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Pin Button
-                AlcanciaIconButton(
-                    onClick = onTogglePin,
-                    gesture = IconGesture.Jump,
-                    visualSize = 40.dp
-                ) { iconModifier ->
-                    Icon(
-                        imageVector = Icons.Default.PushPin,
-                        contentDescription = stringResource(R.string.goals_pin_action),
-                        tint = if (isPinned) palette.ahorro else palette.t2,
-                        modifier = iconModifier
-                            .size(20.dp)
-                            .rotate(45f)
-                    )
-                }
-
-                // Edit Button
-                AlcanciaIconButton(
-                    onClick = onEditGoal,
-                    gesture = IconGesture.Tilt,
-                    visualSize = 40.dp
-                ) { iconModifier ->
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = stringResource(R.string.action_edit),
-                        tint = palette.t2,
-                        modifier = iconModifier.size(20.dp)
-                    )
-                }
-
-                // Delete Button (soft red)
-                AlcanciaIconButton(
-                    onClick = onDeleteGoal,
-                    gesture = IconGesture.Shake,
-                    visualSize = 40.dp
-                ) { iconModifier ->
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.action_remove),
-                        tint = palette.gasto,
-                        modifier = iconModifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Scrollable Content (C4: contentPadding inferior 124dp)
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 124.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Large Donut Hero Section
-                item(key = "detail_hero") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                val pinInteraction = remember { MutableInteractionSource() }
+                val pinBg by animateColorAsState(
+                    targetValue = if (isPinned) cs.primaryContainer else cs.surfaceContainerHigh,
+                    animationSpec = if (!animationsEnabled) snap() else tween(140),
+                    label = "detail_pin_bg"
+                )
+                val pinTextColor = if (isPinned) cs.onPrimaryContainer else cs.onSurface
+                Surface(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .expressivePress(pinInteraction, pressedScale = 0.90f)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable(
+                            interactionSource = pinInteraction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onTogglePin
+                        ),
+                    shape = RoundedCornerShape(24.dp),
+                    color = pinBg
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        // Large silhouette progress shape filled bottom-to-top
-                        GoalShapeProgress(
-                            goalId = goal.id,
-                            progress = goalWithProgress.progress,
-                            size = 110.dp,
-                            percentageFontSize = 22.sp,
-                            trackColor = palette.ringTrack,
-                            fillColor = palette.ahorro,
-                            unfilledTextColor = palette.t1,
-                            filledTextColor = contrastingSchemeContentColor(palette.ahorro)
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Amount (e.g. $2,040)
                         Text(
-                            text = CurrencyUtils.formatCompact(saved, currencySymbol),
-                            fontSize = 38.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = numberFont,
-                            color = palette.t1
-                        )
-
-                        // Subtitle
-                        Text(
-                            text = stringResource(R.string.goals_target_subtitle_fmt, CurrencyUtils.formatCompact(target, currencySymbol)),
+                            text = stringResource(if (isPinned) R.string.goals_pinned_action else R.string.goals_pin_action),
                             fontSize = 14.sp,
-                            color = palette.t2,
-                            modifier = Modifier.padding(top = 2.dp)
+                            fontWeight = FontWeight.Bold,
+                            color = pinTextColor,
+                            maxLines = 1
                         )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // Pill (Faltan $2,960)
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = palette.s2,
-                            border = BorderStroke(1.dp, palette.s3)
-                        ) {
-                            Text(
-                                text = if (goalWithProgress.isCompleted) {
-                                    stringResource(R.string.goals_met_label)
-                                } else {
-                                    stringResource(R.string.goals_remaining_fmt, CurrencyUtils.formatCompact(remaining, currencySymbol))
-                                },
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.ahorro,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        // + Aportar and - Retirar Buttons
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            GoalActionPillButton(
-                                label = stringResource(R.string.goals_deposit_chip),
-                                palette = palette,
-                                height = 46.dp,
-                                onClick = {
-                                    alcanciaHaptics.tick()
-                                    onOpenKeypad(false)
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            GoalActionPillButton(
-                                label = stringResource(R.string.goals_withdraw_chip),
-                                palette = palette,
-                                height = 46.dp,
-                                onClick = {
-                                    alcanciaHaptics.tick()
-                                    onOpenKeypad(true)
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
                     }
                 }
 
-                // Section Header: HISTORIAL
+                val editInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .expressivePress(editInteraction, pressedScale = 0.90f)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable(
+                            interactionSource = editInteraction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = {
+                                alcanciaHaptics.tick()
+                                onEditGoal()
+                            }
+                        ),
+                    shape = RoundedCornerShape(24.dp),
+                    color = cs.surfaceContainerHigh
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.goals_edit_short),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = navBarBottom + 36.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Giant Scalloped Hero Cookie + Milestones + Actions
+                item(key = "detail_hero") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        BoxWithConstraints(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val cookieSize = (maxWidth * 0.68f).coerceIn(196.dp, 252.dp)
+                            ExpressiveMetasCookie(
+                                progress = clamped,
+                                size = cookieSize,
+                                containerColor = heroCookieColor,
+                                animationsEnabled = animationsEnabled,
+                                rotationDurationMs = 30000
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 24.dp)
+                                ) {
+                                    RollingCounterText(
+                                        formattedText = CurrencyUtils.formatCompact(saved, currencySymbol),
+                                        numericValue = saved,
+                                        style = TextStyle(
+                                            fontSize = 52.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = numberFont,
+                                            letterSpacing = (-1.5).sp,
+                                            textAlign = TextAlign.Center
+                                        ),
+                                        color = heroCookieContentColor,
+                                        animationsEnabled = animationsEnabled,
+                                        minFontSizeSp = 24f,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.goals_detail_of_pct_fmt,
+                                            CurrencyUtils.formatCompact(target, currencySymbol),
+                                            percentage
+                                        ),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = heroCookieContentColor.copy(alpha = 0.85f),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        val remainingText = when {
+                            goalWithProgress.isCompleted -> stringResource(R.string.goals_met_label)
+                            percentage == 0 -> stringResource(
+                                R.string.goals_detail_start_fmt,
+                                CurrencyUtils.formatCompact(remaining, currencySymbol)
+                            )
+                            percentage >= 75 -> stringResource(
+                                R.string.goals_detail_almost_fmt,
+                                CurrencyUtils.formatCompact(remaining, currencySymbol)
+                            )
+                            else -> stringResource(
+                                R.string.goals_detail_keep_going_fmt,
+                                CurrencyUtils.formatCompact(remaining, currencySymbol)
+                            )
+                        }
+
+                        Text(
+                            text = remainingText,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onBackground,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        FourSegmentWavyProgress(
+                            progress = clamped,
+                            activeColor = incomeColor,
+                            trackColor = cs.surfaceContainerHighest,
+                            animationsEnabled = animationsEnabled,
+                            strokeHeight = 8.dp,
+                            milestoneLabels = milestoneLabels,
+                            labelColor = cs.onSurfaceVariant,
+                            activeLabelColor = incomeColor
+                        )
+
+                        Spacer(modifier = Modifier.height(20.dp))
+
+                        ConnectedGoalActionButtons(
+                            depositLabel = stringResource(R.string.goals_deposit_chip),
+                            withdrawLabel = stringResource(R.string.goals_withdraw_chip),
+                            incomeColor = incomeColor,
+                            animationsEnabled = animationsEnabled,
+                            onAportar = { onOpenKeypad(false) },
+                            onRetirar = { onOpenKeypad(true) },
+                            height = 56.dp,
+                            depositRestWeight = 1.62f,
+                            withdrawRestWeight = 0.94f
+                        )
+                    }
+                }
+
+                // Section Header: Historial
                 item(key = "historial_header") {
                     Text(
-                        text = stringResource(R.string.goals_history_header),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.t2,
-                        letterSpacing = 1.4.sp,
-                        modifier = Modifier.padding(top = 8.dp, start = 2.dp)
+                        text = stringResource(R.string.goals_history_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onBackground,
+                        modifier = Modifier.padding(top = 6.dp, start = 2.dp)
                     )
                 }
 
-                // Transactions List
+                // Transactions or meaningful empty state (NO meaningless empty shape!)
                 if (transactions.isEmpty()) {
                     item(key = "historial_empty") {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = palette.s1,
-                            border = BorderStroke(1.dp, palette.s3)
+                            shape = RoundedCornerShape(
+                                topStart = 28.dp,
+                                topEnd = 16.dp,
+                                bottomStart = 28.dp,
+                                bottomEnd = 28.dp
+                            ),
+                            color = cs.surfaceContainerLow
                         ) {
-                            Column(
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    .padding(horizontal = 24.dp, vertical = 30.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                InteractiveEmptyShape(
-                                    containerColor = palette.chipBg,
-                                    initialShapeIndex = 3,
-                                    size = 56.dp
-                                )
                                 Text(
                                     text = stringResource(R.string.goals_history_empty),
-                                    fontSize = 13.sp,
-                                    color = palette.t2,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -1472,45 +2092,51 @@ private fun GoalDetailView(
                 } else {
                     items(transactions, key = { it.id }) { tx ->
                         val isWithdraw = tx.type == "SAVING_WITHDRAW"
+                        val accentColor = if (isWithdraw) expenseColor else incomeColor
+                        val txInteraction = remember { MutableInteractionSource() }
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
+                                .expressivePress(txInteraction, pressedScale = 0.97f)
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable(
+                                    interactionSource = txInteraction,
+                                    indication = null
+                                ) {
+                                    alcanciaHaptics.tick()
                                     txToEdit = tx
                                 },
-                            shape = RoundedCornerShape(16.dp),
-                            color = palette.s1,
-                            border = BorderStroke(1.dp, palette.s3)
+                            shape = RoundedCornerShape(20.dp),
+                            color = cs.surfaceContainerLow
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    // Icon Circle
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
+                                            .size(40.dp)
                                             .clip(CircleShape)
-                                            .background(if (isWithdraw) palette.gasto.copy(alpha = 0.2f) else palette.ahorro.copy(alpha = 0.2f)),
+                                            .background(accentColor.copy(alpha = 0.16f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = if (isWithdraw) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
                                             contentDescription = null,
-                                            tint = if (isWithdraw) palette.gasto else palette.ahorro,
+                                            tint = accentColor,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
 
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         val isDefaultNote = tx.note.startsWith("Aporte a") ||
                                             tx.note.startsWith("Retiro de") ||
                                             tx.note.startsWith("Deposit to") ||
@@ -1518,32 +2144,68 @@ private fun GoalDetailView(
                                         val displayTitle = if (tx.note.isNotBlank() && !isDefaultNote) {
                                             tx.note
                                         } else {
-                                            if (isWithdraw) stringResource(R.string.goals_withdraw_short) else stringResource(R.string.goals_deposit_short)
+                                            stringResource(if (isWithdraw) R.string.goals_withdraw_short else R.string.goals_deposit_short)
                                         }
 
                                         Text(
                                             text = displayTitle,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.t1
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
 
                                         Text(
                                             text = LocaleDateHelper.formatShortDate(tx.dateMillis, languageCode),
-                                            fontSize = 12.sp,
-                                            color = palette.t2
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant
                                         )
                                     }
                                 }
 
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                val signedFormatted = if (isWithdraw) {
+                                    CurrencyUtils.formatAmount(-abs(tx.amount), currencySymbol)
+                                } else {
+                                    "+${CurrencyUtils.formatAmount(abs(tx.amount), currencySymbol)}"
+                                }
                                 Text(
-                                    text = "${if (isWithdraw) "-" else "+"}${CurrencyUtils.formatAmount(tx.amount, currencySymbol)}",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = numberFont,
-                                    color = if (isWithdraw) palette.gasto else palette.t1
+                                    text = signedFormatted,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = numberFont
+                                    ),
+                                    color = if (isWithdraw) expenseColor else incomeColor
                                 )
                             }
+                        }
+                    }
+                }
+
+                // "Eliminar meta" separated cleanly at the very bottom!
+                item(key = "detail_delete_bottom") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 36.dp, bottom = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        TextButton(
+                            onClick = {
+                                alcanciaHaptics.tick()
+                                onDeleteGoal()
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("delete_goal_bottom_button"),
+                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.goals_delete_goal_button),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = cs.error
+                            )
                         }
                     }
                 }
@@ -1551,18 +2213,18 @@ private fun GoalDetailView(
         }
     }
 
-    // Edit Transaction Dialog
-    if (txToEdit != null) {
-        val target = txToEdit!!
-        val isWithdraw = target.type == "SAVING_WITHDRAW"
+    // Transaction manage / delete dialogs
+    val manageTx = txToEdit
+    if (manageTx != null) {
+        val isWithdraw = manageTx.type == "SAVING_WITHDRAW"
         AlertDialog(
             onDismissRequest = { txToEdit = null },
-            containerColor = palette.s1,
-            titleContentColor = palette.t1,
-            textContentColor = palette.t2,
+            containerColor = cs.surfaceContainerHigh,
+            titleContentColor = cs.onSurface,
+            textContentColor = cs.onSurfaceVariant,
             title = {
                 Text(
-                    text = "${if (isWithdraw) stringResource(R.string.goals_withdraw_short) else stringResource(R.string.goals_deposit_short)} • ${CurrencyUtils.formatAmount(target.amount, currencySymbol)}",
+                    text = "${if (isWithdraw) stringResource(R.string.goals_withdraw_short) else stringResource(R.string.goals_deposit_short)} • ${CurrencyUtils.formatAmount(manageTx.amount, currencySymbol)}",
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -1571,139 +2233,254 @@ private fun GoalDetailView(
                 val deleteGoalTxInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = {
-                        txToDelete = target
+                        txToDelete = manageTx
                         txToEdit = null
                     },
                     interactionSource = deleteGoalTxInteraction,
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = null,
-                        tint = Color.White,
                         modifier = Modifier
                             .size(18.dp)
                             .iconGesture(deleteGoalTxInteraction, IconGesture.Shake)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.action_delete), color = Color.White)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.action_delete), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { txToEdit = null }) {
-                    Text(stringResource(R.string.action_close), color = palette.t2)
+                    Text(stringResource(R.string.action_close), color = cs.onSurfaceVariant)
                 }
             }
         )
     }
 
-    // Delete Transaction Dialog
-    if (txToDelete != null) {
-        val target = txToDelete!!
+    val deleteTx = txToDelete
+    if (deleteTx != null) {
         AlertDialog(
             onDismissRequest = { txToDelete = null },
-            containerColor = palette.s1,
-            titleContentColor = palette.t1,
-            textContentColor = palette.t2,
-            title = { Text(stringResource(R.string.goals_tx_delete_title)) },
+            containerColor = cs.surfaceContainerHigh,
+            titleContentColor = cs.onSurface,
+            textContentColor = cs.onSurfaceVariant,
+            title = { Text(stringResource(R.string.goals_tx_delete_title), fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.goals_tx_delete_body)) },
             confirmButton = {
                 Button(
                     onClick = {
-                        onDeleteTransaction(target)
+                        alcanciaHaptics.confirm()
+                        onDeleteTransaction(deleteTx)
                         txToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError
+                    )
                 ) {
-                    Text(stringResource(R.string.action_delete), color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_delete), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { txToDelete = null }) {
-                    Text(stringResource(R.string.action_cancel), color = palette.t2)
+                    Text(stringResource(R.string.action_cancel), color = cs.onSurfaceVariant)
                 }
             }
         )
     }
 }
 
-// Modal Sheet: Aportar / Retirar Keypad (C2: Botón brand #5B708B con onBrand, sin estado deshabilitado)
+// =========================================================================
+// 3. HOJA DE APORTAR / RETIRAR
+// =========================================================================
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GoalKeypadBottomSheet(
     goalWithProgress: GoalWithProgress,
     initialIsWithdrawal: Boolean,
+    availableBalance: Double,
     currencySymbol: String,
-    palette: InicioPalette.Colors,
+    incomeColor: Color,
+    expenseColor: Color,
+    animationsEnabled: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (isWithdrawal: Boolean, amount: Double, note: String) -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     val alcanciaHaptics = LocalAlcanciaHaptics.current
     val goal = goalWithProgress.goal
     val numberFont = LocalNumberFontFamily.current
-    val saved = goalWithProgress.savedAmount
+    val saved = goalWithProgress.savedAmount.coerceAtLeast(0.0)
     val target = goal.targetAmount
-    val percentage = (goalWithProgress.progress.coerceIn(0f, 1f) * 100).toInt()
+    val clampedProgress = goalWithProgress.progress.coerceIn(0f, 1f)
+    val percentage = (clampedProgress * 100).toInt()
 
     var isWithdrawal by remember { mutableStateOf(initialIsWithdrawal) }
     var amountString by remember { mutableStateOf("0") }
     var noteText by remember { mutableStateOf("") }
 
     val parsedAmount = amountString.toDoubleOrNull() ?: 0.0
-    val isWithdrawalExceeded = isWithdrawal && parsedAmount > saved
+    val safeAvailable = availableBalance.coerceAtLeast(0.0)
+    val maxAllowed = if (isWithdrawal) saved else safeAvailable
+    val isAmountExceeded = parsedAmount > maxAllowed + AMOUNT_EPSILON
+    val isConfirmEnabled = parsedAmount > AMOUNT_EPSILON && !isAmountExceeded
+
+    val modeAccentColor by animateColorAsState(
+        targetValue = if (isWithdrawal) expenseColor else incomeColor,
+        animationSpec = if (!animationsEnabled) snap() else tween(160),
+        label = "sheet_mode_accent"
+    )
+    val onModeAccentColor = remember(modeAccentColor, cs.onPrimary) {
+        expressiveContrastTextColor(modeAccentColor, cs.onPrimary)
+    }
+
+    val amountDisplayColor by animateColorAsState(
+        targetValue = if (isAmountExceeded) cs.error else modeAccentColor,
+        animationSpec = if (!animationsEnabled) snap() else tween(140),
+        label = "sheet_amount_color"
+    )
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = palette.s1,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = cs.surfaceContainerLow,
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 36.dp, height = 4.dp)
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .size(width = 40.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(palette.s3)
+                    .background(cs.outlineVariant)
             )
         }
     ) {
+        BackHandler(onBack = onDismiss)
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Title: Goal Name
-            Text(
-                text = goal.name,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.t1
-            )
+            // Header: Mini scalloped cookie + goal name + "$saved de $target"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val miniCookieBg = if (goalWithProgress.isCompleted) incomeColor else cs.primaryContainer
+                val miniCookieFg = expressiveContrastTextColor(
+                    background = miniCookieBg,
+                    preferred = if (goalWithProgress.isCompleted) cs.onPrimary else cs.onPrimaryContainer
+                )
+                ExpressiveMetasCookie(
+                    progress = clampedProgress,
+                    size = 48.dp,
+                    containerColor = miniCookieBg,
+                    animationsEnabled = animationsEnabled,
+                    rotationDurationMs = 24000
+                ) {
+                    Text(
+                        text = "$percentage%",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = miniCookieFg,
+                        maxLines = 1
+                    )
+                }
 
-            // Subtitle: % · $saved de $target
-            Text(
-                text = "$percentage% · ${stringResource(R.string.inicio_progress_of_fmt, CurrencyUtils.formatCompact(saved, currencySymbol), CurrencyUtils.formatCompact(target, currencySymbol))}",
-                fontSize = 13.sp,
-                color = palette.t2,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = goal.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.inicio_progress_of_fmt,
+                            CurrencyUtils.formatCompact(saved, currencySymbol),
+                            CurrencyUtils.formatCompact(target, currencySymbol)
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Draggable + Tappable Connected ToggleButton Group: Aportar / Retirar
+            // Connected morphing selector: Aportar / Retirar (with neighbor compression + horizontal drag)
             val currentWithdrawState by rememberUpdatedState(isWithdrawal)
             val hapticsState by rememberUpdatedState(alcanciaHaptics)
-            val savingsColor = LocalSavingsColor.current
-            val expenseColor = LocalExpenseColor.current
-            val cs = MaterialTheme.colorScheme
-            val onSavingsColor = contrastingSchemeContentColor(savingsColor)
-            val onExpenseColor = contrastingSchemeContentColor(expenseColor)
+            val depTabInteraction = remember { MutableInteractionSource() }
+            val wdTabInteraction = remember { MutableInteractionSource() }
+            val depTabPressed by depTabInteraction.collectIsPressedAsState()
+            val wdTabPressed by wdTabInteraction.collectIsPressedAsState()
 
-            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+            val weightSpec = if (!animationsEnabled) snap<Float>() else spring(dampingRatio = 0.56f, stiffness = 360f)
+            val cornerSpec = if (!animationsEnabled) snap<Dp>() else spring(dampingRatio = 0.52f, stiffness = 380f)
+
+            val depTabWeight by animateFloatAsState(
+                targetValue = when {
+                    depTabPressed -> 1.24f
+                    wdTabPressed -> 0.88f
+                    !isWithdrawal -> 1.08f
+                    else -> 0.96f
+                },
+                animationSpec = weightSpec,
+                label = "sheet_dep_tab_weight"
+            )
+            val wdTabWeight by animateFloatAsState(
+                targetValue = when {
+                    wdTabPressed -> 1.24f
+                    depTabPressed -> 0.88f
+                    isWithdrawal -> 1.08f
+                    else -> 0.96f
+                },
+                animationSpec = weightSpec,
+                label = "sheet_wd_tab_weight"
+            )
+
+            val depOuterR by animateDpAsState(if (depTabPressed) 14.dp else 26.dp, cornerSpec, label = "dep_tab_outer")
+            val depInnerR by animateDpAsState(if (!isWithdrawal || depTabPressed) 20.dp else 8.dp, cornerSpec, label = "dep_tab_inner")
+            val wdOuterR by animateDpAsState(if (wdTabPressed) 14.dp else 26.dp, cornerSpec, label = "wd_tab_outer")
+            val wdInnerR by animateDpAsState(if (isWithdrawal || wdTabPressed) 20.dp else 8.dp, cornerSpec, label = "wd_tab_inner")
+
+            val depTabBg by animateColorAsState(
+                targetValue = if (!isWithdrawal) incomeColor else cs.surfaceContainerHigh,
+                animationSpec = if (!animationsEnabled) snap() else tween(140),
+                label = "dep_tab_bg"
+            )
+            val wdTabBg by animateColorAsState(
+                targetValue = if (isWithdrawal) expenseColor else cs.surfaceContainerHigh,
+                animationSpec = if (!animationsEnabled) snap() else tween(140),
+                label = "wd_tab_bg"
+            )
+            val depTabFg = if (!isWithdrawal) {
+                expressiveContrastTextColor(incomeColor, cs.onPrimary)
+            } else {
+                cs.onSurface
+            }
+            val wdTabFg = if (isWithdrawal) {
+                expressiveContrastTextColor(expenseColor, cs.onPrimary)
+            } else {
+                cs.onSurface
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1726,118 +2503,231 @@ private fun GoalKeypadBottomSheet(
                             }
                         )
                     },
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val depInteraction = remember { MutableInteractionSource() }
-                ToggleButton(
-                    checked = !isWithdrawal,
-                    onCheckedChange = {
-                        if (isWithdrawal) {
-                            alcanciaHaptics.tick()
-                            isWithdrawal = false
-                        }
-                    },
-                    shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = cs.surfaceContainerHigh,
-                        contentColor = cs.onSurfaceVariant,
-                        checkedContainerColor = savingsColor,
-                        checkedContentColor = onSavingsColor
-                    ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    interactionSource = depInteraction,
+                val depShape = RoundedCornerShape(
+                    topStart = depOuterR,
+                    bottomStart = depOuterR,
+                    topEnd = depInnerR,
+                    bottomEnd = depInnerR
+                )
+                Surface(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .expressivePress(depInteraction, pressedScale = 0.90f)
+                        .weight(depTabWeight)
+                        .heightIn(min = 48.dp)
+                        .expressivePress(depTabInteraction, pressedScale = 0.94f)
+                        .clip(depShape)
+                        .clickable(
+                            interactionSource = depTabInteraction,
+                            indication = null,
+                            role = Role.Tab
+                        ) {
+                            if (isWithdrawal) {
+                                alcanciaHaptics.tick()
+                                isWithdrawal = false
+                            }
+                        },
+                    shape = depShape,
+                    color = depTabBg
                 ) {
-                    Text(
-                        text = stringResource(R.string.goals_deposit_label),
-                        fontSize = 14.sp,
-                        fontWeight = if (!isWithdrawal) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.goals_deposit_label),
+                            fontSize = 15.sp,
+                            fontWeight = if (!isWithdrawal) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = depTabFg,
+                            maxLines = 1
+                        )
+                    }
                 }
 
-                val wdInteraction = remember { MutableInteractionSource() }
-                ToggleButton(
-                    checked = isWithdrawal,
-                    onCheckedChange = {
-                        if (!isWithdrawal) {
-                            alcanciaHaptics.tick()
-                            isWithdrawal = true
-                        }
-                    },
-                    shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = cs.surfaceContainerHigh,
-                        contentColor = cs.onSurfaceVariant,
-                        checkedContainerColor = expenseColor,
-                        checkedContentColor = onExpenseColor
-                    ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    interactionSource = wdInteraction,
+                val wdShape = RoundedCornerShape(
+                    topStart = wdInnerR,
+                    bottomStart = wdInnerR,
+                    topEnd = wdOuterR,
+                    bottomEnd = wdOuterR
+                )
+                Surface(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .expressivePress(wdInteraction, pressedScale = 0.90f)
+                        .weight(wdTabWeight)
+                        .heightIn(min = 48.dp)
+                        .expressivePress(wdTabInteraction, pressedScale = 0.94f)
+                        .clip(wdShape)
+                        .clickable(
+                            interactionSource = wdTabInteraction,
+                            indication = null,
+                            role = Role.Tab
+                        ) {
+                            if (!isWithdrawal) {
+                                alcanciaHaptics.tick()
+                                isWithdrawal = true
+                            }
+                        },
+                    shape = wdShape,
+                    color = wdTabBg
                 ) {
-                    Text(
-                        text = stringResource(R.string.goals_withdraw_label),
-                        fontSize = 14.sp,
-                        fontWeight = if (isWithdrawal) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.goals_withdraw_label),
+                            fontSize = 15.sp,
+                            fontWeight = if (isWithdrawal) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = wdTabFg,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Helper text
-            Text(
-                text = stringResource(if (isWithdrawal) R.string.goals_helper_withdraw else R.string.goals_helper_deposit),
-                fontSize = 13.sp,
-                color = palette.t2
-            )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Big Amount Display with short one-shot AnimatedContent
-            val displaySign = if (isWithdrawal) "−" else "+"
-            AnimatedContent(
-                targetState = "$displaySign$currencySymbol$amountString",
-                transitionSpec = {
-                    (fadeIn(tween(110)) + slideInVertically(tween(120)) { it / 4 } + scaleIn(tween(120), initialScale = 0.96f)) togetherWith
-                        fadeOut(tween(80))
-                },
-                label = "goal_amount_anim",
-                modifier = Modifier.fillMaxWidth()
-            ) { displayed ->
-                Text(
-                    text = displayed,
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.Bold,
+            // Giant counting amount (+$20 / -$20)
+            val signPrefix = if (isWithdrawal) "-" else "+"
+            val displayFormattedAmount = "$signPrefix$currencySymbol$amountString"
+            RollingCounterText(
+                formattedText = displayFormattedAmount,
+                numericValue = if (isWithdrawal) -parsedAmount else parsedAmount,
+                style = TextStyle(
+                    fontSize = 52.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     fontFamily = numberFont,
-                    color = if (isWithdrawalExceeded) palette.gasto else palette.ahorro,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+                    letterSpacing = (-1.5).sp,
+                    textAlign = TextAlign.Center
+                ),
+                color = amountDisplayColor,
+                animationsEnabled = animationsEnabled,
+                minFontSizeSp = 28f,
+                modifier = Modifier.fillMaxWidth()
+            )
 
-            if (isWithdrawalExceeded) {
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Live balance preview
+            if (!isWithdrawal) {
+                val projectedAvail = availableBalance - parsedAmount
                 Text(
-                    text = stringResource(R.string.goals_withdraw_exceed_fmt, CurrencyUtils.formatCompact(saved, currencySymbol)),
-                    fontSize = 12.sp,
-                    color = palette.gasto,
-                    modifier = Modifier.padding(top = 4.dp)
+                    text = stringResource(
+                        R.string.goals_preview_deposit_fmt,
+                        CurrencyUtils.formatCompact(availableBalance, currencySymbol),
+                        CurrencyUtils.formatCompact(projectedAvail, currencySymbol)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = if (isAmountExceeded || availableBalance < -AMOUNT_EPSILON) cs.error else cs.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            } else {
+                val projectedSaved = saved - parsedAmount
+                val projectedAvail = availableBalance + parsedAmount
+                Text(
+                    text = stringResource(
+                        R.string.goals_preview_withdraw_saved_fmt,
+                        CurrencyUtils.formatCompact(saved, currencySymbol),
+                        CurrencyUtils.formatCompact(projectedSaved, currencySymbol)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = if (isAmountExceeded) cs.error else cs.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = stringResource(
+                        R.string.goals_preview_withdraw_avail_fmt,
+                        CurrencyUtils.formatCompact(availableBalance, currencySymbol),
+                        CurrencyUtils.formatCompact(projectedAvail, currencySymbol)
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant.copy(alpha = 0.85f),
+                    textAlign = TextAlign.Center
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // 3x4 Custom Numeric Keypad
+            // Quick amount chips: +$10, +$20, Todo $max (FlowRow so nothing clips on any width)
+            val quickPrefix = if (isWithdrawal) "-" else "+"
+            val quickChips = listOf(
+                Triple(
+                    "$quickPrefix${CurrencyUtils.formatCompact(10.0, currencySymbol)}",
+                    10.0,
+                    10.0 <= maxAllowed + AMOUNT_EPSILON
+                ),
+                Triple(
+                    "$quickPrefix${CurrencyUtils.formatCompact(20.0, currencySymbol)}",
+                    20.0,
+                    20.0 <= maxAllowed + AMOUNT_EPSILON
+                ),
+                Triple(
+                    stringResource(R.string.goals_quick_all_fmt, CurrencyUtils.formatCompact(maxAllowed, currencySymbol)),
+                    maxAllowed,
+                    maxAllowed > AMOUNT_EPSILON
+                )
+            )
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for ((label, value, chipEnabled) in quickChips) {
+                    val isSelected = chipEnabled && abs(parsedAmount - value) < AMOUNT_EPSILON
+                    val chipInteraction = remember { MutableInteractionSource() }
+                    val chipPressed by chipInteraction.collectIsPressedAsState()
+                    val chipCorner by animateDpAsState(
+                        targetValue = if (chipPressed) 12.dp else 24.dp,
+                        animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 0.52f, stiffness = 380f),
+                        label = "quick_chip_corner"
+                    )
+                    val chipBg by animateColorAsState(
+                        targetValue = when {
+                            isSelected -> cs.primaryContainer
+                            else -> Color.Transparent
+                        },
+                        animationSpec = if (!animationsEnabled) snap() else tween(120),
+                        label = "quick_chip_bg"
+                    )
+                    val chipTextColor = when {
+                        !chipEnabled -> cs.onSurfaceVariant.copy(alpha = 0.42f)
+                        isSelected -> cs.onPrimaryContainer
+                        else -> cs.onSurface
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .expressivePress(chipInteraction, pressedScale = 0.92f)
+                            .clip(RoundedCornerShape(chipCorner))
+                            .clickable(
+                                enabled = chipEnabled,
+                                interactionSource = chipInteraction,
+                                indication = null,
+                                role = Role.Button
+                            ) {
+                                alcanciaHaptics.tick()
+                                amountString = formatChipNumeric(value)
+                            },
+                        shape = RoundedCornerShape(chipCorner),
+                        color = chipBg,
+                        border = if (isSelected) null else BorderStroke(
+                            1.dp,
+                            if (chipEnabled) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f)
+                        )
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = chipTextColor,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 3x4 Organic Morphing Numeric Keypad
             val keyRows = listOf(
                 listOf("1", "2", "3"),
                 listOf("4", "5", "6"),
@@ -1857,28 +2747,36 @@ private fun GoalKeypadBottomSheet(
                         for (key in row) {
                             val keyInteraction = remember { MutableInteractionSource() }
                             val keyPressed by keyInteraction.collectIsPressedAsState()
+                            val keyCorner by animateDpAsState(
+                                targetValue = if (keyPressed) 14.dp else 28.dp,
+                                animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 0.46f, stiffness = 420f),
+                                label = "goal_key_corner"
+                            )
                             val keyBg by animateColorAsState(
-                                targetValue = if (keyPressed) palette.s3 else palette.s2,
-                                animationSpec = tween(durationMillis = 80),
+                                targetValue = if (keyPressed) cs.surfaceContainerHighest else cs.surfaceContainer,
+                                animationSpec = if (!animationsEnabled) snap() else tween(80),
                                 label = "goal_key_bg"
                             )
+                            val keyDesc = if (key == "DEL") stringResource(R.string.action_delete) else key
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(52.dp)
-                                    .expressivePress(keyInteraction, pressedScale = 0.85f)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .height(54.dp)
+                                    .semantics { contentDescription = keyDesc }
+                                    .expressivePress(keyInteraction, pressedScale = 0.88f)
+                                    .clip(RoundedCornerShape(keyCorner))
                                     .clickable(
                                         interactionSource = keyInteraction,
-                                        indication = null
+                                        indication = null,
+                                        role = Role.Button
                                     ) {
                                         alcanciaHaptics.tick()
                                         when (key) {
                                             "DEL" -> {
-                                                if (amountString.length > 1) {
-                                                    amountString = amountString.dropLast(1)
+                                                amountString = if (amountString.length > 1) {
+                                                    amountString.dropLast(1)
                                                 } else {
-                                                    amountString = "0"
+                                                    "0"
                                                 }
                                             }
                                             "." -> {
@@ -1900,7 +2798,7 @@ private fun GoalKeypadBottomSheet(
                                             }
                                         }
                                     },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(keyCorner),
                                 color = keyBg
                             ) {
                                 Box(
@@ -1910,16 +2808,16 @@ private fun GoalKeypadBottomSheet(
                                     if (key == "DEL") {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                            contentDescription = stringResource(R.string.action_delete),
-                                            tint = palette.t1,
-                                            modifier = Modifier.size(20.dp)
+                                            contentDescription = null,
+                                            tint = cs.onSurface,
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     } else {
                                         Text(
                                             text = key,
-                                            fontSize = 22.sp,
+                                            fontSize = 24.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = palette.t1
+                                            color = cs.onSurface
                                         )
                                     }
                                 }
@@ -1931,37 +2829,81 @@ private fun GoalKeypadBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Note Field (Optional)
+            // Optional Note field
             OutlinedTextField(
                 value = noteText,
                 onValueChange = { noteText = it },
                 placeholder = {
-                    Text(stringResource(R.string.goals_note_optional), color = palette.t2, fontSize = 14.sp)
+                    Text(stringResource(R.string.goals_note_optional), color = cs.onSurfaceVariant)
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = palette.t1,
-                    unfocusedTextColor = palette.t1,
-                    focusedContainerColor = palette.s2,
-                    unfocusedContainerColor = palette.s2,
-                    focusedBorderColor = palette.brand,
-                    unfocusedBorderColor = palette.s3
+                    focusedTextColor = cs.onSurface,
+                    unfocusedTextColor = cs.onSurface,
+                    focusedContainerColor = cs.surfaceContainer,
+                    unfocusedContainerColor = cs.surfaceContainer,
+                    focusedBorderColor = modeAccentColor,
+                    unfocusedBorderColor = cs.outlineVariant
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            // Inline disabled reason when amount is 0 or exceeds allowed limit
+            val validationReason = when {
+                !isWithdrawal && safeAvailable <= AMOUNT_EPSILON ->
+                    stringResource(R.string.goals_no_available_balance)
+                isWithdrawal && saved <= AMOUNT_EPSILON ->
+                    stringResource(R.string.goals_no_saved_to_withdraw)
+                !isWithdrawal && isAmountExceeded ->
+                    stringResource(R.string.goals_deposit_exceed_fmt, CurrencyUtils.formatCompact(safeAvailable, currencySymbol))
+                isWithdrawal && isAmountExceeded ->
+                    stringResource(R.string.goals_withdraw_exceed_fmt, CurrencyUtils.formatCompact(saved, currencySymbol))
+                parsedAmount <= AMOUNT_EPSILON ->
+                    stringResource(R.string.goals_amount_zero_hint, CurrencyUtils.formatCompact(0.0, currencySymbol))
+                else -> null
+            }
+
+            AnimatedVisibility(
+                visible = validationReason != null,
+                enter = if (!animationsEnabled) androidx.compose.animation.EnterTransition.None else fadeIn(tween(120)) + expandVertically(tween(140)),
+                exit = if (!animationsEnabled) androidx.compose.animation.ExitTransition.None else fadeOut(tween(90)) + shrinkVertically(tween(100))
+            ) {
+                if (validationReason != null) {
+                    Text(
+                        text = validationReason,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isAmountExceeded || maxAllowed <= AMOUNT_EPSILON) cs.error else cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             val defaultWithdrawNote = stringResource(R.string.goals_default_withdraw_note_fmt, goal.name)
             val defaultDepositNote = stringResource(R.string.goals_default_deposit_note_fmt, goal.name)
 
-            // Confirm Button (C2: fondo primary con onPrimary; si parsedAmount == 0 no hace nada, sin deshabilitar)
             val confirmInteraction = remember { MutableInteractionSource() }
-            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+            val confirmPressed by confirmInteraction.collectIsPressedAsState()
+            val confirmCorner by animateDpAsState(
+                targetValue = if (confirmPressed) 14.dp else 28.dp,
+                animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 0.50f, stiffness = 380f),
+                label = "goal_confirm_corner"
+            )
+            val ctaText = if (parsedAmount > AMOUNT_EPSILON) {
+                val formatted = CurrencyUtils.formatCompact(parsedAmount, currencySymbol)
+                stringResource(if (isWithdrawal) R.string.goals_confirm_withdraw_fmt else R.string.goals_confirm_deposit_fmt, formatted)
+            } else {
+                stringResource(if (isWithdrawal) R.string.goals_withdraw_label else R.string.goals_deposit_label)
+            }
+
             Button(
                 onClick = {
-                    if (parsedAmount <= 0.0 || isWithdrawalExceeded) return@Button
+                    if (!isConfirmEnabled) return@Button
                     val note = if (noteText.isBlank()) {
                         if (isWithdrawal) defaultWithdrawNote else defaultDepositNote
                     } else {
@@ -1969,31 +2911,34 @@ private fun GoalKeypadBottomSheet(
                     }
                     onConfirm(isWithdrawal, parsedAmount, note)
                 },
-                shapes = ButtonDefaults.shapes(
-                    shape = RoundedCornerShape(16.dp),
-                    pressedShape = RoundedCornerShape(10.dp)
-                ),
+                enabled = isConfirmEnabled,
+                shape = RoundedCornerShape(confirmCorner),
                 interactionSource = confirmInteraction,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = modeAccentColor,
+                    contentColor = onModeAccentColor,
+                    disabledContainerColor = cs.surfaceContainerHighest,
+                    disabledContentColor = cs.onSurfaceVariant
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .expressivePress(confirmInteraction, pressedScale = 0.90f),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                    .heightIn(min = 56.dp)
+                    .expressivePress(confirmInteraction, pressedScale = 0.94f)
             ) {
                 Text(
-                    text = stringResource(if (isWithdrawal) R.string.goals_confirm_withdraw else R.string.goals_confirm_deposit),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    text = ctaText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp
                 )
             }
         }
     }
 }
 
-// Goal Editor Dialog (Create / Edit)
+// =========================================================================
+// GOAL EDITOR DIALOG (Preserved existing behavior)
+// =========================================================================
+
 @Composable
 private fun GoalEditorDialog(
     goalToEdit: GoalEntity?,
@@ -2009,14 +2954,15 @@ private fun GoalEditorDialog(
     var deadlineDateMillis by remember { mutableStateOf(goalToEdit?.deadlineDateMillis) }
     var showDeadlinePicker by remember { mutableStateOf(false) }
 
+    val cs = MaterialTheme.colorScheme
     val emojis = listOf("🎯", "🏖️", "💻", "🚗", "🏠", "💍", "🎓", "📱", "✈️", "💰", "🎮", "🚴")
     val targetVal = targetStr.toDoubleOrNull() ?: 0.0
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = palette.s1,
-        titleContentColor = palette.t1,
-        textContentColor = palette.t2,
+        containerColor = cs.surfaceContainerHigh,
+        titleContentColor = cs.onSurface,
+        textContentColor = cs.onSurfaceVariant,
         title = {
             Text(
                 text = stringResource(if (goalToEdit != null) R.string.goals_edit_goal else R.string.goals_new_goal),
@@ -2030,28 +2976,26 @@ private fun GoalEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Name Field
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.goals_name_label), color = palette.t2) },
-                    placeholder = { Text(stringResource(R.string.goals_name_placeholder), color = palette.t2.copy(alpha = 0.6f)) },
+                    label = { Text(stringResource(R.string.goals_name_label), color = cs.onSurfaceVariant) },
+                    placeholder = { Text(stringResource(R.string.goals_name_placeholder), color = cs.onSurfaceVariant.copy(alpha = 0.6f)) },
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = palette.t1,
-                        unfocusedTextColor = palette.t1,
-                        focusedBorderColor = palette.brand,
-                        unfocusedBorderColor = palette.s3
+                        focusedTextColor = cs.onSurface,
+                        unfocusedTextColor = cs.onSurface,
+                        focusedBorderColor = cs.primary,
+                        unfocusedBorderColor = cs.outlineVariant
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Emoji Row
                 Text(
                     text = stringResource(R.string.goals_icon_label),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = palette.t2
+                    color = cs.onSurfaceVariant
                 )
                 Row(
                     modifier = Modifier
@@ -2063,9 +3007,10 @@ private fun GoalEditorDialog(
                         val isSelected = emoji == e
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .minimumInteractiveComponentSize()
+                                .size(42.dp)
                                 .clip(CircleShape)
-                                .background(if (isSelected) palette.s3 else palette.s2)
+                                .background(if (isSelected) cs.primaryContainer else cs.surfaceContainer)
                                 .clickable { emoji = e },
                             contentAlignment = Alignment.Center
                         ) {
@@ -2074,23 +3019,21 @@ private fun GoalEditorDialog(
                     }
                 }
 
-                // Target Amount Field
                 OutlinedTextField(
                     value = targetStr,
                     onValueChange = { targetStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text(stringResource(R.string.goals_target_amount_fmt, currencySymbol), color = palette.t2) },
-                    placeholder = { Text(stringResource(R.string.goals_target_placeholder), color = palette.t2.copy(alpha = 0.6f)) },
+                    label = { Text(stringResource(R.string.goals_target_amount_fmt, currencySymbol), color = cs.onSurfaceVariant) },
+                    placeholder = { Text(stringResource(R.string.goals_target_placeholder), color = cs.onSurfaceVariant.copy(alpha = 0.6f)) },
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = palette.t1,
-                        unfocusedTextColor = palette.t1,
-                        focusedBorderColor = palette.brand,
-                        unfocusedBorderColor = palette.s3
+                        focusedTextColor = cs.onSurface,
+                        unfocusedTextColor = cs.onSurface,
+                        focusedBorderColor = cs.primary,
+                        unfocusedBorderColor = cs.outlineVariant
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Optional Deadline Date
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2100,14 +3043,16 @@ private fun GoalEditorDialog(
                         text = stringResource(R.string.goals_deadline_optional),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = palette.t2
+                        color = cs.onSurfaceVariant
                     )
                     if (deadlineDateMillis != null) {
                         Text(
                             text = stringResource(R.string.goals_remove_deadline),
                             fontSize = 12.sp,
-                            color = palette.brand,
-                            modifier = Modifier.clickable { deadlineDateMillis = null }
+                            color = cs.primary,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { deadlineDateMillis = null }
                         )
                     }
                 }
@@ -2115,12 +3060,14 @@ private fun GoalEditorDialog(
                 OutlinedButton(
                     onClick = { showDeadlinePicker = true },
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.CalendarMonth,
                         contentDescription = null,
-                        tint = palette.brand,
+                        tint = cs.primary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -2129,7 +3076,7 @@ private fun GoalEditorDialog(
                     } else {
                         stringResource(R.string.goals_select_deadline)
                     }
-                    Text(label, color = palette.t1)
+                    Text(label, color = cs.onSurface)
                 }
             }
         },
@@ -2143,23 +3090,25 @@ private fun GoalEditorDialog(
                 enabled = name.isNotBlank() && targetVal > 0.0,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.brand,
-                    disabledContainerColor = palette.s3
+                    containerColor = cs.primary,
+                    contentColor = cs.onPrimary,
+                    disabledContainerColor = cs.surfaceContainerHighest,
+                    disabledContentColor = cs.onSurfaceVariant
                 )
             ) {
-                Text(stringResource(R.string.action_save), fontWeight = FontWeight.Bold, color = palette.onBrand)
+                Text(stringResource(R.string.action_save), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel), color = palette.t2)
+                Text(stringResource(R.string.action_cancel), color = cs.onSurfaceVariant)
             }
         }
     )
 
     if (showDeadlinePicker) {
         val defaultMillis = deadlineDateMillis ?: Calendar.getInstance().apply { add(Calendar.MONTH, 6) }.timeInMillis
-        com.example.ui.components.CustomDatePickerSheet(
+        CustomDatePickerSheet(
             initialDateMillis = defaultMillis,
             palette = palette,
             title = stringResource(R.string.goals_deadline_picker_title),
