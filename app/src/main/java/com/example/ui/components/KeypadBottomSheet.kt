@@ -9,6 +9,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -73,6 +74,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
@@ -84,9 +86,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -161,9 +166,12 @@ fun AddTransactionBottomSheet(
     }
 
     val alcanciaHaptics = LocalAlcanciaHaptics.current
+    val animationsEnabled = rememberSystemAnimationsEnabled()
     val pickerPalette = keypadPickerPalette()
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var dateChipBounds by remember { mutableStateOf<Rect?>(null) }
+    var timeChipBounds by remember { mutableStateOf<Rect?>(null) }
 
     var mainTab by remember { mutableStateOf(initialMode) } // "EXPENSE", "INCOME", "SAVINGS"
     var savingSubtype by remember {
@@ -219,11 +227,16 @@ fun AddTransactionBottomSheet(
 
     val parsedAmount = amountString.toDoubleOrNull() ?: 0.0
 
-    val activeColor = when (mainTab) {
+    val rawActiveColor = when (mainTab) {
         "INCOME" -> incomeColor
         "SAVINGS" -> savingsColor
         else -> expenseColor
     }
+    val activeColor by animateColorAsState(
+        targetValue = rawActiveColor,
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 180),
+        label = "keypad_active_color"
+    )
 
     AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -253,12 +266,23 @@ fun AddTransactionBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(if (initialTransaction != null) R.string.keypad_edit_movement else R.string.keypad_new_movement),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(activeColor)
+                    )
+                    Text(
+                        text = stringResource(if (initialTransaction != null) R.string.keypad_edit_movement else R.string.keypad_new_movement),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 AlcanciaIconButton(
                     onClick = {
                         alcanciaHaptics.tick()
@@ -355,8 +379,8 @@ fun AddTransactionBottomSheet(
                         interactionSource = interactionSource,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
-                            .expressivePress(interactionSource, pressedScale = 0.90f)
+                            .height(48.dp)
+                            .expressivePress(interactionSource, pressedScale = 0.92f)
                     ) {
                         Icon(
                             imageVector = icon,
@@ -496,7 +520,6 @@ fun AddTransactionBottomSheet(
                 "SAVINGS" -> if (savingSubtype == "WITHDRAW") "+" else "-"
                 else -> "-"
             }
-            val animationsEnabled = rememberSystemAnimationsEnabled()
             AnimatedContent(
                 targetState = "$prefixSign$currencySymbol$amountString",
                 transitionSpec = {
@@ -552,6 +575,8 @@ fun AddTransactionBottomSheet(
                                 ElasticKeypadKey(
                                     keyLabel = key,
                                     numberFont = numberFont,
+                                    accentColor = activeColor,
+                                    animationsEnabled = animationsEnabled,
                                     onClick = {
                                         alcanciaHaptics.tick()
                                         when (key) {
@@ -712,7 +737,9 @@ fun AddTransactionBottomSheet(
                         Text(labelText, maxLines = 1, softWrap = false)
                     },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(otherDateChipInteraction, pressedScale = 0.90f)
+                    modifier = Modifier
+                        .onGloballyPositioned { dateChipBounds = it.boundsInRoot() }
+                        .expressivePress(otherDateChipInteraction, pressedScale = 0.90f)
                 )
 
                 // Chip: Hora (opcional) - formato 12h AM/PM
@@ -738,6 +765,7 @@ fun AddTransactionBottomSheet(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = stringResource(R.string.keypad_remove_time),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(14.dp)
                                     .iconGesture(removeTimeInteraction, IconGesture.Rotate90)
                                     .clickable(
@@ -762,7 +790,9 @@ fun AddTransactionBottomSheet(
                         )
                     },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(timeChipInteraction, pressedScale = 0.90f)
+                    modifier = Modifier
+                        .onGloballyPositioned { timeChipBounds = it.boundsInRoot() }
+                        .expressivePress(timeChipInteraction, pressedScale = 0.90f)
                 )
             }
 
@@ -869,8 +899,11 @@ fun AddTransactionBottomSheet(
                     .expressivePress(saveInteraction, pressedScale = 0.90f)
                     .testTag("save_transaction_button"),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = activeColor,
+                    contentColor = expressiveContrastTextColor(
+                        background = activeColor,
+                        preferred = MaterialTheme.colorScheme.onPrimary
+                    )
                 )
             ) {
                 val buttonLabel = when {
@@ -896,6 +929,7 @@ fun AddTransactionBottomSheet(
         CustomDatePickerSheet(
             initialDateMillis = selectedDateMillis,
             palette = pickerPalette,
+            originBounds = dateChipBounds,
             onDismiss = { showDatePicker = false },
             onConfirm = { year, month, dayOfMonth ->
                 val newCal = Calendar.getInstance().apply {
@@ -923,6 +957,7 @@ fun AddTransactionBottomSheet(
             initialHour24 = currentHour,
             initialMinute = currentMinute,
             palette = pickerPalette,
+            originBounds = timeChipBounds,
             onDismiss = { showTimePicker = false },
             onConfirm = { hourOfDay, minute ->
                 selectedTimeString = TimeFormatUtils.format24HourStorage(hourOfDay, minute)
@@ -1023,11 +1058,12 @@ private fun SavingsSubtypePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val cornerRadius by animateDpAsState(
-        targetValue = if (selected) 22.dp else 14.dp,
-        animationSpec = ExpressiveSpringDp,
+        targetValue = if (selected) 24.dp else 14.dp,
+        animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
         label = "savings_subtype_corner"
     )
     val containerColor by animateColorAsState(
@@ -1037,24 +1073,24 @@ private fun SavingsSubtypePill(
             isPressed -> MaterialTheme.colorScheme.surfaceContainerHighest
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 140),
         label = "savings_subtype_bg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 140),
         label = "savings_subtype_border"
     )
     val labelColor by animateColorAsState(
         targetValue = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 140),
         label = "savings_subtype_fg"
     )
 
     Box(
         modifier = modifier
-            .height(44.dp)
-            .expressivePress(interactionSource, pressedScale = 0.90f)
+            .height(48.dp)
+            .expressivePress(interactionSource, pressedScale = 0.92f)
             .clip(RoundedCornerShape(cornerRadius))
             .background(containerColor)
             .clickable(
@@ -1089,26 +1125,33 @@ private fun SavingsSubtypePill(
 private fun ElasticKeypadKey(
     keyLabel: String,
     numberFont: androidx.compose.ui.text.font.FontFamily,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isPressed) 12.dp else 24.dp,
+        animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
+        label = "keypad_key_corner"
+    )
     val keyBg by animateColorAsState(
         targetValue = if (isPressed) {
-            MaterialTheme.colorScheme.surfaceContainerHighest
+            accentColor.copy(alpha = 0.16f)
         } else {
             MaterialTheme.colorScheme.surface
         },
-        animationSpec = tween(durationMillis = 80),
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 90),
         label = "keypad_key_bg"
     )
 
     Box(
         modifier = modifier
-            .height(52.dp)
-            .expressivePress(interactionSource, pressedScale = 0.85f)
-            .clip(RoundedCornerShape(18.dp))
+            .height(54.dp)
+            .expressivePress(interactionSource, pressedScale = 0.88f)
+            .clip(RoundedCornerShape(cornerRadius))
             .background(keyBg)
             .clickable(
                 interactionSource = interactionSource,
@@ -1519,6 +1562,8 @@ fun RegisterShoppingExpenseSheet(
                 val shopPickerPalette = keypadPickerPalette()
                 var showShopDatePicker by remember { mutableStateOf(false) }
                 var showShopTimePicker by remember { mutableStateOf(false) }
+                var shopDateChipBounds by remember { mutableStateOf<Rect?>(null) }
+                var shopTimeChipBounds by remember { mutableStateOf<Rect?>(null) }
 
                 val shopOtherDateInteraction = remember { MutableInteractionSource() }
                 FilterChip(
@@ -1540,7 +1585,9 @@ fun RegisterShoppingExpenseSheet(
                         Text(labelText, maxLines = 1, softWrap = false)
                     },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(shopOtherDateInteraction, pressedScale = 0.90f)
+                    modifier = Modifier
+                        .onGloballyPositioned { shopDateChipBounds = it.boundsInRoot() }
+                        .expressivePress(shopOtherDateInteraction, pressedScale = 0.90f)
                 )
 
                 // Chip: Hora (opcional) - formato 12h AM/PM
@@ -1566,6 +1613,7 @@ fun RegisterShoppingExpenseSheet(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = stringResource(R.string.keypad_remove_time),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(14.dp)
                                     .iconGesture(removeShopTimeInteraction, IconGesture.Rotate90)
                                     .clickable(
@@ -1590,13 +1638,16 @@ fun RegisterShoppingExpenseSheet(
                         )
                     },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(shopTimeInteraction, pressedScale = 0.90f)
+                    modifier = Modifier
+                        .onGloballyPositioned { shopTimeChipBounds = it.boundsInRoot() }
+                        .expressivePress(shopTimeInteraction, pressedScale = 0.90f)
                 )
 
                 if (showShopDatePicker) {
                     CustomDatePickerSheet(
                         initialDateMillis = selectedDateMillis,
                         palette = shopPickerPalette,
+                        originBounds = shopDateChipBounds,
                         onDismiss = { showShopDatePicker = false },
                         onConfirm = { year, month, dayOfMonth ->
                             val newCal = Calendar.getInstance().apply {
@@ -1624,6 +1675,7 @@ fun RegisterShoppingExpenseSheet(
                         initialHour24 = currentHour,
                         initialMinute = currentMinute,
                         palette = shopPickerPalette,
+                        originBounds = shopTimeChipBounds,
                         onDismiss = { showShopTimePicker = false },
                         onConfirm = { hourOfDay, minute ->
                             selectedTimeString = TimeFormatUtils.format24HourStorage(hourOfDay, minute)
@@ -1644,6 +1696,10 @@ fun RegisterShoppingExpenseSheet(
             Spacer(modifier = Modifier.height(24.dp))
 
             val shopSaveInteraction = remember { MutableInteractionSource() }
+            val shopSaveContentColor = expressiveContrastTextColor(
+                background = expenseColor,
+                preferred = MaterialTheme.colorScheme.onPrimary
+            )
             Button(
                 onClick = {
                     if (amountToRegister > 0.0) {
@@ -1658,13 +1714,16 @@ fun RegisterShoppingExpenseSheet(
                     .height(54.dp)
                     .expressivePress(shopSaveInteraction, pressedScale = 0.90f),
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = expenseColor)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = expenseColor,
+                    contentColor = shopSaveContentColor
+                )
             ) {
                 Text(
                     text = stringResource(R.string.shopping_register_expense),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = shopSaveContentColor,
                     maxLines = 1,
                     softWrap = false
                 )

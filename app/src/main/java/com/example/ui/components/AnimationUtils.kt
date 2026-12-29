@@ -10,13 +10,25 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -25,10 +37,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -38,7 +56,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -563,3 +585,275 @@ fun RollingCounterText(
         }
     }
 }
+
+/**
+ * Shared asymmetric organic corner shapes used across Phase 1B secondary surfaces.
+ * Never includes a coin slot — that belongs exclusively to Inicio's balance cookie.
+ */
+object ExpressiveCornerShapes {
+    val AsymmetricPill: Shape = RoundedCornerShape(
+        topStartPercent = 50,
+        topEndPercent = 24,
+        bottomStartPercent = 24,
+        bottomEndPercent = 50
+    )
+    val AsymmetricBadge: Shape = RoundedCornerShape(
+        topStart = 20.dp,
+        topEnd = 10.dp,
+        bottomStart = 10.dp,
+        bottomEnd = 20.dp
+    )
+    val AsymmetricLargeEmblem: Shape = RoundedCornerShape(
+        topStart = 44.dp,
+        topEnd = 24.dp,
+        bottomStart = 24.dp,
+        bottomEnd = 44.dp
+    )
+    val AsymmetricKey: Shape = RoundedCornerShape(
+        topStart = 28.dp,
+        topEnd = 18.dp,
+        bottomStart = 18.dp,
+        bottomEnd = 28.dp
+    )
+    val AsymmetricKeyPressed: Shape = RoundedCornerShape(14.dp)
+}
+
+/**
+ * One-shot damped horizontal shake triggered whenever [triggerCount] increments (> 0).
+ * Completely bypassed when system animations are disabled.
+ */
+fun Modifier.expressiveShake(
+    triggerCount: Int,
+    amplitudeDp: Dp = 10.dp
+): Modifier = composed {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val density = LocalDensity.current
+    val offsetX = remember { Animatable(0f) }
+
+    LaunchedEffect(triggerCount, animationsEnabled) {
+        if (triggerCount <= 0 || !animationsEnabled) {
+            offsetX.snapTo(0f)
+            return@LaunchedEffect
+        }
+        val ampPx = with(density) { amplitudeDp.toPx() }
+        val targets = floatArrayOf(-ampPx, ampPx * 0.85f, -ampPx * 0.6f, ampPx * 0.35f, -ampPx * 0.15f, 0f)
+        for (t in targets) {
+            offsetX.animateTo(
+                targetValue = t,
+                animationSpec = tween(durationMillis = 48)
+            )
+        }
+    }
+
+    this.graphicsLayer {
+        translationX = offsetX.value
+    }
+}
+
+/**
+ * Full-screen Container Transform / origin-expanding dialog that expands smoothly from [originBounds]
+ * to [contentAlignment], dims the entire viewport, and reverses cleanly back to the origin on dismiss.
+ * Immediately snaps when system "Remove animations" is enabled.
+ */
+@Composable
+fun ExpressiveOriginDialog(
+    visible: Boolean,
+    originBounds: Rect?,
+    scrimColor: Color,
+    onDismissRequest: () -> Unit,
+    onDismissFinished: () -> Unit,
+    contentAlignment: Alignment = Alignment.Center,
+    contentPadding: Dp = 16.dp,
+    content: @Composable BoxScope.(progress: Float, requestClose: () -> Unit) -> Unit
+) {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val progress = remember { Animatable(if (animationsEnabled) 0f else 1f) }
+    var isClosing by remember { mutableStateOf(false) }
+    var destBounds by remember { mutableStateOf<Rect?>(null) }
+
+    fun requestClose() {
+        if (isClosing) return
+        isClosing = true
+    }
+
+    LaunchedEffect(visible, animationsEnabled) {
+        if (!visible) return@LaunchedEffect
+        isClosing = false
+        if (!animationsEnabled) {
+            progress.snapTo(1f)
+        } else {
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = 300f
+                )
+            )
+        }
+    }
+
+    LaunchedEffect(isClosing, animationsEnabled) {
+        if (!isClosing) return@LaunchedEffect
+        if (!animationsEnabled) {
+            progress.snapTo(0f)
+        } else {
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = 0.88f,
+                    stiffness = 440f
+                )
+            )
+        }
+        onDismissFinished()
+    }
+
+    if (!visible) return
+
+    Dialog(
+        onDismissRequest = {
+            onDismissRequest()
+            requestClose()
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val p = progress.value
+        val clampedP = p.coerceIn(0f, 1f)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(scrimColor.copy(alpha = scrimColor.alpha * clampedP))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    onDismissRequest()
+                    requestClose()
+                }
+                .padding(contentPadding),
+            contentAlignment = contentAlignment
+        ) {
+            // Un-transformed anchor captures exact resting destination coordinates in root space
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        val b = coords.boundsInRoot()
+                        if (b.width > 1f && b.height > 1f) {
+                            destBounds = b
+                        }
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val dest = destBounds
+                            val src = originBounds
+                            if (animationsEnabled && src != null && dest != null && dest.width > 1f && dest.height > 1f) {
+                                val inv = 1f - p
+                                translationX = (src.center.x - dest.center.x) * inv
+                                translationY = (src.center.y - dest.center.y) * inv
+                                val sx = (src.width / dest.width).coerceIn(0.20f, 1f)
+                                val sy = (src.height / dest.height).coerceIn(0.20f, 1f)
+                                scaleX = sx + (1f - sx) * p
+                                scaleY = sy + (1f - sy) * p
+                                transformOrigin = TransformOrigin.Center
+                                alpha = (0.20f + 0.80f * clampedP).coerceIn(0f, 1f)
+                            } else if (animationsEnabled) {
+                                val s = 0.88f + 0.12f * p
+                                scaleX = s
+                                scaleY = s
+                                translationY = (1f - p) * 44f
+                                alpha = clampedP
+                            }
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { /* consume clicks inside modal card */ }
+                ) {
+                    content(clampedP, ::requestClose)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Three organic shapes bouncing in sequence while thinking.
+ * Uses a coroutine step loop only while mounted and pauses immediately when [animationsEnabled] is false.
+ */
+@Composable
+fun ExpressiveThinkingDots(
+    color: Color,
+    animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
+    dotSize: Dp = 9.dp,
+    modifier: Modifier = Modifier
+) {
+    var activeIdx by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(animationsEnabled) {
+        if (!animationsEnabled) {
+            activeIdx = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(280L)
+            activeIdx = (activeIdx + 1) % 3
+        }
+    }
+
+    val shapes = remember {
+        listOf(
+            CircleShape,
+            RoundedCornerShape(3.dp),
+            ExpressiveCornerShapes.AsymmetricPill
+        )
+    }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        for (i in 0..2) {
+            val isActive = animationsEnabled && activeIdx == i
+            val offsetY by animateFloatAsState(
+                targetValue = if (isActive) -5f else 0f,
+                animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialBouncy,
+                label = "thinking_dot_y_$i"
+            )
+            val scale by animateFloatAsState(
+                targetValue = if (isActive) 1.22f else 0.90f,
+                animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialFast,
+                label = "thinking_dot_scale_$i"
+            )
+            val alpha by animateFloatAsState(
+                targetValue = if (!animationsEnabled || isActive) 0.95f else 0.42f,
+                animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.EffectsFast,
+                label = "thinking_dot_alpha_$i"
+            )
+            Box(
+                modifier = Modifier
+                    .size(dotSize)
+                    .graphicsLayer {
+                        translationY = offsetY
+                        scaleX = scale
+                        scaleY = scale
+                        this.alpha = alpha
+                    }
+                    .clip(shapes[i])
+                    .background(color)
+            )
+        }
+    }
+}
+

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -99,6 +100,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -130,9 +132,15 @@ import com.example.data.service.GeminiService
 import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.ExpressiveCornerShapes
+import com.example.ui.components.ExpressiveMotion
+import com.example.ui.components.ExpressiveThinkingDots
 import com.example.ui.components.IconGesture
 import com.example.ui.components.InteractiveEmptyShape
+import com.example.ui.components.expressiveContrastTextColor
+import com.example.ui.components.expressivePress
 import com.example.ui.components.iconGesture
+import com.example.ui.components.rememberSystemAnimationsEnabled
 import com.example.ui.model.ActionStatus
 import com.example.ui.model.ChatActionProposal
 import com.example.ui.model.ChatMessage
@@ -241,7 +249,8 @@ fun AssistantChatScreen(
     val revealedMessageIds = remember { mutableStateListOf<String>() }
     val enteredMessageIds = remember { mutableStateListOf<String>() }
     val screenOpenedAt = remember { System.currentTimeMillis() }
-    val animationsEnabled = settings.hapticLevel != "OFF"
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val isSpanish = LocalConfiguration.current.locales[0].language.startsWith("es", ignoreCase = true)
 
     val lastStreamingTextLen = messages.lastOrNull()?.text?.length ?: 0
     LaunchedEffect(messages.size, isTyping) {
@@ -263,8 +272,8 @@ fun AssistantChatScreen(
 
     // Continuous one-shot coroutine rotation/pulse ONLY while an AI turn is actively running (zero infiniteTransition)
     var activeSparkleStep by remember { mutableIntStateOf(0) }
-    LaunchedEffect(isTurnActive) {
-        if (isTurnActive) {
+    LaunchedEffect(isTurnActive, animationsEnabled) {
+        if (isTurnActive && animationsEnabled) {
             while (true) {
                 delay(280L)
                 activeSparkleStep = (activeSparkleStep + 1) % 4
@@ -274,13 +283,13 @@ fun AssistantChatScreen(
         }
     }
     val headerSparkleScale by animateFloatAsState(
-        targetValue = if (isTurnActive && activeSparkleStep % 2 == 1) 1.22f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (animationsEnabled && isTurnActive && activeSparkleStep % 2 == 1) 1.22f else 1f,
+        animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
         label = "ai_turn_sparkle_scale"
     )
     val headerSparkleRotation by animateFloatAsState(
-        targetValue = if (isTurnActive) activeSparkleStep * 18f else 0f,
-        animationSpec = tween(durationMillis = 260),
+        targetValue = if (animationsEnabled && isTurnActive) activeSparkleStep * 18f else 0f,
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 260),
         label = "ai_turn_sparkle_rot"
     )
 
@@ -403,12 +412,11 @@ fun AssistantChatScreen(
                 color = palette.s2,
                 border = BorderStroke(0.5.dp, palette.s3),
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .height(34.dp)
+                    .height(48.dp)
                     .testTag("model_toggle_chip")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -423,11 +431,11 @@ fun AssistantChatScreen(
                                 rotationZ = headerSparkleRotation
                             }
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = currentModelLabel,
+                        text = if (isSpanish) "Modelo: $currentModelLabel" else "Model: $currentModelLabel",
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         color = palette.accent,
                         maxLines = 1,
                         softWrap = false,
@@ -473,6 +481,7 @@ fun AssistantChatScreen(
                 EmptyChatGreeting(
                     palette = palette,
                     isVoiceListening = isVoiceListening,
+                    animationsEnabled = animationsEnabled,
                     onSuggestionClick = { suggestion ->
                         viewModel.sendChatMessage(suggestion)
                     }
@@ -550,7 +559,11 @@ fun AssistantChatScreen(
 
                     if (isTyping && messages.none { it.isStreaming }) {
                         item(key = "thinking_indicator") {
-                            PulsingThinkingIndicator(palette = palette)
+                            PulsingThinkingIndicator(
+                                palette = palette,
+                                animationsEnabled = animationsEnabled,
+                                isSpanish = isSpanish
+                            )
                         }
                     }
 
@@ -700,17 +713,17 @@ fun AssistantChatScreen(
 
             val voiceBorderWidth by animateDpAsState(
                 targetValue = if (isVoiceListening) 2.2.dp else 1.5.dp,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                animationSpec = if (!animationsEnabled) snap() else spring(stiffness = Spring.StiffnessMediumLow),
                 label = "voice_border_width"
             )
             val voiceGlowStart by animateColorAsState(
                 targetValue = if (isVoiceListening) palette.accent else InicioPalette.AiGradient.first(),
-                animationSpec = tween(220),
+                animationSpec = if (!animationsEnabled) snap() else tween(220),
                 label = "voice_glow_start"
             )
             val voiceGlowEnd by animateColorAsState(
                 targetValue = if (isVoiceListening) palette.ingreso else InicioPalette.AiGradient.last(),
-                animationSpec = tween(220),
+                animationSpec = if (!animationsEnabled) snap() else tween(220),
                 label = "voice_glow_end"
             )
             val voiceBarBrush = if (isVoiceListening) {
@@ -721,8 +734,8 @@ fun AssistantChatScreen(
 
             AnimatedVisibility(
                 visible = isVoiceListening,
-                enter = fadeIn(tween(180)),
-                exit = fadeOut(tween(180))
+                enter = if (!animationsEnabled) fadeIn(snap()) else fadeIn(tween(180)),
+                exit = if (!animationsEnabled) fadeOut(snap()) else fadeOut(tween(180))
             ) {
                 Row(
                     modifier = Modifier
@@ -746,7 +759,7 @@ fun AssistantChatScreen(
             }
 
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(32.dp),
                 color = palette.s1,
                 border = BorderStroke(
                     width = voiceBorderWidth,
@@ -994,19 +1007,22 @@ private data class AssistantSuggestionItem(
 private fun OrganicEmblemBadge(
     palette: InicioPalette.Colors,
     isVoiceListening: Boolean = false,
+    animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
     modifier: Modifier = Modifier
 ) {
-    val entranceScale = remember { Animatable(0.84f) }
-    val entranceRotation = remember { Animatable(-8f) }
+    val entranceScale = remember { Animatable(if (animationsEnabled) 0.84f else 1f) }
+    val entranceRotation = remember { Animatable(if (animationsEnabled) -8f else 0f) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(animationsEnabled) {
+        if (!animationsEnabled) {
+            entranceScale.snapTo(1f)
+            entranceRotation.snapTo(0f)
+            return@LaunchedEffect
+        }
         launch {
             entranceScale.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.65f,
-                    stiffness = Spring.StiffnessLow
-                )
+                animationSpec = ExpressiveMotion.SpatialBouncy
             )
         }
         launch {
@@ -1021,66 +1037,38 @@ private fun OrganicEmblemBadge(
     }
 
     val voiceScale by animateFloatAsState(
-        targetValue = if (isVoiceListening) 1.08f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        targetValue = if (animationsEnabled && isVoiceListening) 1.08f else 1f,
+        animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialBouncy,
         label = "emblem_voice_scale"
     )
     val voiceRotation by animateFloatAsState(
-        targetValue = if (isVoiceListening) 6f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        targetValue = if (animationsEnabled && isVoiceListening) 6f else 0f,
+        animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialDefault,
         label = "emblem_voice_rot"
     )
+    val emblemContentColor = expressiveContrastTextColor(
+        background = palette.brand,
+        preferred = palette.onBrand
+    )
 
+    // Plate 6 asymmetric emblem badge — NO coin slot
     Box(
         modifier = modifier
-            .size(96.dp)
+            .size(104.dp)
             .graphicsLayer {
                 scaleX = entranceScale.value * voiceScale
                 scaleY = entranceScale.value * voiceScale
                 rotationZ = entranceRotation.value + voiceRotation
-            },
+            }
+            .clip(ExpressiveCornerShapes.AsymmetricLargeEmblem)
+            .background(palette.brand),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val baseRadius = size.minDimension * 0.43f
-            val lobes = 8
-            val steps = 96
-
-            fun buildOrganicPath(radiusScale: Float, amplitude: Float, phase: Float): Path {
-                val path = Path()
-                for (i in 0..steps) {
-                    val angle = (2.0 * PI * i) / steps
-                    val r = baseRadius * radiusScale * (1f + amplitude * cos(lobes * angle + phase).toFloat())
-                    val x = center.x + r * cos(angle).toFloat()
-                    val y = center.y + r * sin(angle).toFloat()
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                path.close()
-                return path
-            }
-
-            drawPath(
-                path = buildOrganicPath(radiusScale = 1.07f, amplitude = 0.085f, phase = 0.45f),
-                color = palette.accent.copy(alpha = 0.14f)
-            )
-            drawPath(
-                path = buildOrganicPath(radiusScale = 0.94f, amplitude = 0.075f, phase = 0f),
-                color = palette.s2
-            )
-        }
-
         Icon(
             imageVector = Icons.Default.AutoAwesome,
             contentDescription = null,
-            tint = palette.accent,
-            modifier = Modifier.size(38.dp)
+            tint = emblemContentColor,
+            modifier = Modifier.size(44.dp)
         )
     }
 }
@@ -1094,15 +1082,6 @@ private fun SuggestionGridCard(
 ) {
     val alcanciaHaptics = LocalAlcanciaHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "suggestion_card_scale"
-    )
 
     Surface(
         onClick = {
@@ -1110,28 +1089,25 @@ private fun SuggestionGridCard(
             onClick()
         },
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = palette.s1,
         border = BorderStroke(1.dp, palette.s3),
         modifier = modifier
-            .heightIn(min = 92.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .heightIn(min = 96.dp)
+            .expressivePress(interactionSource, pressedScale = 0.95f)
             .testTag("suggestion_chip_${item.prompt.replace(" ", "_")}")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .size(36.dp)
+                    .clip(ExpressiveCornerShapes.AsymmetricBadge)
                     .background(item.tint.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -1145,7 +1121,7 @@ private fun SuggestionGridCard(
             Text(
                 text = item.label,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 color = palette.t1,
                 lineHeight = 17.sp,
                 maxLines = 2,
@@ -1159,6 +1135,7 @@ private fun SuggestionGridCard(
 private fun EmptyChatGreeting(
     palette: InicioPalette.Colors,
     isVoiceListening: Boolean = false,
+    animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
     onSuggestionClick: (String) -> Unit
 ) {
     val sugSummaryLabel = stringResource(R.string.chat_sug_summary_label)
@@ -1213,20 +1190,24 @@ private fun EmptyChatGreeting(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        OrganicEmblemBadge(palette = palette, isVoiceListening = isVoiceListening)
+        OrganicEmblemBadge(
+            palette = palette,
+            isVoiceListening = isVoiceListening,
+            animationsEnabled = animationsEnabled
+        )
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         Text(
             text = stringResource(R.string.chat_empty_greeting),
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.ExtraBold,
             color = palette.t1,
             textAlign = TextAlign.Center,
-            lineHeight = 27.sp
+            lineHeight = 32.sp
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(26.dp))
 
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1333,15 +1314,18 @@ private fun ChatMessageItem(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
+                val userBubbleFg = expressiveContrastTextColor(
+                    background = palette.brand,
+                    preferred = palette.onBrand
+                )
                 Surface(
                     shape = RoundedCornerShape(
-                        topStart = 20.dp,
-                        topEnd = 20.dp,
-                        bottomStart = 20.dp,
+                        topStart = 22.dp,
+                        topEnd = 22.dp,
+                        bottomStart = 22.dp,
                         bottomEnd = 6.dp
                     ),
-                    color = palette.s3,
-                    border = BorderStroke(0.5.dp, palette.accent.copy(alpha = 0.16f)),
+                    color = palette.brand,
                     modifier = Modifier
                         .widthIn(max = bubbleMaxWidth)
                         .pointerInput(message.text) {
@@ -1354,9 +1338,10 @@ private fun ChatMessageItem(
                     Text(
                         text = message.text,
                         fontSize = 15.sp,
-                        color = palette.t1,
+                        fontWeight = FontWeight.Medium,
+                        color = userBubbleFg,
                         lineHeight = 21.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
             }
@@ -1636,12 +1621,23 @@ private fun ActionProposalCard(
     onCancel: () -> Unit,
     onUndo: () -> Unit
 ) {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val isSpanish = LocalConfiguration.current.locales[0].language.startsWith("es", ignoreCase = true)
     val isDestructive = proposal.isDestructive
     val isPending = proposal.status == ActionStatus.PENDING
     val isExecuting = proposal.status == ActionStatus.EXECUTING
     val isConfirmed = proposal.status == ActionStatus.CONFIRMED
     val isCancelled = proposal.status == ActionStatus.CANCELLED
     val isUndone = proposal.status == ActionStatus.UNDONE
+
+    val expandProgress = remember(proposal.id) { Animatable(if (animationsEnabled) 0.88f else 1f) }
+    LaunchedEffect(proposal.id, animationsEnabled) {
+        if (!animationsEnabled) {
+            expandProgress.snapTo(1f)
+        } else {
+            expandProgress.animateTo(1f, animationSpec = ExpressiveMotion.SpatialBouncy)
+        }
+    }
 
     val tipoArg = proposal.arguments["tipo"]?.toString()?.uppercase()
     val isGoalTool = proposal.toolName in listOf(
@@ -1657,6 +1653,7 @@ private fun ActionProposalCard(
             when (tipoArg) {
                 "INCOME" -> Icons.Default.ArrowUpward to palette.ingreso
                 "SAVING_DEPOSIT" -> Icons.Default.Savings to palette.ahorro
+                "SAVING_WITHDRAW" -> Icons.Default.ArrowUpward to palette.ahorro
                 else -> Icons.Default.ArrowDownward to palette.gasto
             }
         }
@@ -1664,78 +1661,103 @@ private fun ActionProposalCard(
         isShoppingTool -> Icons.Default.ShoppingCart to palette.accent
         else -> Icons.Default.AutoAwesome to palette.accent
     }
+    val badgeFg = expressiveContrastTextColor(background = iconTint, preferred = palette.bg)
+    val confirmBg = if (isDestructive) palette.gasto else palette.brand
+    val confirmFg = expressiveContrastTextColor(background = confirmBg, preferred = palette.onBrand)
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(26.dp),
         color = palette.s1,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isPending && isDestructive) palette.gasto.copy(alpha = 0.42f) else palette.s3
+            color = if (isPending && isDestructive) palette.gasto.copy(alpha = 0.50f) else palette.s3
         ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
+            .graphicsLayer {
+                scaleX = expandProgress.value
+                scaleY = expandProgress.value
+                alpha = expandProgress.value.coerceIn(0f, 1f)
+                transformOrigin = TransformOrigin(0f, 0f)
+            }
             .testTag("action_proposal_card")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            if (isPending) {
+                Text(
+                    text = if (isSpanish) "Revisa antes de guardar:" else "Review before saving:",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isDestructive) palette.gasto else palette.t2,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
+            }
+
+            // Embedded summary card (Plate 6)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(palette.s2)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = iconTint.copy(alpha = 0.18f),
-                    modifier = Modifier.size(40.dp)
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(ExpressiveCornerShapes.AsymmetricBadge)
+                        .background(iconTint),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = iconVector,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = iconVector,
+                        contentDescription = null,
+                        tint = badgeFg,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
-                    if (proposal.toolName == "agregar_movimiento") {
-                        val tipoLabel = stringResource(
-                            when (tipoArg) {
-                                "INCOME" -> R.string.label_income
-                                "SAVING_DEPOSIT" -> R.string.label_saving
-                                else -> R.string.label_expense
-                            }
-                        )
-                        val monto = proposal.arguments["monto"]?.toString()?.toDoubleOrNull() ?: 0.0
-                        val formattedAmount = CurrencyUtils.formatAmount(monto, currencySymbol)
+                if (proposal.toolName == "agregar_movimiento") {
+                    val tipoLabel = stringResource(
+                        when (tipoArg) {
+                            "INCOME" -> R.string.label_income
+                            "SAVING_DEPOSIT", "SAVING_WITHDRAW" -> R.string.label_saving
+                            else -> R.string.label_expense
+                        }
+                    )
+                    val monto = proposal.arguments["monto"]?.toString()?.toDoubleOrNull() ?: 0.0
+                    val sign = if (tipoArg == "INCOME" || tipoArg == "SAVING_WITHDRAW") "+" else "-"
+                    val signedAmount = "$sign${CurrencyUtils.formatAmount(monto, currencySymbol)}"
+                    val rawNote = proposal.arguments["nota"]?.toString()
+                    val concepto = rawNote?.takeIf {
+                        it.isNotBlank() &&
+                            !it.equals("Sin nota", ignoreCase = true) &&
+                            !it.equals("No note", ignoreCase = true) &&
+                            !it.equals("null", ignoreCase = true)
+                    }
+                    val proposalContext = LocalContext.current
+                    val proposalLanguage = LocalConfiguration.current.locales[0].language
+                    val dateStr = formatProposalCardDate(
+                        proposal.arguments["fecha"]?.toString(),
+                        proposalContext,
+                        proposalLanguage
+                    )
+                    val line1 = concepto ?: tipoLabel
+                    val line2 = "$tipoLabel · $dateStr"
+
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.chat_proposal_type_fmt, tipoLabel, formattedAmount),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
+                            text = line1,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
                             color = palette.t1,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-
                         Spacer(modifier = Modifier.height(2.dp))
-
-                        val rawNote = proposal.arguments["nota"]?.toString()
-                        val concepto = rawNote?.takeIf {
-                            it.isNotBlank() &&
-                                !it.equals("Sin nota", ignoreCase = true) &&
-                                !it.equals("No note", ignoreCase = true) &&
-                                !it.equals("null", ignoreCase = true)
-                        }
-                        val proposalContext = LocalContext.current
-                        val proposalLanguage = LocalConfiguration.current.locales[0].language
-                        val dateStr = formatProposalCardDate(
-                            proposal.arguments["fecha"]?.toString(),
-                            proposalContext,
-                            proposalLanguage
-                        )
-                        val line2 = if (concepto != null) "$concepto · $dateStr" else dateStr
                         Text(
                             text = line2,
                             fontSize = 12.sp,
@@ -1743,7 +1765,21 @@ private fun ActionProposalCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    } else {
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = signedAmount,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = iconTint,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium.copy(
+                            fontFeatureSettings = "tnum"
+                        )
+                    )
+                } else {
+                    Column(modifier = Modifier.weight(1f)) {
                         val cleanSummary = proposal.summary
                             .replace(Regex("#[0-9]+"), "")
                             .replace("Sin nota", "")
@@ -1754,7 +1790,7 @@ private fun ActionProposalCard(
                         Text(
                             text = cleanSummary,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = palette.t1,
                             lineHeight = 19.sp
                         )
@@ -1772,20 +1808,22 @@ private fun ActionProposalCard(
             }
 
             if (isPending) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val cancelInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = onCancel,
+                        interactionSource = cancelInteraction,
                         shape = CircleShape,
                         color = palette.s2,
                         border = BorderStroke(0.5.dp, palette.s3),
                         modifier = Modifier
                             .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .height(40.dp)
+                            .height(48.dp)
+                            .expressivePress(cancelInteraction, pressedScale = 0.94f)
                             .testTag("proposal_cancel_button")
                     ) {
                         Row(
@@ -1803,21 +1841,23 @@ private fun ActionProposalCard(
                             Text(
                                 text = stringResource(R.string.chat_proposal_undo),
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = palette.t1,
                                 maxLines = 1
                             )
                         }
                     }
 
+                    val confirmInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = onConfirm,
+                        interactionSource = confirmInteraction,
                         shape = CircleShape,
-                        color = if (isDestructive) palette.gasto else palette.brand,
+                        color = confirmBg,
                         modifier = Modifier
                             .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .height(40.dp)
+                            .height(48.dp)
+                            .expressivePress(confirmInteraction, pressedScale = 0.94f)
                             .testTag("proposal_confirm_button")
                     ) {
                         Row(
@@ -1828,15 +1868,15 @@ private fun ActionProposalCard(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = palette.onBrand,
+                                tint = confirmFg,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(R.string.action_confirm),
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.onBrand,
+                                fontWeight = FontWeight.Bold,
+                                color = confirmFg,
                                 maxLines = 1
                             )
                         }
@@ -1875,37 +1915,39 @@ private fun ActionProposalCard(
                         Text(
                             text = stringResource(R.string.chat_proposal_registered),
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = palette.ingreso
                         )
                     }
 
                     if (proposal.canUndo) {
+                        val undoInteraction = remember { MutableInteractionSource() }
                         Surface(
                             onClick = onUndo,
+                            interactionSource = undoInteraction,
                             shape = CircleShape,
                             color = palette.s2,
                             border = BorderStroke(0.5.dp, palette.s3),
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .height(34.dp)
+                                .height(48.dp)
+                                .expressivePress(undoInteraction, pressedScale = 0.94f)
                                 .testTag("proposal_undo_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.Undo,
                                     contentDescription = null,
                                     tint = palette.t1,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = stringResource(R.string.chat_proposal_undo),
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = palette.t1,
                                     maxLines = 1
                                 )
@@ -2021,62 +2063,31 @@ private fun ModelOptionItem(
 
 @Composable
 private fun PulsingThinkingIndicator(
-    palette: InicioPalette.Colors
+    palette: InicioPalette.Colors,
+    animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
+    isSpanish: Boolean = LocalConfiguration.current.locales[0].language.startsWith("es", ignoreCase = true)
 ) {
-    // Coroutine pulse active ONLY while this composable is mounted (isTyping == true)
-    var activeDot by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(320L)
-            activeDot = (activeDot + 1) % 3
-        }
-    }
-
-    val dot1Alpha by animateFloatAsState(
-        targetValue = if (activeDot == 0) 0.95f else 0.28f,
-        animationSpec = tween(durationMillis = 240),
-        label = "d1"
-    )
-    val dot2Alpha by animateFloatAsState(
-        targetValue = if (activeDot == 1) 0.95f else 0.28f,
-        animationSpec = tween(durationMillis = 240),
-        label = "d2"
-    )
-    val dot3Alpha by animateFloatAsState(
-        targetValue = if (activeDot == 2) 0.95f else 0.28f,
-        animationSpec = tween(durationMillis = 240),
-        label = "d3"
-    )
-
     Surface(
-        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 22.dp),
         color = palette.s1,
         border = BorderStroke(1.dp, palette.s3),
         modifier = Modifier.testTag("assistant_thinking_indicator")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(palette.accent.copy(alpha = dot1Alpha))
+            ExpressiveThinkingDots(
+                color = palette.accent,
+                animationsEnabled = animationsEnabled,
+                dotSize = 9.dp
             )
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(palette.accent.copy(alpha = dot2Alpha))
-            )
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(palette.accent.copy(alpha = dot3Alpha))
+            Text(
+                text = if (isSpanish) "Pensando..." else "Thinking...",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.t2
             )
         }
     }
@@ -2185,39 +2196,40 @@ private fun ChatErrorBlock(
                 shape = CircleShape,
                 color = palette.s3,
                 modifier = Modifier
-                    .height(40.dp)
+                    .height(48.dp)
                     .testTag("error_new_chat_btn")
             ) {
                 Box(
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = stringResource(R.string.chat_new_chat_desc),
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         color = palette.t1
                     )
                 }
             }
 
+            val retryFg = expressiveContrastTextColor(background = palette.gasto, preferred = palette.bg)
             Surface(
                 onClick = onRetry,
                 shape = CircleShape,
                 color = palette.gasto,
                 modifier = Modifier
-                    .height(40.dp)
+                    .height(48.dp)
                     .testTag("error_retry_btn")
             ) {
                 Box(
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = stringResource(R.string.action_retry),
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.onBrand
+                        fontWeight = FontWeight.Bold,
+                        color = retryFg
                     )
                 }
             }

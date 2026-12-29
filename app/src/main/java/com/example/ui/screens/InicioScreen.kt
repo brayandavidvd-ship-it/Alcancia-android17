@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
@@ -96,6 +97,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -103,6 +105,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -122,7 +126,9 @@ import com.example.ui.components.AlcanciaIconButton
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.BalanceHeroSection
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.ExpressiveCornerShapes
 import com.example.ui.components.ExpressiveMotion
+import com.example.ui.components.ExpressiveOriginDialog
 import com.example.ui.components.GoalShapeProgress
 import com.example.ui.components.IconGesture
 import com.example.ui.components.InteractiveEmptyShape
@@ -367,6 +373,8 @@ fun InicioScreen(
 
     var transactionToDelete by remember { mutableStateOf<TransactionEntity?>(null) }
     var contextMenuTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var contextMenuOriginBounds by remember { mutableStateOf<Rect?>(null) }
+    var deleteDialogOriginBounds by remember { mutableStateOf<Rect?>(null) }
     var repeatedEditChoiceTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var repeatedDeleteChoiceTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var isBalanceHidden by rememberSaveable { mutableStateOf(false) }
@@ -1364,9 +1372,13 @@ fun InicioScreen(
                                                     modifier = Modifier
                                                         .weight(1.12f)
                                                         .fillMaxHeight(),
-                                                    onClick = { contextMenuTransaction = chunk[0] },
-                                                    onLongClick = {
+                                                    onClick = { bounds ->
+                                                        contextMenuOriginBounds = bounds
+                                                        contextMenuTransaction = chunk[0]
+                                                    },
+                                                    onLongClick = { bounds ->
                                                         alcanciaHaptics.longPress()
+                                                        contextMenuOriginBounds = bounds
                                                         contextMenuTransaction = chunk[0]
                                                     }
                                                 )
@@ -1390,9 +1402,13 @@ fun InicioScreen(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .weight(1f),
-                                                        onClick = { contextMenuTransaction = chunk[1] },
-                                                        onLongClick = {
+                                                        onClick = { bounds ->
+                                                            contextMenuOriginBounds = bounds
+                                                            contextMenuTransaction = chunk[1]
+                                                        },
+                                                        onLongClick = { bounds ->
                                                             alcanciaHaptics.longPress()
+                                                            contextMenuOriginBounds = bounds
                                                             contextMenuTransaction = chunk[1]
                                                         }
                                                     )
@@ -1410,9 +1426,13 @@ fun InicioScreen(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .weight(1f),
-                                                        onClick = { contextMenuTransaction = chunk[2] },
-                                                        onLongClick = {
+                                                        onClick = { bounds ->
+                                                            contextMenuOriginBounds = bounds
+                                                            contextMenuTransaction = chunk[2]
+                                                        },
+                                                        onLongClick = { bounds ->
                                                             alcanciaHaptics.longPress()
+                                                            contextMenuOriginBounds = bounds
                                                             contextMenuTransaction = chunk[2]
                                                         }
                                                     )
@@ -1441,9 +1461,13 @@ fun InicioScreen(
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .fillMaxHeight(),
-                                                    onClick = { contextMenuTransaction = chunk[0] },
-                                                    onLongClick = {
+                                                    onClick = { bounds ->
+                                                        contextMenuOriginBounds = bounds
+                                                        contextMenuTransaction = chunk[0]
+                                                    },
+                                                    onLongClick = { bounds ->
                                                         alcanciaHaptics.longPress()
+                                                        contextMenuOriginBounds = bounds
                                                         contextMenuTransaction = chunk[0]
                                                     }
                                                 )
@@ -1461,9 +1485,13 @@ fun InicioScreen(
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .fillMaxHeight(),
-                                                    onClick = { contextMenuTransaction = chunk[1] },
-                                                    onLongClick = {
+                                                    onClick = { bounds ->
+                                                        contextMenuOriginBounds = bounds
+                                                        contextMenuTransaction = chunk[1]
+                                                    },
+                                                    onLongClick = { bounds ->
                                                         alcanciaHaptics.longPress()
+                                                        contextMenuOriginBounds = bounds
                                                         contextMenuTransaction = chunk[1]
                                                     }
                                                 )
@@ -1479,9 +1507,13 @@ fun InicioScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .heightIn(min = 84.dp),
-                                                onClick = { contextMenuTransaction = chunk[0] },
-                                                onLongClick = {
+                                                onClick = { bounds ->
+                                                    contextMenuOriginBounds = bounds
+                                                    contextMenuTransaction = chunk[0]
+                                                },
+                                                onLongClick = { bounds ->
                                                     alcanciaHaptics.longPress()
+                                                    contextMenuOriginBounds = bounds
                                                     contextMenuTransaction = chunk[0]
                                                 }
                                             )
@@ -1531,9 +1563,13 @@ fun InicioScreen(
                                             fadeOutSpec = if (animationsEnabled) ExpressiveMotion.EffectsFast else null
                                         )
                                         .expressiveStaggeredEntrance(stepIndex = groupStartStep + index),
-                                    onClick = { contextMenuTransaction = tx },
-                                    onLongClick = {
+                                    onClick = { bounds ->
+                                        contextMenuOriginBounds = bounds
+                                        contextMenuTransaction = tx
+                                    },
+                                    onLongClick = { bounds ->
                                         alcanciaHaptics.longPress()
+                                        contextMenuOriginBounds = bounds
                                         contextMenuTransaction = tx
                                     }
                                 )
@@ -1545,67 +1581,187 @@ fun InicioScreen(
         }
     }
 
-    // Context Menu (Edit / Delete) on Long Press or Tap
+    // Context Menu (Edit / Delete) — Plate 1 Container Transform from transaction card
     if (contextMenuTransaction != null) {
         val tx = contextMenuTransaction!!
         val isIncome = tx.type == "INCOME"
         val isSavings = tx.type.startsWith("SAVING")
+        val isWithdraw = tx.type == "SAVING_WITHDRAW"
         val isRepeated = tx.repeatInterval != "NONE" || !tx.repeatGroupId.isNullOrBlank()
 
+        val typeColor = when {
+            isIncome -> palette.ingreso
+            isSavings && isWithdraw -> MaterialTheme.colorScheme.tertiary
+            isSavings -> palette.ahorro
+            else -> palette.gasto
+        }
+        val badgeContentColor = expressiveContrastTextColor(
+            background = typeColor,
+            preferred = palette.bg
+        )
+        val typeIcon = when {
+            isIncome -> Icons.Default.ArrowUpward
+            isSavings && isWithdraw -> Icons.AutoMirrored.Filled.ArrowBack
+            isSavings -> Icons.AutoMirrored.Filled.ArrowForward
+            else -> Icons.Default.ArrowDownward
+        }
         val neutralTitle = when {
             isIncome -> stringResource(R.string.inicio_type_income)
-            isSavings -> if (tx.type == "SAVING_WITHDRAW") stringResource(R.string.inicio_type_saving_withdraw) else stringResource(R.string.inicio_type_saving_deposit)
+            isSavings -> if (isWithdraw) stringResource(R.string.inicio_type_saving_withdraw) else stringResource(R.string.inicio_type_saving_deposit)
             else -> stringResource(R.string.inicio_type_expense)
         }
         val displayTitle = if (tx.note.isNotBlank()) tx.note else neutralTitle
+        val sign = if (isIncome || isWithdraw) "+" else "-"
+        val signedAmount = "$sign${CurrencyUtils.formatAmount(tx.amount, settings.currencySymbol)}"
 
-        AlertDialog(
-            onDismissRequest = { contextMenuTransaction = null },
-            title = {
-                Text(
-                    text = "$displayTitle • ${CurrencyUtils.formatAmount(tx.amount, settings.currencySymbol)}",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                val timeInfo = if (!tx.timeString.isNullOrBlank()) stringResource(R.string.inicio_ctx_time_fmt, tx.timeString) else ""
-                val repeatInfo = when (tx.repeatInterval) {
-                    "DAILY" -> stringResource(R.string.inicio_ctx_repeat_daily)
-                    "WEEKLY" -> stringResource(R.string.inicio_ctx_repeat_weekly)
-                    "MONTHLY" -> stringResource(R.string.inicio_ctx_repeat_monthly)
-                    "CUSTOM" -> stringResource(R.string.inicio_ctx_repeat_custom_fmt, tx.customRepeatDays)
-                    else -> ""
-                }
-                val details = listOfNotNull(
-                    tx.note.ifBlank { null },
-                    timeInfo.ifBlank { null },
-                    repeatInfo.ifBlank { null }
-                ).joinToString("\n")
+        val timeInfo = if (!tx.timeString.isNullOrBlank()) stringResource(R.string.inicio_ctx_time_fmt, tx.timeString) else ""
+        val repeatInfo = when (tx.repeatInterval) {
+            "DAILY" -> stringResource(R.string.inicio_ctx_repeat_daily)
+            "WEEKLY" -> stringResource(R.string.inicio_ctx_repeat_weekly)
+            "MONTHLY" -> stringResource(R.string.inicio_ctx_repeat_monthly)
+            "CUSTOM" -> stringResource(R.string.inicio_ctx_repeat_custom_fmt, tx.customRepeatDays)
+            else -> ""
+        }
+        val subtitleDetails = listOfNotNull(
+            neutralTitle,
+            timeInfo.ifBlank { null },
+            repeatInfo.ifBlank { null }
+        ).joinToString(" · ")
 
-                Text(
-                    text = details.ifBlank { stringResource(R.string.inicio_ctx_prompt) },
-                    style = MaterialTheme.typography.bodyMedium
-                )
+        var pendingContextAction by remember(tx.id) { mutableStateOf<(() -> Unit)?>(null) }
+        val animationsEnabled = rememberSystemAnimationsEnabled()
+
+        ExpressiveOriginDialog(
+            visible = true,
+            originBounds = contextMenuOriginBounds,
+            scrimColor = palette.bg.copy(alpha = 0.68f),
+            onDismissRequest = { pendingContextAction = null },
+            onDismissFinished = {
+                val action = pendingContextAction
+                pendingContextAction = null
+                contextMenuTransaction = null
+                action?.invoke()
             },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val editTxInteraction = remember { MutableInteractionSource() }
-                    TextButton(
-                        onClick = {
-                            val target = tx
-                            contextMenuTransaction = null
-                            if (isRepeated) {
-                                repeatedEditChoiceTransaction = target
-                            } else {
-                                editingTransaction = target
-                                isEditFutureMode = false
-                                preselectedType = target.type
-                                suggestedAmount = null
-                                suggestedNote = null
-                                showAddSheet = true
+            contentAlignment = Alignment.BottomCenter,
+            contentPadding = 16.dp
+        ) { progress, requestClose ->
+            val borderAlpha = (0.14f + (1f - progress) * 0.28f).coerceIn(0.10f, 0.45f)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                shape = RoundedCornerShape(32.dp),
+                color = palette.s1,
+                border = BorderStroke(1.dp, typeColor.copy(alpha = borderAlpha)),
+                shadowElevation = 14.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Transaction preview row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(palette.s2)
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(ExpressiveCornerShapes.AsymmetricBadge)
+                                    .background(typeColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = typeIcon,
+                                    contentDescription = null,
+                                    tint = badgeContentColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayTitle,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.t1,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = subtitleDetails,
+                                    fontSize = 12.sp,
+                                    color = palette.t2,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = signedAmount,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = typeColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFeatureSettings = "tnum"
+                            )
+                        )
+                    }
+
+                    // Staggered Edit action pill
+                    val editProgress = if (!animationsEnabled) 1f else ((progress - 0.18f) / 0.62f).coerceIn(0f, 1f)
+                    val editTxInteraction = remember { MutableInteractionSource() }
+                    val editContentColor = expressiveContrastTextColor(
+                        background = palette.brand,
+                        preferred = palette.onBrand
+                    )
+                    Button(
+                        onClick = {
+                            alcanciaHaptics.press()
+                            val target = tx
+                            pendingContextAction = {
+                                if (isRepeated) {
+                                    repeatedEditChoiceTransaction = target
+                                } else {
+                                    editingTransaction = target
+                                    isEditFutureMode = false
+                                    preselectedType = target.type
+                                    suggestedAmount = null
+                                    suggestedNote = null
+                                    showAddSheet = true
+                                }
+                            }
+                            requestClose()
                         },
-                        interactionSource = editTxInteraction
+                        interactionSource = editTxInteraction,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.brand,
+                            contentColor = editContentColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .graphicsLayer {
+                                alpha = editProgress
+                                translationY = (1f - editProgress) * 18f
+                            }
+                            .expressivePress(editTxInteraction, pressedScale = 0.95f)
+                            .testTag("ctx_edit_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
@@ -1614,43 +1770,97 @@ fun InicioScreen(
                                 .size(18.dp)
                                 .iconGesture(editTxInteraction, IconGesture.Tilt)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_edit))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_edit),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
                     }
 
+                    // Staggered Delete action pill (captures bounds so Plate 5 expands directly from it)
+                    val deleteProgress = if (!animationsEnabled) 1f else ((progress - 0.28f) / 0.62f).coerceIn(0f, 1f)
                     val deleteTxInteraction = remember { MutableInteractionSource() }
+                    val deleteContentColor = expressiveContrastTextColor(
+                        background = palette.gasto,
+                        preferred = palette.bg
+                    )
                     Button(
                         onClick = {
+                            alcanciaHaptics.press()
                             val target = tx
-                            contextMenuTransaction = null
-                            if (isRepeated) {
-                                repeatedDeleteChoiceTransaction = target
-                            } else {
-                                transactionToDelete = target
+                            pendingContextAction = {
+                                if (isRepeated) {
+                                    repeatedDeleteChoiceTransaction = target
+                                } else {
+                                    transactionToDelete = target
+                                }
                             }
+                            requestClose()
                         },
                         interactionSource = deleteTxInteraction,
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.gasto,
+                            contentColor = deleteContentColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .onGloballyPositioned { coords ->
+                                deleteDialogOriginBounds = coords.boundsInRoot()
+                            }
+                            .graphicsLayer {
+                                alpha = deleteProgress
+                                translationY = (1f - deleteProgress) * 22f
+                            }
+                            .expressivePress(deleteTxInteraction, pressedScale = 0.95f)
+                            .testTag("ctx_delete_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = null,
-                            tint = palette.onBrand,
+                            tint = deleteContentColor,
                             modifier = Modifier
                                 .size(18.dp)
                                 .iconGesture(deleteTxInteraction, IconGesture.Shake)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_delete), color = palette.onBrand)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_delete),
+                            color = deleteContentColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
+
+                    // Cancel button
+                    val cancelProgress = if (!animationsEnabled) 1f else ((progress - 0.36f) / 0.64f).coerceIn(0f, 1f)
+                    TextButton(
+                        onClick = {
+                            alcanciaHaptics.tick()
+                            pendingContextAction = null
+                            requestClose()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .graphicsLayer {
+                                alpha = cancelProgress
+                                translationY = (1f - cancelProgress) * 14f
+                            }
+                            .testTag("ctx_cancel_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            color = palette.t1,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
                     }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { contextMenuTransaction = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
             }
-        )
+        }
     }
 
     // Diálogo de edición para movimientos repetidos
@@ -1700,77 +1910,350 @@ fun InicioScreen(
         )
     }
 
-    // Diálogo de borrado para movimientos repetidos
+    // Diálogo de borrado para movimientos repetidos (Plate 5 Expressive styling)
     if (repeatedDeleteChoiceTransaction != null) {
         val target = repeatedDeleteChoiceTransaction!!
-        AlertDialog(
-            onDismissRequest = { repeatedDeleteChoiceTransaction = null },
-            title = { Text(stringResource(R.string.inicio_repeat_delete_title)) },
-            text = {
-                Text(stringResource(R.string.inicio_repeat_delete_body))
+        val deleteContentColor = expressiveContrastTextColor(
+            background = palette.gasto,
+            preferred = palette.bg
+        )
+        var pendingRepeatDeleteAction by remember(target.id) { mutableStateOf<(() -> Unit)?>(null) }
+
+        ExpressiveOriginDialog(
+            visible = true,
+            originBounds = deleteDialogOriginBounds,
+            scrimColor = palette.bg.copy(alpha = 0.70f),
+            onDismissRequest = { pendingRepeatDeleteAction = null },
+            onDismissFinished = {
+                val action = pendingRepeatDeleteAction
+                pendingRepeatDeleteAction = null
+                repeatedDeleteChoiceTransaction = null
+                action?.invoke()
             },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = {
-                            viewModel.deleteTransaction(target)
-                            repeatedDeleteChoiceTransaction = null
-                        }
+            contentAlignment = Alignment.Center,
+            contentPadding = 20.dp
+        ) { _, requestClose ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(32.dp),
+                color = palette.s1,
+                border = BorderStroke(1.5.dp, palette.gasto.copy(alpha = 0.72f)),
+                shadowElevation = 14.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(ExpressiveCornerShapes.AsymmetricBadge)
+                            .background(palette.gasto),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(stringResource(R.string.inicio_repeat_only_this))
+                        Text(
+                            text = "!",
+                            color = deleteContentColor,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.inicio_repeat_delete_title),
+                        fontSize = 24.sp,
+                        lineHeight = 29.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = palette.t1
+                    )
+                    Text(
+                        text = stringResource(R.string.inicio_repeat_delete_body),
+                        fontSize = 14.sp,
+                        color = palette.t2
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = {
+                            alcanciaHaptics.confirm()
+                            pendingRepeatDeleteAction = { viewModel.deleteTransactionAndFuture(target) }
+                            requestClose()
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.gasto,
+                            contentColor = deleteContentColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.inicio_repeat_this_and_future),
+                            color = deleteContentColor,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                     Button(
                         onClick = {
-                            viewModel.deleteTransactionAndFuture(target)
-                            repeatedDeleteChoiceTransaction = null
+                            alcanciaHaptics.confirm()
+                            pendingRepeatDeleteAction = { viewModel.deleteTransaction(target) }
+                            requestClose()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.gasto)
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.s2,
+                            contentColor = palette.t1
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
                     ) {
-                        Text(stringResource(R.string.inicio_repeat_this_and_future), color = palette.onBrand)
+                        Text(
+                            text = stringResource(R.string.inicio_repeat_only_this),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            alcanciaHaptics.tick()
+                            pendingRepeatDeleteAction = null
+                            requestClose()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            color = palette.t1,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { repeatedDeleteChoiceTransaction = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
             }
-        )
+        }
     }
 
-    // Diálogo de confirmación para borrado simple
+    // Diálogo de confirmación para borrado simple — Plate 5 expanding from Borrar button
     if (transactionToDelete != null) {
         val tx = transactionToDelete!!
-        AlertDialog(
-            onDismissRequest = { transactionToDelete = null },
-            title = { Text(stringResource(R.string.inicio_delete_tx_title)) },
-            text = {
-                val amountStr = CurrencyUtils.formatAmount(tx.amount, settings.currencySymbol)
-                val descStr = if (tx.note.isNotBlank()) tx.note else (
-                    if (tx.type == "INCOME") stringResource(R.string.inicio_type_income)
-                    else if (tx.type.startsWith("SAVING")) stringResource(R.string.inicio_type_saving)
-                    else stringResource(R.string.inicio_type_expense)
-                )
-                Text(stringResource(R.string.inicio_delete_tx_body_fmt, descStr, amountStr))
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteTransaction(tx)
-                        transactionToDelete = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.gasto),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(stringResource(R.string.action_delete), color = palette.onBrand, fontWeight = FontWeight.Bold)
+        val isIncome = tx.type == "INCOME"
+        val isSavings = tx.type.startsWith("SAVING")
+        val isWithdraw = tx.type == "SAVING_WITHDRAW"
+        val typeColor = when {
+            isIncome -> palette.ingreso
+            isSavings && isWithdraw -> MaterialTheme.colorScheme.tertiary
+            isSavings -> palette.ahorro
+            else -> palette.gasto
+        }
+        val badgeContentColor = expressiveContrastTextColor(
+            background = typeColor,
+            preferred = palette.bg
+        )
+        val deleteContentColor = expressiveContrastTextColor(
+            background = palette.gasto,
+            preferred = palette.bg
+        )
+        val typeIcon = when {
+            isIncome -> Icons.Default.ArrowUpward
+            isSavings && isWithdraw -> Icons.AutoMirrored.Filled.ArrowBack
+            isSavings -> Icons.AutoMirrored.Filled.ArrowForward
+            else -> Icons.Default.ArrowDownward
+        }
+        val typeLabel = when {
+            isIncome -> stringResource(R.string.inicio_type_income)
+            isSavings -> if (isWithdraw) stringResource(R.string.inicio_type_saving_withdraw) else stringResource(R.string.inicio_type_saving_deposit)
+            else -> stringResource(R.string.inicio_type_expense)
+        }
+        val descStr = if (tx.note.isNotBlank()) tx.note else typeLabel
+        val sign = if (isIncome || isWithdraw) "+" else "-"
+        val signedAmount = "$sign${CurrencyUtils.formatAmount(tx.amount, settings.currencySymbol)}"
+
+        var pendingDeleteConfirm by remember(tx.id) { mutableStateOf(false) }
+
+        ExpressiveOriginDialog(
+            visible = true,
+            originBounds = deleteDialogOriginBounds,
+            scrimColor = palette.bg.copy(alpha = 0.72f),
+            onDismissRequest = { pendingDeleteConfirm = false },
+            onDismissFinished = {
+                val shouldDelete = pendingDeleteConfirm
+                pendingDeleteConfirm = false
+                transactionToDelete = null
+                if (shouldDelete) {
+                    viewModel.deleteTransaction(tx)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { transactionToDelete = null }) {
-                    Text(stringResource(R.string.action_cancel))
+            contentAlignment = Alignment.Center,
+            contentPadding = 20.dp
+        ) { _, requestClose ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(32.dp),
+                color = palette.s1,
+                border = BorderStroke(1.5.dp, palette.gasto.copy(alpha = 0.72f)),
+                shadowElevation = 14.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(ExpressiveCornerShapes.AsymmetricBadge)
+                            .background(palette.gasto),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "!",
+                            color = deleteContentColor,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.inicio_delete_tx_title),
+                        fontSize = 26.sp,
+                        lineHeight = 31.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = palette.t1
+                    )
+
+                    Text(
+                        text = stringResource(R.string.chat_proposal_irreversible),
+                        fontSize = 14.sp,
+                        color = palette.t2
+                    )
+
+                    // Embedded summary card
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(palette.s2)
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(ExpressiveCornerShapes.AsymmetricBadge)
+                                    .background(typeColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = typeIcon,
+                                    contentDescription = null,
+                                    tint = badgeContentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = descStr,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.t1,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = typeLabel,
+                                    fontSize = 12.sp,
+                                    color = palette.t2,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = signedAmount,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = typeColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFeatureSettings = "tnum"
+                            )
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    val confirmInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = {
+                            alcanciaHaptics.confirm()
+                            pendingDeleteConfirm = true
+                            requestClose()
+                        },
+                        interactionSource = confirmInteraction,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.gasto,
+                            contentColor = deleteContentColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .expressivePress(confirmInteraction, pressedScale = 0.95f)
+                            .testTag("confirm_delete_tx_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = null,
+                            tint = deleteContentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_delete),
+                            color = deleteContentColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
+
+                    TextButton(
+                        onClick = {
+                            alcanciaHaptics.tick()
+                            pendingDeleteConfirm = false
+                            requestClose()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("cancel_delete_tx_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            color = palette.t1,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                    }
                 }
             }
-        )
+        }
     }
 
     // Selector rápido de Mes y Año con resumen precalculado
@@ -1868,8 +2351,8 @@ private fun InicioListTransactionRow(
     palette: InicioPalette.Colors,
     shape: Shape,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onClick: (Rect?) -> Unit,
+    onLongClick: (Rect?) -> Unit
 ) {
     val isIncome = transaction.type == "INCOME"
     val isSaving = transaction.type.startsWith("SAVING")
@@ -1915,18 +2398,22 @@ private fun InicioListTransactionRow(
     }
 
     val rowInteraction = remember { MutableInteractionSource() }
+    var rowBounds by remember { mutableStateOf<Rect?>(null) }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .expressivePress(rowInteraction, pressedScale = 0.965f)
+            .onGloballyPositioned { coords ->
+                rowBounds = coords.boundsInRoot()
+            }
+            .expressivePress(rowInteraction, pressedScale = 0.97f)
             .clip(shape)
             .background(palette.s1)
             .combinedClickable(
                 interactionSource = rowInteraction,
                 indication = androidx.compose.foundation.LocalIndication.current,
                 hapticFeedbackEnabled = false,
-                onClick = onClick,
-                onLongClick = onLongClick
+                onClick = { onClick(rowBounds) },
+                onLongClick = { onLongClick(rowBounds) }
             )
             .padding(horizontal = 14.dp, vertical = 14.dp)
             .testTag("tx_item_${transaction.id}")
@@ -2005,8 +2492,8 @@ private fun InicioGridTransactionTile(
     isHeroTile: Boolean = false,
     shape: Shape = RoundedCornerShape(24.dp),
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onClick: (Rect?) -> Unit,
+    onLongClick: (Rect?) -> Unit
 ) {
     val isIncome = transaction.type == "INCOME"
     val isSaving = transaction.type.startsWith("SAVING")
@@ -2048,17 +2535,21 @@ private fun InicioGridTransactionTile(
     val title = if (rawNote.isNotBlank()) rawNote else defaultTitle
 
     val tileInteraction = remember { MutableInteractionSource() }
+    var tileBounds by remember { mutableStateOf<Rect?>(null) }
     Box(
         modifier = modifier
-            .expressivePress(tileInteraction, pressedScale = 0.95f)
+            .onGloballyPositioned { coords ->
+                tileBounds = coords.boundsInRoot()
+            }
+            .expressivePress(tileInteraction, pressedScale = 0.97f)
             .clip(shape)
             .background(tileSurface)
             .combinedClickable(
                 interactionSource = tileInteraction,
                 indication = androidx.compose.foundation.LocalIndication.current,
                 hapticFeedbackEnabled = false,
-                onClick = onClick,
-                onLongClick = onLongClick
+                onClick = { onClick(tileBounds) },
+                onLongClick = { onLongClick(tileBounds) }
             )
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("grid_tx_${transaction.id}"),
