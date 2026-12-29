@@ -175,6 +175,7 @@ object CloudAiService {
         currencySymbol: String,
         history: List<GeminiMessage>,
         customBaseUrl: String = AppPreferences.DEFAULT_OPENAI_BASE_URL,
+        extraContextInstruction: String? = null,
         onTextChunk: suspend (String) -> Unit
     ): GeminiTurnResult = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
@@ -193,7 +194,7 @@ object CloudAiService {
         val messagesArray = JSONArray().apply {
             put(JSONObject().apply {
                 put("role", "system")
-                put("content", GeminiService.buildStrictSystemInstructionText(currencySymbol))
+                put("content", GeminiService.buildStrictSystemInstructionText(currencySymbol, extraContextInstruction))
             })
             for (msg in history) {
                 val role = if (msg.role == "model") "assistant" else "user"

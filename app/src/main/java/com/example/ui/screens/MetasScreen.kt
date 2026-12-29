@@ -65,6 +65,7 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -106,6 +107,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
@@ -156,14 +158,16 @@ import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.GoalWithProgress
 import com.example.util.LocalAlcanciaHaptics
 import com.example.util.LocaleDateHelper
+import androidx.compose.ui.zIndex
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
-private const val AMOUNT_EPSILON = 0.005
+private const val AMOUNT_EPSILON = AlcanciaViewModel.GOAL_AMOUNT_EPSILON
 
 private fun formatChipNumeric(value: Double): String {
     val safe = value.coerceAtLeast(0.0)
@@ -235,7 +239,7 @@ fun MetasScreen(
         }
     }
 
-    var selectedGoalId by remember { mutableStateOf<Long?>(null) }
+    val selectedGoalId by viewModel.selectedMetasGoalId.collectAsStateWithLifecycle()
     var originBounds by remember { mutableStateOf<Rect?>(null) }
     var containerRootBounds by remember { mutableStateOf<Rect?>(null) }
 
@@ -258,36 +262,45 @@ fun MetasScreen(
     }
 
     // Track last seen goal id while closing so container-transform exit animates smoothly with zero ghost frame
-    var renderedDetailGoalId by remember { mutableStateOf<Long?>(null) }
-    val detailExpandProgress = remember { Animatable(0f) }
-    val detailExitAlpha = remember { Animatable(0f) }
+    var renderedDetailGoalId by remember { mutableStateOf(selectedGoalId) }
+    val detailExpandProgress = remember { Animatable(if (selectedGoalId != null) 1f else 0f) }
+    val detailExitAlpha = remember { Animatable(if (selectedGoalId != null) 1f else 0f) }
 
     LaunchedEffect(selectedGoalId, animationsEnabled) {
         if (selectedGoalId != null) {
+            val isRestoring = (renderedDetailGoalId == selectedGoalId && originBounds == null)
             renderedDetailGoalId = selectedGoalId
-            if (!animationsEnabled) {
+            if (!animationsEnabled || isRestoring) {
                 detailExpandProgress.snapTo(1f)
                 detailExitAlpha.snapTo(1f)
             } else {
                 detailExpandProgress.snapTo(0f)
                 detailExitAlpha.snapTo(0f)
-                // Fast clean opacity settle (no bounce) + bouncy spatial container expand
-                detailExitAlpha.animateTo(1f, tween(durationMillis = 120))
-                detailExpandProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 340f)
-                )
+                // Fast clean opacity settle (no bounce) in parallel with bouncy spatial container expand
+                launch {
+                    detailExitAlpha.animateTo(1f, tween(durationMillis = 120))
+                }
+                launch {
+                    detailExpandProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 340f)
+                    )
+                }
             }
         } else if (renderedDetailGoalId != null) {
             if (!animationsEnabled) {
                 detailExpandProgress.snapTo(0f)
                 detailExitAlpha.snapTo(0f)
                 renderedDetailGoalId = null
+                originBounds = null
             } else {
-                // Fast fade-out coordinated with contraction so zero residual texture lingers
-                detailExitAlpha.animateTo(0f, tween(durationMillis = 120))
+                // Fast fade-out coordinated in parallel with contraction so zero residual texture lingers
+                launch {
+                    detailExitAlpha.animateTo(0f, tween(durationMillis = 120))
+                }
                 detailExpandProgress.animateTo(0f, tween(durationMillis = 140))
                 renderedDetailGoalId = null
+                originBounds = null
             }
         }
     }
@@ -295,7 +308,7 @@ fun MetasScreen(
     LaunchedEffect(viewModel) {
         viewModel.tabResetEvent.collect { tab ->
             if (tab == AppTab.METAS && selectedGoalId != null) {
-                selectedGoalId = null
+                viewModel.selectMetasGoal(null)
             }
         }
     }
@@ -303,7 +316,7 @@ fun MetasScreen(
     val openGoalDetail: (Long, Rect?) -> Unit = { goalId, cardRect ->
         alcanciaHaptics.tick()
         originBounds = cardRect
-        selectedGoalId = goalId
+        viewModel.selectMetasGoal(goalId)
     }
 
     val otherGoals = remember(goalsWithProgress, pinnedGoal) {
@@ -410,7 +423,7 @@ fun MetasScreen(
                 // Hero / Pinned Goal Card
                 if (pinnedGoal != null) {
                     item(key = "hero_pinned_goal") {
-                        var cardRect by remember { mutableStateOf<Rect?>(null) }
+                        var cardRect by remember(pinnedGoal.goal.id) { mutableStateOf<Rect?>(null) }
                         HeroGoalCard(
                             goalWithProgress = pinnedGoal,
                             isExplicitlyPinned = (pinnedGoalId == pinnedGoal.goal.id),
@@ -491,27 +504,27 @@ fun MetasScreen(
 
                     if (isGridView) {
                         val pairs = otherGoals.chunked(2)
-                        items(pairs, key = { "grid_${it.first().goal.id}" }) { rowItems ->
+                        items(
+                            items = pairs,
+                            key = { "grid_${it.joinToString("_") { g -> g.goal.id.toString() }}" }
+                        ) { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 for (item in rowItems) {
-                                    var cardRect by remember { mutableStateOf<Rect?>(null) }
-                                    Box(
+                                    var cardRect by remember(item.goal.id) { mutableStateOf<Rect?>(null) }
+                                    OtherGoalGridCard(
+                                        goalWithProgress = item,
+                                        currencySymbol = settings.currencySymbol,
+                                        incomeColor = incomeGreen,
+                                        animationsEnabled = animationsEnabled,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .onGloballyPositioned { cardRect = it.boundsInRoot() }
-                                    ) {
-                                        OtherGoalGridCard(
-                                            goalWithProgress = item,
-                                            currencySymbol = settings.currencySymbol,
-                                            incomeColor = incomeGreen,
-                                            animationsEnabled = animationsEnabled,
-                                            onClick = { openGoalDetail(item.goal.id, cardRect) },
-                                            onPinClick = { togglePin(item.goal.id) }
-                                        )
-                                    }
+                                            .onGloballyPositioned { cardRect = it.boundsInRoot() },
+                                        onClick = { openGoalDetail(item.goal.id, cardRect) },
+                                        onPinClick = { togglePin(item.goal.id) }
+                                    )
                                 }
                                 if (rowItems.size == 1) {
                                     Spacer(modifier = Modifier.weight(1f))
@@ -520,7 +533,7 @@ fun MetasScreen(
                         }
                     } else {
                         items(otherGoals, key = { "list_${it.goal.id}" }) { item ->
-                            var cardRect by remember { mutableStateOf<Rect?>(null) }
+                            var cardRect by remember(item.goal.id) { mutableStateOf<Rect?>(null) }
                             OtherGoalListCard(
                                 goalWithProgress = item,
                                 currencySymbol = settings.currencySymbol,
@@ -602,14 +615,13 @@ fun MetasScreen(
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         for (item in completedGoals) {
-                                            var rowRect by remember { mutableStateOf<Rect?>(null) }
+                                            var rowRect by remember(item.goal.id) { mutableStateOf<Rect?>(null) }
                                             Surface(
+                                                onClick = { openGoalDetail(item.goal.id, rowRect) },
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .defaultMinSize(minHeight = 48.dp)
-                                                    .onGloballyPositioned { rowRect = it.boundsInRoot() }
-                                                    .clip(RoundedCornerShape(16.dp))
-                                                    .clickable { openGoalDetail(item.goal.id, rowRect) },
+                                                    .onGloballyPositioned { rowRect = it.boundsInRoot() },
                                                 shape = RoundedCornerShape(16.dp),
                                                 color = cs.surfaceContainer
                                             ) {
@@ -740,6 +752,7 @@ fun MetasScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .zIndex(2f)
                     .graphicsLayer {
                         val p = detailExpandProgress.value.coerceIn(0f, 1.08f)
                         val clampedAlpha = detailExitAlpha.value.coerceIn(0f, 1f)
@@ -772,7 +785,7 @@ fun MetasScreen(
                     expenseColor = expenseColor,
                     animationsEnabled = animationsEnabled,
                     viewModel = viewModel,
-                    onBack = { selectedGoalId = null },
+                    onBack = { viewModel.selectMetasGoal(null) },
                     onTogglePin = { togglePin(detailGoalProgress.goal.id) },
                     onEditGoal = { goalToEdit = detailGoalProgress.goal },
                     onDeleteGoal = { goalToDelete = detailGoalProgress.goal },
@@ -785,7 +798,7 @@ fun MetasScreen(
                 )
             }
         } else if (selectedGoalId != null && detailGoalProgress == null) {
-            LaunchedEffect(Unit) { selectedGoalId = null }
+            LaunchedEffect(Unit) { viewModel.selectMetasGoal(null) }
         }
 
         // Celebration overlay sits strictly above list and detail
@@ -907,7 +920,7 @@ fun MetasScreen(
                         alcanciaHaptics.confirm()
                         viewModel.deleteGoal(deleteTarget)
                         if (selectedGoalId == deleteTarget.id) {
-                            selectedGoalId = null
+                            viewModel.selectMetasGoal(null)
                         }
                         goalToDelete = null
                     },
@@ -1049,7 +1062,8 @@ private fun FourSegmentWavyProgress(
         lastBucket = currentBucket
     }
 
-    val wavePhase = if (animationsEnabled && clamped > 0f) {
+    val freq = 2.2f * PI.toFloat()
+    val wavePhase = if (animationsEnabled) {
         val inf = rememberInfiniteTransition(label = "wavy_phase_inf")
         val p by inf.animateFloat(
             initialValue = 0f,
@@ -1065,6 +1079,7 @@ private fun FourSegmentWavyProgress(
         0f
     }
 
+    val trackPath = remember { Path() }
     val wavePath = remember { Path() }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -1073,51 +1088,59 @@ private fun FourSegmentWavyProgress(
                 .fillMaxWidth()
                 .height(strokeHeight + 10.dp)
         ) {
-            val gapPx = 8.dp.toPx()
             val strokePx = strokeHeight.toPx()
+            val gapPx = 8.dp.toPx().coerceAtLeast(strokePx * 0.9f)
             val segmentWidth = ((size.width - gapPx * 3f) / 4f).coerceAtLeast(4f)
             val centerY = size.height / 2f
             val ampPx = 2.6.dp.toPx()
+            val steps = 28
+            val strokeStyle = Stroke(
+                width = strokePx,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+
+            fun waveY(u: Float, seg: Int): Float {
+                return if (animationsEnabled) {
+                    centerY + sin(u * freq - wavePhase + seg * 0.9f) * ampPx
+                } else {
+                    centerY
+                }
+            }
 
             for (seg in 0 until 4) {
                 val startX = seg * (segmentWidth + gapPx)
-                val endX = startX + segmentWidth
                 val segStart = seg * 0.25f
                 val segFill = ((animatedProgress - segStart) / 0.25f).coerceIn(0f, 1f)
 
-                // Track segment
-                drawLine(
+                // Gray track segment: exact same wave (amplitude, wavelength, phase) as active fill
+                trackPath.reset()
+                for (i in 0..steps) {
+                    val u = i.toFloat() / steps
+                    val x = startX + segmentWidth * u
+                    val y = waveY(u, seg)
+                    if (i == 0) trackPath.moveTo(x, y) else trackPath.lineTo(x, y)
+                }
+                drawPath(
+                    path = trackPath,
                     color = trackColor,
-                    start = Offset(startX, centerY),
-                    end = Offset(endX, centerY),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round
+                    style = strokeStyle
                 )
 
-                // Active wavy segment
-                if (segFill > 0.01f) {
-                    val fillEndX = startX + segmentWidth * segFill
+                // Active wavy segment overlaid strictly along the exact same wave curve
+                if (segFill > 0.005f) {
                     wavePath.reset()
-                    val steps = 18
-                    for (i in 0..steps) {
-                        val t = i.toFloat() / steps
-                        val x = startX + (fillEndX - startX) * t
-                        val y = if (animationsEnabled) {
-                            val freq = 2.2f * PI.toFloat()
-                            centerY + sin(t * freq - wavePhase + seg * 0.9f) * ampPx * segFill.coerceAtMost(1f)
-                        } else {
-                            centerY
-                        }
+                    val fillSteps = (steps * segFill).toInt().coerceAtLeast(2)
+                    for (i in 0..fillSteps) {
+                        val u = (i.toFloat() / fillSteps) * segFill
+                        val x = startX + segmentWidth * u
+                        val y = waveY(u, seg)
                         if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
                     }
                     drawPath(
                         path = wavePath,
                         color = activeColor,
-                        style = Stroke(
-                            width = strokePx,
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
+                        style = strokeStyle
                     )
                 }
             }
@@ -1394,15 +1417,12 @@ private fun HeroGoalCard(
     )
 
     Surface(
+        onClick = onClick,
+        interactionSource = cardInteraction,
         modifier = modifier
             .fillMaxWidth()
             .expressivePress(cardInteraction, pressedScale = 0.97f)
-            .clip(RoundedCornerShape(28.dp))
-            .clickable(
-                interactionSource = cardInteraction,
-                indication = null,
-                onClick = onClick
-            ),
+            .testTag("goal_hero_card_${goal.id}"),
         shape = RoundedCornerShape(28.dp),
         color = cs.surfaceContainerLow
     ) {
@@ -1512,7 +1532,8 @@ private fun OtherGoalGridCard(
     incomeColor: Color,
     animationsEnabled: Boolean,
     onClick: () -> Unit,
-    onPinClick: () -> Unit
+    onPinClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
     val goal = goalWithProgress.goal
@@ -1531,15 +1552,12 @@ private fun OtherGoalGridCard(
     )
 
     Surface(
-        modifier = Modifier
+        onClick = onClick,
+        interactionSource = cardInteraction,
+        modifier = modifier
             .fillMaxWidth()
             .expressivePress(cardInteraction, pressedScale = 0.96f)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(
-                interactionSource = cardInteraction,
-                indication = null,
-                onClick = onClick
-            ),
+            .testTag("goal_grid_card_${goal.id}"),
         shape = RoundedCornerShape(24.dp),
         color = cs.surfaceContainerLow
     ) {
@@ -1654,15 +1672,12 @@ private fun OtherGoalListCard(
     )
 
     Surface(
+        onClick = onClick,
+        interactionSource = cardInteraction,
         modifier = modifier
             .fillMaxWidth()
             .expressivePress(cardInteraction, pressedScale = 0.97f)
-            .clip(RoundedCornerShape(26.dp))
-            .clickable(
-                interactionSource = cardInteraction,
-                indication = null,
-                onClick = onClick
-            ),
+            .testTag("goal_list_card_${goal.id}"),
         shape = RoundedCornerShape(26.dp),
         color = cs.surfaceContainerLow
     ) {
@@ -2048,6 +2063,47 @@ private fun GoalDetailView(
                             depositRestWeight = 1.62f,
                             withdrawRestWeight = 0.94f
                         )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        val aiPillInteraction = remember { MutableInteractionSource() }
+                        Surface(
+                            onClick = {
+                                alcanciaHaptics.tick()
+                                viewModel.openAssistantChatForGoal(goal.id)
+                            },
+                            interactionSource = aiPillInteraction,
+                            shape = CircleShape,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(
+                                width = 1.5.dp,
+                                brush = Brush.horizontalGradient(InicioPalette.AiGradient)
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .expressivePress(aiPillInteraction, pressedScale = 0.95f)
+                                .testTag("ask_ai_goal_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = palette.brand,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.goals_ask_ai_pill),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -2327,8 +2383,15 @@ private fun GoalKeypadBottomSheet(
     val parsedAmount = amountString.toDoubleOrNull() ?: 0.0
     val safeAvailable = availableBalance.coerceAtLeast(0.0)
     val maxAllowed = if (isWithdrawal) saved else safeAvailable
+    val sharedValidationError = AlcanciaViewModel.validateGoalMovement(
+        isWithdrawal = isWithdrawal,
+        amount = parsedAmount,
+        savedAmount = saved,
+        availableBalance = availableBalance,
+        currencySymbol = currencySymbol
+    )
     val isAmountExceeded = parsedAmount > maxAllowed + AMOUNT_EPSILON
-    val isConfirmEnabled = parsedAmount > AMOUNT_EPSILON && !isAmountExceeded
+    val isConfirmEnabled = sharedValidationError == null
 
     val modeAccentColor by animateColorAsState(
         targetValue = if (isWithdrawal) expenseColor else incomeColor,

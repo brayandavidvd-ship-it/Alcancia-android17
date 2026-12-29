@@ -214,6 +214,9 @@
     <string name="goals_preview_withdraw_saved_fmt">Saved %1$s → %2$s left</string>
     <string name="goals_preview_withdraw_avail_fmt">Available %1$s → %2$s after</string>
     <string name="goals_quick_all_fmt">All %1$s</string>
+    <string name="goals_ask_ai_pill">Ask about this goal</string>
+    <string name="goals_ai_context_chip_fmt">Goal: %1$s</string>
+    <string name="goals_ai_offline_hint">You can go back and use + Deposit or − Withdraw.</string>
     <string name="goals_name_label">Goal name</string>
     <string name="goals_name_placeholder">e.g. Trip, Laptop...</string>
     <string name="goals_icon_label">Icon</string>

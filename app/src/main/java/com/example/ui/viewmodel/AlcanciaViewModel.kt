@@ -61,8 +61,11 @@ import com.example.data.service.GeminiMessage
 import com.example.data.service.GeminiTurnResult
 import com.example.data.service.GeminiFunctionCallItem
 import com.example.data.service.GeminiHistorySanitizer
+import com.example.ui.components.CurrencyUtils
 import com.example.ui.model.ChatMessage
 import com.example.ui.model.ChatActionProposal
+import kotlin.math.ceil
+import kotlin.math.max
 import com.example.ui.model.MessageSender
 import com.example.ui.model.ActionStatus
 import com.example.util.LocaleDateHelper
@@ -1242,6 +1245,16 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     private val _shouldFocusVoiceInputOnOpen = MutableStateFlow(false)
     val shouldFocusVoiceInputOnOpen: StateFlow<Boolean> = _shouldFocusVoiceInputOnOpen.asStateFlow()
 
+    private val _selectedMetasGoalId = MutableStateFlow<Long?>(null)
+    val selectedMetasGoalId: StateFlow<Long?> = _selectedMetasGoalId.asStateFlow()
+
+    fun selectMetasGoal(goalId: Long?) {
+        _selectedMetasGoalId.value = goalId
+    }
+
+    private val _activeGoalChatContext = MutableStateFlow<GoalChatContext?>(null)
+    val activeGoalChatContext: StateFlow<GoalChatContext?> = _activeGoalChatContext.asStateFlow()
+
     fun openAssistantChat() {
         val blockMsg = checkAiAccessBlockMessage()
         if (blockMsg != null) {
@@ -1249,6 +1262,10 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
             _chatErrorDetail.value = blockMsg
             Toast.makeText(getApplication(), blockMsg, Toast.LENGTH_SHORT).show()
             return
+        }
+        if (_activeGoalChatContext.value != null) {
+            _activeGoalChatContext.value = null
+            resetChatConversation()
         }
         _isAssistantChatOpen.value = true
         vibrateDevice()
@@ -1262,10 +1279,67 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
             Toast.makeText(getApplication(), blockMsg, Toast.LENGTH_SHORT).show()
             return
         }
+        if (_activeGoalChatContext.value != null) {
+            _activeGoalChatContext.value = null
+            resetChatConversation()
+        }
         _pendingVoiceTranscript.value = transcript?.trim()?.takeIf { it.isNotEmpty() }
         _shouldFocusVoiceInputOnOpen.value = true
         _isAssistantChatOpen.value = true
         vibrateDevice()
+    }
+
+    fun openAssistantChatForGoal(goalId: Long) {
+        val blockMsg = checkAiAccessBlockMessage()
+        if (blockMsg != null) {
+            val fallbackHint = getApplication<Application>().getString(R.string.goals_ai_offline_hint)
+            Toast.makeText(getApplication(), "$blockMsg $fallbackHint", Toast.LENGTH_LONG).show()
+            return
+        }
+        val gwp = goalsWithProgressState.value.find { it.goal.id == goalId } ?: return
+        val remaining = (gwp.goal.targetAmount - gwp.savedAmount).coerceAtLeast(0.0)
+        val avail = financialSummaryState.value.balance
+        val nextCtx = GoalChatContext(
+            goalId = gwp.goal.id,
+            goalName = gwp.goal.name,
+            targetAmount = gwp.goal.targetAmount,
+            savedAmount = gwp.savedAmount,
+            remainingAmount = remaining,
+            availableBalance = avail
+        )
+        if (_activeGoalChatContext.value?.goalId != goalId) {
+            resetChatConversation()
+        }
+        _selectedMetasGoalId.value = goalId
+        _activeGoalChatContext.value = nextCtx
+        _isAssistantChatOpen.value = true
+        vibrateDevice()
+    }
+
+    private fun buildLiveGoalContextInstruction(): String? {
+        val ctx = _activeGoalChatContext.value ?: return null
+        val liveGwp = goalsWithProgressState.value.find { it.goal.id == ctx.goalId }
+        val name = liveGwp?.goal?.name ?: ctx.goalName
+        val target = liveGwp?.goal?.targetAmount ?: ctx.targetAmount
+        val saved = (liveGwp?.savedAmount ?: ctx.savedAmount).coerceAtLeast(0.0)
+        val remaining = (target - saved).coerceAtLeast(0.0)
+        val avail = financialSummaryState.value.balance
+        val currency = settingsState.value.currencySymbol
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+        return """CONTEXTO ACTIVO DE META (prioriza siempre esta meta cuando el usuario diga 'esta meta', 'aporta X', 'retira X', 'si ahorro X' o '¿cuándo llego?'):
+- Fecha actual: $today
+- Meta interna (metaId SOLO para herramientas, NUNCA mostrar al usuario): ${ctx.goalId}
+- Nombre: "$name"
+- Objetivo: ${CurrencyUtils.formatCompact(target, currency)}
+- Ahorrado actual: ${CurrencyUtils.formatCompact(saved, currency)}
+- Falta para llegar: ${CurrencyUtils.formatCompact(remaining, currency)}
+- Saldo mensual disponible actual: ${CurrencyUtils.formatCompact(avail, currency)}
+
+REGLAS ESPECÍFICAS DE ESTA META:
+1. REGISTRAR: Si el usuario dice "aporta X" o "retira X", llama 'aportar_a_meta' o 'retirar_de_meta' con metaId=${ctx.goalId} y metaNombre="$name". NUNCA afirmes que ya se guardó antes de que el usuario presione Confirmar.
+2. PLANEAR: Si pregunta cuándo llegará (ej. "si ahorro $10 por semana, ¿cuándo llego?") o cuánto debe ahorrar para una fecha/mes (ej. "¿cuánto debo ahorrar para llegar en marzo?"), llama SIEMPRE a 'planificar_meta' con metaId=${ctx.goalId}. NUNCA hagas cálculos ni fechas por tu cuenta; usa únicamente los números exactos devueltos por 'planificar_meta'.
+3. DATOS FALTANTES: Si falta un monto, frecuencia o fecha objetivo, pregúntalo brevemente en una sola frase."""
     }
 
     fun consumePendingVoiceTranscript(): String? {
@@ -1294,6 +1368,7 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         val sanitized = GeminiHistorySanitizer.sanitize(apiHistory)
         apiHistory.clear()
         apiHistory.addAll(sanitized)
+        _activeGoalChatContext.value = null
         _isAssistantChatOpen.value = false
     }
 
@@ -1527,12 +1602,14 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
 
+                val extraGoalContext = buildLiveGoalContextInstruction()
                 val result = when (provider) {
                     AiProvider.GEMINI -> GeminiService.generateContentStream(
                         apiKey = apiKey,
                         model = currentSettings.cloudAiModel,
                         currencySymbol = currency,
                         history = apiHistory,
+                        extraContextInstruction = extraGoalContext,
                         onTextChunk = onLiveChunk
                     )
                     AiProvider.OPENAI_COMPATIBLE -> CloudAiService.generateChatStream(
@@ -1542,6 +1619,7 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                         currencySymbol = currency,
                         history = apiHistory,
                         customBaseUrl = _openAiBaseUrl.value,
+                        extraContextInstruction = extraGoalContext,
                         onTextChunk = onLiveChunk
                     )
                     AiProvider.OPENROUTER -> CloudAiService.generateChatStream(
@@ -1550,6 +1628,7 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                         model = _openRouterModel.value,
                         currencySymbol = currency,
                         history = apiHistory,
+                        extraContextInstruction = extraGoalContext,
                         onTextChunk = onLiveChunk
                     )
                 }
@@ -1663,29 +1742,111 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                             return@launch
                         }
 
+                        // Validate goal deposit/withdraw calls against live balances BEFORE showing confirm card
+                        val goalValidationErrors = mutableListOf<String>()
                         val enrichedCalls = result.allCalls.map { call ->
-                            if (call.name == "editar_producto_compra" || call.name == "eliminar_producto_compra") {
-                                val providedName = (call.arguments["nombreProducto"]
-                                    ?: call.arguments["productName"]
-                                    ?: call.arguments["nuevoNombre"])?.toString()?.trim().orEmpty()
-                                val needsLookup = providedName.isBlank() || providedName.equals("Producto", ignoreCase = true)
-                                val itemId = call.arguments["id"]?.toString()?.toLongOrNull()
-                                if (needsLookup && itemId != null) {
-                                    val dbItem = withContext(Dispatchers.IO) { database.shoppingDao().getItemById(itemId) }
-                                    if (dbItem != null && dbItem.name.isNotBlank()) {
-                                        call.copy(arguments = call.arguments + ("nombreProducto" to dbItem.name))
+                            when (call.name) {
+                                "editar_producto_compra", "eliminar_producto_compra" -> {
+                                    val providedName = (call.arguments["nombreProducto"]
+                                        ?: call.arguments["productName"]
+                                        ?: call.arguments["nuevoNombre"])?.toString()?.trim().orEmpty()
+                                    val needsLookup = providedName.isBlank() || providedName.equals("Producto", ignoreCase = true)
+                                    val itemId = call.arguments["id"]?.toString()?.toLongOrNull()
+                                    if (needsLookup && itemId != null) {
+                                        val dbItem = withContext(Dispatchers.IO) { database.shoppingDao().getItemById(itemId) }
+                                        if (dbItem != null && dbItem.name.isNotBlank()) {
+                                            call.copy(arguments = call.arguments + ("nombreProducto" to dbItem.name))
+                                        } else {
+                                            call
+                                        }
+                                    } else if (providedName.isNotBlank() && call.arguments["nombreProducto"] == null) {
+                                        call.copy(arguments = call.arguments + ("nombreProducto" to providedName))
                                     } else {
                                         call
                                     }
-                                } else if (providedName.isNotBlank() && call.arguments["nombreProducto"] == null) {
-                                    call.copy(arguments = call.arguments + ("nombreProducto" to providedName))
-                                } else {
-                                    call
                                 }
-                            } else {
-                                call
+                                "aportar_a_meta", "retirar_de_meta" -> {
+                                    val isWd = call.name == "retirar_de_meta"
+                                    val contextGoalId = _activeGoalChatContext.value?.goalId
+                                    val metaId = call.arguments["metaId"]?.toString()?.toLongOrNull() ?: contextGoalId
+                                    val gwp = if (metaId != null) {
+                                        goalsWithProgressState.value.find { it.goal.id == metaId }
+                                    } else {
+                                        null
+                                    }
+                                    val amount = call.arguments["monto"]?.toString()?.toDoubleOrNull() ?: 0.0
+                                    val avail = financialSummaryState.value.balance
+                                    if (gwp == null) {
+                                        goalValidationErrors.add("No encontré esa meta.")
+                                        call
+                                    } else {
+                                        val errMsg = validateGoalMovement(
+                                            isWithdrawal = isWd,
+                                            amount = amount,
+                                            savedAmount = gwp.savedAmount,
+                                            availableBalance = avail,
+                                            currencySymbol = currency
+                                        )
+                                        if (errMsg != null) {
+                                            goalValidationErrors.add(errMsg)
+                                            call
+                                        } else {
+                                            val newAvail = if (isWd) avail + amount else avail - amount
+                                            val newSaved = if (isWd) (gwp.savedAmount - amount).coerceAtLeast(0.0) else gwp.savedAmount + amount
+                                            call.copy(
+                                                arguments = call.arguments + mapOf(
+                                                    "metaId" to gwp.goal.id,
+                                                    "metaNombre" to gwp.goal.name,
+                                                    "_nuevoSaldoDisponible" to newAvail,
+                                                    "_nuevoAhorradoMeta" to newSaved
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                                else -> call
                             }
                         }
+
+                        if (goalValidationErrors.isNotEmpty()) {
+                            val combinedError = goalValidationErrors.joinToString("\n")
+                            apiHistory.add(
+                                GeminiMessage(
+                                    role = "model",
+                                    parts = result.rawModelParts
+                                )
+                            )
+                            val invalidCalls = result.allCalls.ifEmpty {
+                                listOf(GeminiFunctionCallItem(result.toolName, result.arguments, false))
+                            }
+                            val invalidRespParts = invalidCalls.map { call ->
+                                JSONObject().apply {
+                                    put("functionResponse", JSONObject().apply {
+                                        put("name", call.name)
+                                        put("response", JSONObject().apply {
+                                            put("status", "validacion_rechazada")
+                                            put("mensaje", combinedError)
+                                        })
+                                    })
+                                }
+                            }
+                            apiHistory.add(GeminiMessage(role = "user", parts = invalidRespParts))
+                            apiHistory.add(
+                                GeminiMessage(
+                                    role = "model",
+                                    parts = listOf(JSONObject().put("text", combinedError))
+                                )
+                            )
+                            _chatMessages.update { list ->
+                                list.filterNot { it.id == streamMsgId } + ChatMessage(
+                                    sender = MessageSender.ASSISTANT,
+                                    text = combinedError
+                                )
+                            }
+                            _isChatTyping.value = false
+                            return@launch
+                        }
+
                         val enrichedSummary = GeminiService.buildBatchActionSummary(enrichedCalls, currency)
                             .ifBlank { result.summary }
                         val enrichedFirstArgs = enrichedCalls.firstOrNull { !it.isQuery }?.arguments ?: result.arguments
@@ -1786,6 +1947,9 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun confirmActionProposal(proposal: ChatActionProposal) {
+        if (proposal.status != ActionStatus.PENDING) return
+        val liveMsg = _chatMessages.value.firstOrNull { it.actionProposal?.id == proposal.id }
+        if (liveMsg?.actionProposal?.status != ActionStatus.PENDING) return
         viewModelScope.launch {
             updateProposalStatus(proposal.id, ActionStatus.EXECUTING, "Ejecutando acción...")
             vibrateDevice()
@@ -2106,6 +2270,153 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                 }
                 arr.toString()
             }
+            "planificar_meta" -> {
+                val contextGoalId = _activeGoalChatContext.value?.goalId
+                val metaId = args["metaId"]?.toString()?.toLongOrNull() ?: contextGoalId
+                val goal = if (metaId != null) {
+                    database.goalDao().getGoalById(metaId)
+                } else {
+                    database.goalDao().getAllGoalsSync().firstOrNull()
+                }
+                if (goal == null) {
+                    JSONObject().apply {
+                        put("estado", "error")
+                        put("mensaje", "No se encontró la meta para planificar.")
+                    }.toString()
+                } else {
+                    val txs = database.transactionDao().getTransactionsForGoalSync(goal.id)
+                    var saved = 0.0
+                    for (t in txs) {
+                        if (t.type == "SAVING_DEPOSIT") saved += t.amount
+                        else if (t.type == "SAVING_WITHDRAW") saved -= t.amount
+                    }
+                    saved = saved.coerceAtLeast(0.0)
+                    val remaining = (goal.targetAmount - saved).coerceAtLeast(0.0)
+                    val currency = settingsState.value.currencySymbol
+                    if (remaining <= 0.005) {
+                        JSONObject().apply {
+                            put("estado", "completada")
+                            put("meta", goal.name)
+                            put("faltante", 0.0)
+                            put("mensaje", "La meta '${goal.name}' ya está completada.")
+                        }.toString()
+                    } else {
+                        val modo = args["modo"]?.toString()?.uppercase(Locale.US).orEmpty()
+                        val periodo = args["periodo"]?.toString()?.uppercase(Locale.US).orEmpty()
+                            .ifBlank { "SEMANAL" }
+                        val dateFmt = SimpleDateFormat("d 'de' MMMM 'de' yyyy", Locale("es", "MX"))
+
+                        when (modo) {
+                            "CUANDO_LLEGO" -> {
+                                val montoPeriodo = args["montoPorPeriodo"]?.toString()?.toDoubleOrNull()
+                                if (montoPeriodo == null || montoPeriodo <= 0.0) {
+                                    JSONObject().apply {
+                                        put("estado", "falta_dato")
+                                        put("mensaje", "¿Cuánto planeas ahorrar en cada periodo?")
+                                    }.toString()
+                                } else {
+                                    val periodos = ceil(remaining / montoPeriodo).toInt().coerceAtLeast(1)
+                                    val targetCal = Calendar.getInstance()
+                                    val unidadTexto = when (periodo) {
+                                        "DIARIO" -> {
+                                            targetCal.add(Calendar.DAY_OF_YEAR, periodos)
+                                            if (periodos == 1) "día" else "días"
+                                        }
+                                        "QUINCENAL" -> {
+                                            targetCal.add(Calendar.DAY_OF_YEAR, periodos * 14)
+                                            if (periodos == 1) "quincena" else "quincenas"
+                                        }
+                                        "MENSUAL" -> {
+                                            targetCal.add(Calendar.MONTH, periodos)
+                                            if (periodos == 1) "mes" else "meses"
+                                        }
+                                        else -> {
+                                            targetCal.add(Calendar.DAY_OF_YEAR, periodos * 7)
+                                            if (periodos == 1) "semana" else "semanas"
+                                        }
+                                    }
+                                    val fechaStr = dateFmt.format(targetCal.time)
+                                    val fmtFaltante = CurrencyUtils.formatCompact(remaining, currency)
+                                    val fmtMonto = CurrencyUtils.formatCompact(montoPeriodo, currency)
+                                    JSONObject().apply {
+                                        put("estado", "ok")
+                                        put("meta", goal.name)
+                                        put("faltante", remaining)
+                                        put("montoPorPeriodo", montoPeriodo)
+                                        put("periodo", periodo)
+                                        put("cantidadPeriodos", periodos)
+                                        put("unidadTexto", unidadTexto)
+                                        put("fechaEstimada", fechaStr)
+                                        put("mensaje", "Con $fmtFaltante faltantes y ahorrando $fmtMonto por ${unidadTexto.removeSuffix("s")}, llegarás en $periodos $unidadTexto (aprox. $fechaStr).")
+                                    }.toString()
+                                }
+                            }
+                            "CUANTO_AHORRAR" -> {
+                                val todayCal = Calendar.getInstance()
+                                val targetCal: Calendar? = run {
+                                    val fechaStr = args["fechaObjetivo"]?.toString()?.trim().orEmpty()
+                                    val mesObj = args["mesObjetivo"]?.toString()?.toIntOrNull()
+                                    val anioObj = args["anioObjetivo"]?.toString()?.toIntOrNull()
+                                    when {
+                                        fechaStr.isNotEmpty() -> try {
+                                            val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(fechaStr)
+                                            if (parsed != null) Calendar.getInstance().apply { time = parsed } else null
+                                        } catch (_: Exception) { null }
+                                        mesObj != null && mesObj in 1..12 -> {
+                                            val cal = Calendar.getInstance()
+                                            val currentYear = cal.get(Calendar.YEAR)
+                                            val currentMonth = cal.get(Calendar.MONTH) + 1
+                                            val resolvedYear = anioObj ?: if (mesObj <= currentMonth) currentYear + 1 else currentYear
+                                            cal.set(Calendar.YEAR, resolvedYear)
+                                            cal.set(Calendar.MONTH, mesObj - 1)
+                                            cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+                                            cal
+                                        }
+                                        else -> null
+                                    }
+                                }
+                                if (targetCal == null) {
+                                    JSONObject().apply {
+                                        put("estado", "falta_dato")
+                                        put("mensaje", "¿Para qué mes o fecha quieres llegar a tu meta?")
+                                    }.toString()
+                                } else {
+                                    val diffMillis = (targetCal.timeInMillis - todayCal.timeInMillis).coerceAtLeast(86_400_000L)
+                                    val diffDays = ceil(diffMillis / 86_400_000.0).toInt().coerceAtLeast(1)
+                                    val (periodosRestantes, unidadPeriodo) = when (periodo) {
+                                        "DIARIO" -> max(1, diffDays) to "día"
+                                        "QUINCENAL" -> max(1, ceil(diffDays / 14.0).toInt()) to "quincena"
+                                        "MENSUAL" -> max(1, ceil(diffDays / 30.0).toInt()) to "mes"
+                                        else -> max(1, ceil(diffDays / 7.0).toInt()) to "semana"
+                                    }
+                                    val montoExactoSubido = ceil((remaining / periodosRestantes) * 100.0) / 100.0
+                                    val montoEnteroSubido = ceil(remaining / periodosRestantes)
+                                    val fechaStr = dateFmt.format(targetCal.time)
+                                    val fmtFaltante = CurrencyUtils.formatCompact(remaining, currency)
+                                    val fmtMontoEntero = CurrencyUtils.formatCompact(montoEnteroSubido, currency)
+                                    JSONObject().apply {
+                                        put("estado", "ok")
+                                        put("meta", goal.name)
+                                        put("faltante", remaining)
+                                        put("fechaObjetivo", fechaStr)
+                                        put("periodo", periodo)
+                                        put("periodosRestantes", periodosRestantes)
+                                        put("montoPorPeriodo", montoExactoSubido)
+                                        put("montoPorPeriodoRedondeado", montoEnteroSubido)
+                                        put("mensaje", "Para juntar $fmtFaltante antes del $fechaStr ($periodosRestantes ${if (periodosRestantes == 1) unidadPeriodo else if (unidadPeriodo == "mes") "meses" else "${unidadPeriodo}s"}), ahorra $fmtMontoEntero por $unidadPeriodo.")
+                                    }.toString()
+                                }
+                            }
+                            else -> {
+                                JSONObject().apply {
+                                    put("estado", "falta_dato")
+                                    put("mensaje", "¿Quieres saber cuándo llegas con un monto por periodo o cuánto ahorrar para una fecha?")
+                                }.toString()
+                            }
+                        }
+                    }
+                }
+            }
             else -> "{}"
         }
     }
@@ -2296,13 +2607,33 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
                 "aportar_a_meta" -> {
-                    val metaId = args["metaId"]?.toString()?.toLongOrNull()
+                    val metaId = args["metaId"]?.toString()?.toLongOrNull() ?: _activeGoalChatContext.value?.goalId
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "ID de meta requerido")
                     val monto = args["monto"]?.toString()?.toDoubleOrNull()
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "Monto no válido")
                     val goals = database.goalDao().getAllGoalsSync()
                     val goal = goals.firstOrNull { it.id == metaId }
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "Meta no encontrada")
+                    val goalTxs = database.transactionDao().getTransactionsForGoalSync(goal.id)
+                    val savedNow = goalTxs.sumOf {
+                        when (it.type) {
+                            "SAVING_DEPOSIT" -> it.amount
+                            "SAVING_WITHDRAW" -> -it.amount
+                            else -> 0.0
+                        }
+                    }.coerceAtLeast(0.0)
+                    val availNow = financialSummaryState.value.balance
+                    val currency = settingsState.value.currencySymbol
+                    val validationError = validateGoalMovement(
+                        isWithdrawal = false,
+                        amount = monto,
+                        savedAmount = savedNow,
+                        availableBalance = availNow,
+                        currencySymbol = currency
+                    )
+                    if (validationError != null) {
+                        return@withContext ToolExecutionResult(false, emptyMap(), validationError)
+                    }
                     val nota = args["nota"]?.toString()?.trim()?.ifBlank { "Aporte a meta: ${goal.name}" } ?: "Aporte a meta: ${goal.name}"
 
                     val tx = TransactionEntity(
@@ -2319,18 +2650,45 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                     val txId = database.transactionDao().insertTransaction(tx)
                     ToolExecutionResult(
                         success = true,
-                        details = mapOf("id" to txId, "metaId" to goal.id, "metaNombre" to goal.name, "montoAportado" to monto),
+                        details = mapOf(
+                            "id" to txId,
+                            "metaId" to goal.id,
+                            "metaNombre" to goal.name,
+                            "montoAportado" to monto,
+                            "nuevoAhorradoMeta" to (savedNow + monto),
+                            "nuevoSaldoDisponible" to (availNow - monto)
+                        ),
                         undoStep = ProposalUndoStep.DeleteTransaction(txId)
                     )
                 }
                 "retirar_de_meta" -> {
-                    val metaId = args["metaId"]?.toString()?.toLongOrNull()
+                    val metaId = args["metaId"]?.toString()?.toLongOrNull() ?: _activeGoalChatContext.value?.goalId
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "ID de meta requerido")
                     val monto = args["monto"]?.toString()?.toDoubleOrNull()
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "Monto no válido")
                     val goals = database.goalDao().getAllGoalsSync()
                     val goal = goals.firstOrNull { it.id == metaId }
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "Meta no encontrada")
+                    val goalTxs = database.transactionDao().getTransactionsForGoalSync(goal.id)
+                    val savedNow = goalTxs.sumOf {
+                        when (it.type) {
+                            "SAVING_DEPOSIT" -> it.amount
+                            "SAVING_WITHDRAW" -> -it.amount
+                            else -> 0.0
+                        }
+                    }.coerceAtLeast(0.0)
+                    val availNow = financialSummaryState.value.balance
+                    val currency = settingsState.value.currencySymbol
+                    val validationError = validateGoalMovement(
+                        isWithdrawal = true,
+                        amount = monto,
+                        savedAmount = savedNow,
+                        availableBalance = availNow,
+                        currencySymbol = currency
+                    )
+                    if (validationError != null) {
+                        return@withContext ToolExecutionResult(false, emptyMap(), validationError)
+                    }
                     val nota = args["nota"]?.toString()?.trim()?.ifBlank { "Retiro de meta: ${goal.name}" } ?: "Retiro de meta: ${goal.name}"
 
                     val tx = TransactionEntity(
@@ -2347,7 +2705,14 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
                     val txId = database.transactionDao().insertTransaction(tx)
                     ToolExecutionResult(
                         success = true,
-                        details = mapOf("id" to txId, "metaId" to goal.id, "metaNombre" to goal.name, "montoRetirado" to monto),
+                        details = mapOf(
+                            "id" to txId,
+                            "metaId" to goal.id,
+                            "metaNombre" to goal.name,
+                            "montoRetirado" to monto,
+                            "nuevoAhorradoMeta" to (savedNow - monto).coerceAtLeast(0.0),
+                            "nuevoSaldoDisponible" to (availNow + monto)
+                        ),
                         undoStep = ProposalUndoStep.DeleteTransaction(txId)
                     )
                 }
@@ -2697,7 +3062,49 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+
+    companion object {
+        const val GOAL_AMOUNT_EPSILON = 0.005
+
+        /**
+         * Shared goal deposit/withdraw validation used by both GoalKeypadBottomSheet
+         * and the AI assistant so both enforce identical rules.
+         * Returns a localized Spanish error message when invalid, or null when valid.
+         */
+        fun validateGoalMovement(
+            isWithdrawal: Boolean,
+            amount: Double,
+            savedAmount: Double,
+            availableBalance: Double,
+            currencySymbol: String
+        ): String? {
+            val safeAvail = availableBalance.coerceAtLeast(0.0)
+            val safeSaved = savedAmount.coerceAtLeast(0.0)
+            return when {
+                amount <= GOAL_AMOUNT_EPSILON ->
+                    "Ingresa un monto mayor a ${CurrencyUtils.formatCompact(0.0, currencySymbol)}."
+                !isWithdrawal && safeAvail <= GOAL_AMOUNT_EPSILON ->
+                    "No tienes saldo disponible para aportar."
+                !isWithdrawal && amount > safeAvail + GOAL_AMOUNT_EPSILON ->
+                    "No puedes aportar ${CurrencyUtils.formatCompact(amount, currencySymbol)}: supera tu saldo disponible (${CurrencyUtils.formatCompact(safeAvail, currencySymbol)})."
+                isWithdrawal && safeSaved <= GOAL_AMOUNT_EPSILON ->
+                    "No hay ahorro disponible para retirar de esta meta."
+                isWithdrawal && amount > safeSaved + GOAL_AMOUNT_EPSILON ->
+                    "No puedes retirar ${CurrencyUtils.formatCompact(amount, currencySymbol)}: supera el ahorro de esta meta (${CurrencyUtils.formatCompact(safeSaved, currencySymbol)})."
+                else -> null
+            }
+        }
+    }
 }
+
+data class GoalChatContext(
+    val goalId: Long,
+    val goalName: String,
+    val targetAmount: Double,
+    val savedAmount: Double,
+    val remainingAmount: Double,
+    val availableBalance: Double
+)
 
 data class FinanceSummary(
     val totalIncome: Double = 0.0,

@@ -183,6 +183,7 @@ fun AssistantChatScreen(
     val activeProvider by viewModel.activeAiProvider.collectAsStateWithLifecycle()
     val openAiModel by viewModel.openAiModel.collectAsStateWithLifecycle()
     val openRouterModel by viewModel.openRouterModel.collectAsStateWithLifecycle()
+    val activeGoalContext by viewModel.activeGoalChatContext.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appLanguage = LocalConfiguration.current.locales[0].language
     val alcanciaHaptics = LocalAlcanciaHaptics.current
@@ -489,6 +490,39 @@ fun AssistantChatScreen(
                         )
                     }
                 }
+
+                activeGoalContext?.let { goalCtx ->
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        tonalElevation = 1.dp,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("chat_context_goal_chip")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.goals_ai_context_chip_fmt, goalCtx.goalName),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -594,6 +628,9 @@ fun AssistantChatScreen(
                                 errorMessage = errorMessage ?: "",
                                 errorDetail = errorDetail,
                                 palette = palette,
+                                offlineFallbackHint = if (activeGoalContext != null) {
+                                    stringResource(R.string.goals_ai_offline_hint)
+                                } else null,
                                 onRetry = { viewModel.retryLastTurn() },
                                 onNewChat = { viewModel.resetChatConversation() }
                             )
@@ -2134,6 +2171,7 @@ private fun ChatErrorBlock(
     errorMessage: String,
     errorDetail: String?,
     palette: InicioPalette.Colors,
+    offlineFallbackHint: String? = null,
     onRetry: () -> Unit,
     onNewChat: () -> Unit
 ) {
@@ -2187,6 +2225,17 @@ private fun ChatErrorBlock(
             color = palette.gasto,
             lineHeight = 22.sp
         )
+
+        if (!offlineFallbackHint.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = offlineFallbackHint,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.t2,
+                lineHeight = 19.sp
+            )
+        }
 
         if (!errorDetail.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(8.dp))

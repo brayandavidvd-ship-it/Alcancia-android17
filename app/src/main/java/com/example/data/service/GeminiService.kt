@@ -112,8 +112,11 @@ object GeminiService {
     }
 
     /** Shared strict anti-hallucination system instruction across all cloud AI providers. */
-    fun buildStrictSystemInstructionText(currencySymbol: String): String =
-        """Eres el asistente de Alcancía, una app de finanzas personales para Android. Responde siempre corto, claro y en español, usando la moneda configurada ($currencySymbol).
+    fun buildStrictSystemInstructionText(
+        currencySymbol: String,
+        extraContextInstruction: String? = null
+    ): String {
+        val base = """Eres el asistente de Alcancía, una app de finanzas personales para Android. Responde siempre corto, claro y en español, usando la moneda configurada ($currencySymbol).
 
 REGLA CRÍTICA - CERO ALUCINACIONES (NUNCA INVENTAR CIFRAS, TOTALES NI FECHAS):
 - Nunca calcules totales, saldos ni resúmenes por tu cuenta. Consume únicamente los agregados y cifras exactas devueltos por las herramientas de la capa de datos.
@@ -167,6 +170,12 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
    - Toda acción que cree, modifique o borre datos mostrará una tarjeta en el chat para confirmación del usuario con datos reales y precios formateados con exactitud (ej. "$25.00", nunca "~$25.00").
 5. BORRADOS MASIVOS:
    - Para 'borrar_todos_los_movimientos', solicita confirmación explícita con el total exacto."""
+        return if (extraContextInstruction.isNullOrBlank()) {
+            base
+        } else {
+            "$base\n\n$extraContextInstruction"
+        }
+    }
 
     /**
      * Tests the API key and model against Gemini Generative Language API.
@@ -247,7 +256,8 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
         apiKey: String,
         model: String,
         currencySymbol: String,
-        history: List<GeminiMessage>
+        history: List<GeminiMessage>,
+        extraContextInstruction: String? = null
     ): GeminiTurnResult = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext GeminiTurnResult.Error("Clave de API inválida o no configurada.")
@@ -259,7 +269,7 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
         val systemInstruction = JSONObject().apply {
             put("parts", JSONArray().apply {
                 put(JSONObject().apply {
-                    put("text", buildStrictSystemInstructionText(currencySymbol))
+                    put("text", buildStrictSystemInstructionText(currencySymbol, extraContextInstruction))
                 })
             })
         }
@@ -400,6 +410,7 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
         model: String,
         currencySymbol: String,
         history: List<GeminiMessage>,
+        extraContextInstruction: String? = null,
         onTextChunk: suspend (String) -> Unit
     ): GeminiTurnResult = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
@@ -411,7 +422,7 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
         val systemInstruction = JSONObject().apply {
             put("parts", JSONArray().apply {
                 put(JSONObject().apply {
-                    put("text", buildStrictSystemInstructionText(currencySymbol))
+                    put("text", buildStrictSystemInstructionText(currencySymbol, extraContextInstruction))
                 })
             })
         }
@@ -617,7 +628,8 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
             "consultar_movimientos",
             "consultar_resumen",
             "listar_metas",
-            "listar_compras"
+            "listar_compras",
+            "planificar_meta"
         )
     }
 
@@ -790,13 +802,29 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
                 val monto = args["monto"]?.toString()?.toDoubleOrNull() ?: 0.0
                 val formattedAmount = "$currencySymbol${String.format(Locale.US, "%.2f", monto)}"
                 val metaNombre = args["metaNombre"]?.toString()?.takeIf { it.isNotBlank() } ?: "tu meta"
-                "¿Aporto $formattedAmount a '$metaNombre'? (Se descuenta del saldo disponible sin contar como gasto)"
+                val nuevoDisp = args["_nuevoSaldoDisponible"]?.toString()?.toDoubleOrNull()
+                val nuevoAhorro = args["_nuevoAhorradoMeta"]?.toString()?.toDoubleOrNull()
+                if (nuevoDisp != null && nuevoAhorro != null) {
+                    val fmtDisp = formatExactCurrency(nuevoDisp, currencySymbol)
+                    val fmtAhorro = formatExactCurrency(nuevoAhorro, currencySymbol)
+                    "Aportar $formattedAmount a '$metaNombre'\nSaldo disponible resultante: $fmtDisp · Ahorrado en meta: $fmtAhorro"
+                } else {
+                    "¿Aporto $formattedAmount a '$metaNombre'? (Se descuenta del saldo disponible sin contar como gasto)"
+                }
             }
             "retirar_de_meta" -> {
                 val monto = args["monto"]?.toString()?.toDoubleOrNull() ?: 0.0
                 val formattedAmount = "$currencySymbol${String.format(Locale.US, "%.2f", monto)}"
                 val metaNombre = args["metaNombre"]?.toString()?.takeIf { it.isNotBlank() } ?: "tu meta"
-                "¿Retiro $formattedAmount de '$metaNombre' de regreso a tu saldo disponible?"
+                val nuevoDisp = args["_nuevoSaldoDisponible"]?.toString()?.toDoubleOrNull()
+                val nuevoAhorro = args["_nuevoAhorradoMeta"]?.toString()?.toDoubleOrNull()
+                if (nuevoDisp != null && nuevoAhorro != null) {
+                    val fmtDisp = formatExactCurrency(nuevoDisp, currencySymbol)
+                    val fmtAhorro = formatExactCurrency(nuevoAhorro, currencySymbol)
+                    "Retirar $formattedAmount de '$metaNombre'\nAhorrado en meta restante: $fmtAhorro · Saldo disponible resultante: $fmtDisp"
+                } else {
+                    "¿Retiro $formattedAmount de '$metaNombre' de regreso a tu saldo disponible?"
+                }
             }
             "crear_lista_compras" -> {
                 val nombre = args["nombre"]?.toString() ?: "Compras"
@@ -1261,6 +1289,58 @@ REGLAS DE HERRAMIENTAS Y CONFIRMACIÓN:
                     })
                 })
                 put("required", JSONArray().apply { put("conCopiaDeSeguridad") })
+            })
+        })
+
+        // 23. planificar_meta (Read-only Kotlin planner — never writes data)
+        arr.put(JSONObject().apply {
+            put("name", "planificar_meta")
+            put("description", "Herramienta de solo lectura para calcular en Kotlin cuándo se alcanzará una meta o cuánto ahorrar por periodo redondeando hacia arriba. Úsala siempre para preguntas de planeación de metas; nunca calcules por tu cuenta.")
+            put("parameters", JSONObject().apply {
+                put("type", "OBJECT")
+                put("properties", JSONObject().apply {
+                    put("metaId", JSONObject().apply {
+                        put("type", "INTEGER")
+                        put("description", "ID de la meta (si se omite, usa la meta en contexto)")
+                    })
+                    put("modo", JSONObject().apply {
+                        put("type", "STRING")
+                        put("enum", JSONArray().apply {
+                            put("CUANDO_LLEGO")
+                            put("CUANTO_AHORRAR")
+                        })
+                        put("description", "CUANDO_LLEGO si el usuario da un ahorro por periodo; CUANTO_AHORRAR si da un mes o fecha objetivo")
+                    })
+                    put("montoPorPeriodo", JSONObject().apply {
+                        put("type", "NUMBER")
+                        put("description", "Monto que planea ahorrar en cada periodo (para CUANDO_LLEGO)")
+                    })
+                    put("periodo", JSONObject().apply {
+                        put("type", "STRING")
+                        put("enum", JSONArray().apply {
+                            put("DIARIO")
+                            put("SEMANAL")
+                            put("QUINCENAL")
+                            put("MENSUAL")
+                        })
+                        put("description", "Frecuencia del ahorro")
+                    })
+                    put("mesObjetivo", JSONObject().apply {
+                        put("type", "INTEGER")
+                        put("description", "Mes objetivo 1..12 (ej. 3 para marzo)")
+                    })
+                    put("anioObjetivo", JSONObject().apply {
+                        put("type", "INTEGER")
+                        put("description", "Año objetivo opcional (ej. 2027)")
+                    })
+                    put("fechaObjetivo", JSONObject().apply {
+                        put("type", "STRING")
+                        put("description", "Fecha objetivo exacta en formato yyyy-MM-dd (opcional)")
+                    })
+                })
+                put("required", JSONArray().apply {
+                    put("modo")
+                })
             })
         })
 

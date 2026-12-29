@@ -214,6 +214,9 @@
     <string name="goals_preview_withdraw_saved_fmt">Ahorrado %1$s → quedarán %2$s</string>
     <string name="goals_preview_withdraw_avail_fmt">Disponible %1$s → tendrás %2$s</string>
     <string name="goals_quick_all_fmt">Todo %1$s</string>
+    <string name="goals_ask_ai_pill">Pregúntale sobre esta meta</string>
+    <string name="goals_ai_context_chip_fmt">Meta: %1$s</string>
+    <string name="goals_ai_offline_hint">Puedes regresar y usar + Aportar o − Retirar.</string>
     <string name="goals_name_label">Nombre de la meta</string>
     <string name="goals_name_placeholder">Ej. Viaje, Laptop...</string>
     <string name="goals_icon_label">Icono</string>
