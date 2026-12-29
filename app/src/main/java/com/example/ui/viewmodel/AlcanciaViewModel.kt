@@ -655,6 +655,24 @@ class AlcanciaViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun updateGoalTransaction(
+        original: TransactionEntity,
+        newAmount: Double,
+        newNote: String,
+        goal: GoalEntity
+    ) {
+        viewModelScope.launch {
+            val updated = original.copy(
+                amount = newAmount,
+                note = newNote.trim(),
+                goalId = goal.id,
+                goalName = goal.name
+            )
+            financeRepository.updateTransaction(updated)
+            vibrateDevice()
+        }
+    }
+
     fun updateTransactionAndFuture(
         transaction: TransactionEntity,
         amount: Double,
@@ -1768,7 +1786,7 @@ REGLAS ESPECÍFICAS DE ESTA META:
                                 "aportar_a_meta", "retirar_de_meta" -> {
                                     val isWd = call.name == "retirar_de_meta"
                                     val contextGoalId = _activeGoalChatContext.value?.goalId
-                                    val metaId = call.arguments["metaId"]?.toString()?.toLongOrNull() ?: contextGoalId
+                                    val metaId = call.arguments["metaId"]?.toString()?.toDoubleOrNull()?.toLong() ?: contextGoalId
                                     val gwp = if (metaId != null) {
                                         goalsWithProgressState.value.find { it.goal.id == metaId }
                                     } else {
@@ -2272,7 +2290,7 @@ REGLAS ESPECÍFICAS DE ESTA META:
             }
             "planificar_meta" -> {
                 val contextGoalId = _activeGoalChatContext.value?.goalId
-                val metaId = args["metaId"]?.toString()?.toLongOrNull() ?: contextGoalId
+                val metaId = args["metaId"]?.toString()?.toDoubleOrNull()?.toLong() ?: contextGoalId
                 val goal = if (metaId != null) {
                     database.goalDao().getGoalById(metaId)
                 } else {
@@ -2607,7 +2625,7 @@ REGLAS ESPECÍFICAS DE ESTA META:
                     )
                 }
                 "aportar_a_meta" -> {
-                    val metaId = args["metaId"]?.toString()?.toLongOrNull() ?: _activeGoalChatContext.value?.goalId
+                    val metaId = args["metaId"]?.toString()?.toDoubleOrNull()?.toLong() ?: _activeGoalChatContext.value?.goalId
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "ID de meta requerido")
                     val monto = args["monto"]?.toString()?.toDoubleOrNull()
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "Monto no válido")
@@ -2662,7 +2680,7 @@ REGLAS ESPECÍFICAS DE ESTA META:
                     )
                 }
                 "retirar_de_meta" -> {
-                    val metaId = args["metaId"]?.toString()?.toLongOrNull() ?: _activeGoalChatContext.value?.goalId
+                    val metaId = args["metaId"]?.toString()?.toDoubleOrNull()?.toLong() ?: _activeGoalChatContext.value?.goalId
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "ID de meta requerido")
                     val monto = args["monto"]?.toString()?.toDoubleOrNull()
                         ?: return@withContext ToolExecutionResult(false, emptyMap(), "Monto no válido")

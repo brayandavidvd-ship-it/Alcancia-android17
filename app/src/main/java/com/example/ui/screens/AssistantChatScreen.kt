@@ -535,6 +535,7 @@ fun AssistantChatScreen(
             if (isEmptyState) {
                 EmptyChatGreeting(
                     palette = palette,
+                    activeGoalName = activeGoalContext?.goalName,
                     isVoiceListening = isVoiceListening,
                     animationsEnabled = animationsEnabled,
                     onSuggestionClick = { suggestion ->
@@ -1207,6 +1208,7 @@ private fun SuggestionGridCard(
 @Composable
 private fun EmptyChatGreeting(
     palette: InicioPalette.Colors,
+    activeGoalName: String? = null,
     isVoiceListening: Boolean = false,
     animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
     onSuggestionClick: (String) -> Unit
@@ -1220,39 +1222,82 @@ private fun EmptyChatGreeting(
     val sugTipsLabel = stringResource(R.string.chat_sug_tips_label)
     val sugTipsPrompt = stringResource(R.string.chat_sug_tips_prompt)
 
+    val goalDepositLabel = stringResource(R.string.chat_goal_sug_deposit_label)
+    val goalDepositPrompt = stringResource(R.string.chat_goal_sug_deposit_prompt)
+    val goalWithdrawLabel = stringResource(R.string.chat_goal_sug_withdraw_label)
+    val goalWithdrawPrompt = stringResource(R.string.chat_goal_sug_withdraw_prompt)
+    val goalWhenLabel = stringResource(R.string.chat_goal_sug_when_label)
+    val goalWhenPrompt = stringResource(R.string.chat_goal_sug_when_prompt)
+    val goalWeeklyLabel = stringResource(R.string.chat_goal_sug_weekly_label)
+    val goalWeeklyPrompt = stringResource(R.string.chat_goal_sug_weekly_prompt)
+
     val suggestions = remember(
         palette,
+        activeGoalName,
         sugSummaryLabel, sugSummaryPrompt,
         sugExpenseLabel, sugExpensePrompt,
         sugGoalLabel, sugGoalPrompt,
-        sugTipsLabel, sugTipsPrompt
+        sugTipsLabel, sugTipsPrompt,
+        goalDepositLabel, goalDepositPrompt,
+        goalWithdrawLabel, goalWithdrawPrompt,
+        goalWhenLabel, goalWhenPrompt,
+        goalWeeklyLabel, goalWeeklyPrompt
     ) {
-        listOf(
-            AssistantSuggestionItem(
-                label = sugSummaryLabel,
-                prompt = sugSummaryPrompt,
-                icon = Icons.Default.Insights,
-                tint = palette.accent
-            ),
-            AssistantSuggestionItem(
-                label = sugExpenseLabel,
-                prompt = sugExpensePrompt,
-                icon = Icons.Default.ArrowDownward,
-                tint = palette.gasto
-            ),
-            AssistantSuggestionItem(
-                label = sugGoalLabel,
-                prompt = sugGoalPrompt,
-                icon = Icons.Default.Savings,
-                tint = palette.ahorro
-            ),
-            AssistantSuggestionItem(
-                label = sugTipsLabel,
-                prompt = sugTipsPrompt,
-                icon = Icons.Default.Lightbulb,
-                tint = palette.ingreso
+        if (activeGoalName != null) {
+            listOf(
+                AssistantSuggestionItem(
+                    label = goalDepositLabel,
+                    prompt = goalDepositPrompt,
+                    icon = Icons.Default.ArrowUpward,
+                    tint = palette.ingreso
+                ),
+                AssistantSuggestionItem(
+                    label = goalWithdrawLabel,
+                    prompt = goalWithdrawPrompt,
+                    icon = Icons.Default.ArrowDownward,
+                    tint = palette.gasto
+                ),
+                AssistantSuggestionItem(
+                    label = goalWhenLabel,
+                    prompt = goalWhenPrompt,
+                    icon = Icons.Default.CalendarMonth,
+                    tint = palette.accent
+                ),
+                AssistantSuggestionItem(
+                    label = goalWeeklyLabel,
+                    prompt = goalWeeklyPrompt,
+                    icon = Icons.Default.Savings,
+                    tint = palette.ahorro
+                )
             )
-        )
+        } else {
+            listOf(
+                AssistantSuggestionItem(
+                    label = sugSummaryLabel,
+                    prompt = sugSummaryPrompt,
+                    icon = Icons.Default.Insights,
+                    tint = palette.accent
+                ),
+                AssistantSuggestionItem(
+                    label = sugExpenseLabel,
+                    prompt = sugExpensePrompt,
+                    icon = Icons.Default.ArrowDownward,
+                    tint = palette.gasto
+                ),
+                AssistantSuggestionItem(
+                    label = sugGoalLabel,
+                    prompt = sugGoalPrompt,
+                    icon = Icons.Default.Savings,
+                    tint = palette.ahorro
+                ),
+                AssistantSuggestionItem(
+                    label = sugTipsLabel,
+                    prompt = sugTipsPrompt,
+                    icon = Icons.Default.Lightbulb,
+                    tint = palette.ingreso
+                )
+            )
+        }
     }
 
     Column(
@@ -1272,7 +1317,11 @@ private fun EmptyChatGreeting(
         Spacer(modifier = Modifier.height(22.dp))
 
         Text(
-            text = stringResource(R.string.chat_empty_greeting),
+            text = if (activeGoalName != null) {
+                stringResource(R.string.chat_goal_empty_greeting_fmt, activeGoalName)
+            } else {
+                stringResource(R.string.chat_empty_greeting)
+            },
             fontSize = 26.sp,
             fontWeight = FontWeight.ExtraBold,
             color = palette.t1,
