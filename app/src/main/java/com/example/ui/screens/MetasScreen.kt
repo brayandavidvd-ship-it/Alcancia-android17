@@ -263,12 +263,13 @@ fun MetasScreen(
 
     // Track last seen goal id while closing so container-transform exit animates smoothly with zero ghost frame
     var renderedDetailGoalId by remember { mutableStateOf(selectedGoalId) }
+    val activeDetailId = selectedGoalId ?: renderedDetailGoalId
     val detailExpandProgress = remember { Animatable(if (selectedGoalId != null) 1f else 0f) }
     val detailExitAlpha = remember { Animatable(if (selectedGoalId != null) 1f else 0f) }
 
     LaunchedEffect(selectedGoalId, animationsEnabled) {
         if (selectedGoalId != null) {
-            val isRestoring = (renderedDetailGoalId == selectedGoalId && originBounds == null)
+            val isRestoring = (renderedDetailGoalId == selectedGoalId && originBounds == null && detailExitAlpha.value >= 0.99f)
             renderedDetailGoalId = selectedGoalId
             if (!animationsEnabled || isRestoring) {
                 detailExpandProgress.snapTo(1f)
@@ -302,6 +303,15 @@ fun MetasScreen(
                 renderedDetailGoalId = null
                 originBounds = null
             }
+        }
+    }
+
+    val selectedGoalExists = remember(selectedGoalId, goalsWithProgress) {
+        selectedGoalId == null || goalsWithProgress.any { it.goal.id == selectedGoalId }
+    }
+    LaunchedEffect(selectedGoalId, selectedGoalExists, goalsWithProgress) {
+        if (selectedGoalId != null && goalsWithProgress.isNotEmpty() && !selectedGoalExists) {
+            viewModel.selectMetasGoal(null)
         }
     }
 
@@ -674,7 +684,7 @@ fun MetasScreen(
             }
 
             // Expressive "+ Nueva meta" morphing FAB
-            if (renderedDetailGoalId == null) {
+            if (activeDetailId == null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -736,7 +746,6 @@ fun MetasScreen(
         }
 
         // 2. DETALLE DE META (Container-origin morph transition from tapped card)
-        val activeDetailId = renderedDetailGoalId
         val detailGoalProgress = remember(activeDetailId, goalsWithProgress) {
             if (activeDetailId != null) goalsWithProgress.find { it.goal.id == activeDetailId } else null
         }
@@ -797,8 +806,6 @@ fun MetasScreen(
                     onDeleteTransaction = { tx -> viewModel.deleteTransaction(tx) }
                 )
             }
-        } else if (selectedGoalId != null && detailGoalProgress == null) {
-            LaunchedEffect(Unit) { viewModel.selectMetasGoal(null) }
         }
 
         // Celebration overlay sits strictly above list and detail
