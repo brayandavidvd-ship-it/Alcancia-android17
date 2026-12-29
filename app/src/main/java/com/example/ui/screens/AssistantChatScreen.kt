@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,6 +75,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -321,153 +324,171 @@ fun AssistantChatScreen(
             .fillMaxSize()
             .background(palette.bg)
     ) {
-        // BLOQUE A: Encabezado compacto con chip de mes activo y selector de modelo
-        Row(
+        // BLOQUE A: Encabezado expresivo en dos filas limpias (sin recorte de título)
+        @OptIn(ExperimentalLayoutApi::class)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            AlcanciaIconButton(
-                onClick = onDismiss,
-                gesture = IconGesture.NudgeLeft,
-                visualSize = 40.dp,
-                containerColor = palette.s2,
-                modifier = Modifier.testTag("chat_back_button")
-            ) { iconModifier ->
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
-                    tint = palette.accent,
-                    modifier = iconModifier.size(20.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart
+            // Fila 1: Botón atrás | Título completo ✦ Alcancía IA | Recargar/Nuevo chat
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                InteractiveEmptyShape(
-                    initialShapeIndex = 2,
-                    containerColor = palette.accent.copy(alpha = 0.14f),
-                    size = 40.dp,
-                    touchTargetSize = 48.dp,
-                    modifier = Modifier.offset(x = (-4).dp)
-                )
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_title),
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.t1,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                AlcanciaIconButton(
+                    onClick = onDismiss,
+                    gesture = IconGesture.NudgeLeft,
+                    visualSize = 40.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.testTag("chat_back_button")
+                ) { iconModifier ->
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = iconModifier.size(20.dp)
                     )
-                    Surface(
-                        shape = CircleShape,
-                        color = palette.s2,
-                        border = BorderStroke(0.5.dp, palette.s3),
-                        modifier = Modifier.testTag("chat_context_month_chip")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CalendarMonth,
-                                contentDescription = null,
-                                tint = palette.t2,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = activeMonthChipLabel,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.t2,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.width(6.dp))
-
-            val modelChipInteraction = remember { MutableInteractionSource() }
-            Surface(
-                onClick = {
-                    alcanciaHaptics.tick()
-                    showModelBottomSheet = true
-                },
-                interactionSource = modelChipInteraction,
-                shape = CircleShape,
-                color = palette.s2,
-                border = BorderStroke(0.5.dp, palette.s3),
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag("model_toggle_chip")
-            ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
-                        tint = palette.accent,
+                        tint = palette.brand,
                         modifier = Modifier
-                            .size(14.dp)
+                            .size(20.dp)
                             .graphicsLayer {
                                 scaleX = headerSparkleScale
                                 scaleY = headerSparkleScale
                                 rotationZ = headerSparkleRotation
                             }
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isSpanish) "Modelo: $currentModelLabel" else "Model: $currentModelLabel",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.accent,
+                        text = if (isSpanish) "Alcancía IA" else "Alcancía AI",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = palette.t1,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.width(2.dp))
+                }
+
+                AlcanciaIconButton(
+                    onClick = { viewModel.resetChatConversation() },
+                    gesture = IconGesture.Spin360,
+                    visualSize = 40.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.testTag("chat_new_chat_button")
+                ) { iconModifier ->
                     Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.chat_select_model_desc),
-                        tint = palette.t2,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .iconGesture(modelChipInteraction, IconGesture.NudgeDown)
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.chat_new_chat_desc),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = iconModifier.size(20.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(4.dp))
+            // Fila 2: Píldoras compactas holgadas (Modelo y Mes activo)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val modelChipInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = {
+                        alcanciaHaptics.tick()
+                        showModelBottomSheet = true
+                    },
+                    interactionSource = modelChipInteraction,
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 1.dp,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .expressivePress(modelChipInteraction, pressedScale = 0.94f)
+                        .testTag("model_toggle_chip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = palette.brand,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .graphicsLayer {
+                                    scaleX = headerSparkleScale
+                                    scaleY = headerSparkleScale
+                                    rotationZ = headerSparkleRotation
+                                }
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isSpanish) "Modelo: $currentModelLabel" else "Model: $currentModelLabel",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.t1,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.chat_select_model_desc),
+                            tint = palette.t2,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .iconGesture(modelChipInteraction, IconGesture.NudgeDown)
+                        )
+                    }
+                }
 
-            AlcanciaIconButton(
-                onClick = { viewModel.resetChatConversation() },
-                gesture = IconGesture.Spin360,
-                visualSize = 40.dp,
-                containerColor = palette.s2,
-                modifier = Modifier.testTag("chat_new_chat_button")
-            ) { iconModifier ->
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = stringResource(R.string.chat_new_chat_desc),
-                    tint = palette.accent,
-                    modifier = iconModifier.size(20.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 1.dp,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("chat_context_month_chip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = null,
+                            tint = palette.t2,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = activeMonthChipLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.t2,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
 
@@ -712,25 +733,19 @@ fun AssistantChatScreen(
             }
 
             val voiceBorderWidth by animateDpAsState(
-                targetValue = if (isVoiceListening) 2.2.dp else 1.5.dp,
+                targetValue = if (isVoiceListening) 2.dp else 0.5.dp,
                 animationSpec = if (!animationsEnabled) snap() else spring(stiffness = Spring.StiffnessMediumLow),
                 label = "voice_border_width"
             )
-            val voiceGlowStart by animateColorAsState(
-                targetValue = if (isVoiceListening) palette.accent else InicioPalette.AiGradient.first(),
-                animationSpec = if (!animationsEnabled) snap() else tween(220),
-                label = "voice_glow_start"
+            val composerBorderColor by animateColorAsState(
+                targetValue = if (isVoiceListening) {
+                    palette.brand.copy(alpha = 0.72f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f)
+                },
+                animationSpec = if (!animationsEnabled) snap() else tween(200),
+                label = "composer_border_color"
             )
-            val voiceGlowEnd by animateColorAsState(
-                targetValue = if (isVoiceListening) palette.ingreso else InicioPalette.AiGradient.last(),
-                animationSpec = if (!animationsEnabled) snap() else tween(220),
-                label = "voice_glow_end"
-            )
-            val voiceBarBrush = if (isVoiceListening) {
-                Brush.horizontalGradient(listOf(voiceGlowStart, voiceGlowEnd, voiceGlowStart))
-            } else {
-                Brush.horizontalGradient(InicioPalette.AiGradient)
-            }
 
             AnimatedVisibility(
                 visible = isVoiceListening,
@@ -746,49 +761,51 @@ fun AssistantChatScreen(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(palette.accent)
+                            .background(palette.brand)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.chat_listening_voice),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
-                        color = palette.accent
+                        color = palette.brand
                     )
                 }
             }
 
             Surface(
-                shape = RoundedCornerShape(32.dp),
-                color = palette.s1,
+                shape = RoundedCornerShape(30.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 3.dp,
+                shadowElevation = 2.dp,
                 border = BorderStroke(
                     width = voiceBorderWidth,
-                    brush = voiceBarBrush
+                    color = composerBorderColor
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = 60.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
-                        tint = InicioPalette.AiSparkle,
-                        modifier = Modifier.size(22.dp)
+                        tint = palette.brand,
+                        modifier = Modifier.size(20.dp)
                     )
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
 
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 6.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (inputValue.text.isEmpty()) {
@@ -804,11 +821,11 @@ fun AssistantChatScreen(
                             value = inputValue,
                             onValueChange = { inputValue = it },
                             textStyle = TextStyle(
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                                 color = palette.t1,
-                                lineHeight = 20.sp
+                                lineHeight = 21.sp
                             ),
-                            cursorBrush = SolidColor(palette.accent),
+                            cursorBrush = SolidColor(palette.brand),
                             maxLines = 4,
                             keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
@@ -827,7 +844,7 @@ fun AssistantChatScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
 
                     AiVoiceMicButton(
                         palette = palette,
@@ -840,27 +857,39 @@ fun AssistantChatScreen(
                         modifier = Modifier.testTag("chat_mic_button")
                     )
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
 
+                    val sendButtonFg = expressiveContrastTextColor(
+                        background = if (isTyping) palette.gasto else palette.brand,
+                        preferred = palette.onBrand
+                    )
                     if (isTyping) {
-                        AlcanciaIconButton(
+                        val stopInteraction = remember { MutableInteractionSource() }
+                        Surface(
                             onClick = {
                                 alcanciaHaptics.press()
                                 viewModel.stopGeneration()
                             },
-                            visualSize = 40.dp,
-                            containerColor = palette.gasto,
-                            modifier = Modifier.testTag("chat_stop_button")
-                        ) { iconModifier ->
-                            Icon(
-                                imageVector = Icons.Default.Stop,
-                                contentDescription = stringResource(R.string.chat_stop_desc),
-                                tint = palette.onBrand,
-                                modifier = iconModifier.size(20.dp)
-                            )
+                            interactionSource = stopInteraction,
+                            shape = CircleShape,
+                            color = palette.gasto,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .expressivePress(stopInteraction, pressedScale = 0.88f)
+                                .testTag("chat_stop_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Stop,
+                                    contentDescription = stringResource(R.string.chat_stop_desc),
+                                    tint = sendButtonFg,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     } else {
-                        AlcanciaIconButton(
+                        val sendInteraction = remember { MutableInteractionSource() }
+                        Surface(
                             onClick = {
                                 val trimmed = inputValue.text.trim()
                                 if (trimmed.isNotEmpty()) {
@@ -869,17 +898,24 @@ fun AssistantChatScreen(
                                     viewModel.sendChatMessage(trimmed)
                                 }
                             },
-                            gesture = IconGesture.NudgeUp,
-                            visualSize = 40.dp,
-                            containerColor = palette.brand,
-                            modifier = Modifier.testTag("chat_send_button")
-                        ) { iconModifier ->
-                            Icon(
-                                imageVector = Icons.Default.ArrowUpward,
-                                contentDescription = stringResource(R.string.chat_send_desc),
-                                tint = palette.onBrand,
-                                modifier = iconModifier.size(20.dp)
-                            )
+                            interactionSource = sendInteraction,
+                            shape = ExpressiveCornerShapes.AsymmetricBadge,
+                            color = palette.brand,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .expressivePress(sendInteraction, pressedScale = 0.88f)
+                                .testTag("chat_send_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.ArrowUpward,
+                                    contentDescription = stringResource(R.string.chat_send_desc),
+                                    tint = sendButtonFg,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .iconGesture(sendInteraction, IconGesture.NudgeUp)
+                                )
+                            }
                         }
                     }
                 }
@@ -1089,41 +1125,41 @@ private fun SuggestionGridCard(
             onClick()
         },
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(24.dp),
-        color = palette.s1,
-        border = BorderStroke(1.dp, palette.s3),
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 2.dp,
         modifier = modifier
-            .heightIn(min = 96.dp)
-            .expressivePress(interactionSource, pressedScale = 0.95f)
+            .heightIn(min = 104.dp)
+            .expressivePress(interactionSource, pressedScale = 0.94f)
             .testTag("suggestion_chip_${item.prompt.replace(" ", "_")}")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(40.dp)
                     .clip(ExpressiveCornerShapes.AsymmetricBadge)
-                    .background(item.tint.copy(alpha = 0.16f)),
+                    .background(item.tint.copy(alpha = 0.20f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = item.icon,
                     contentDescription = null,
                     tint = item.tint,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Text(
                 text = item.label,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = palette.t1,
-                lineHeight = 17.sp,
+                lineHeight = 18.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1320,10 +1356,10 @@ private fun ChatMessageItem(
                 )
                 Surface(
                     shape = RoundedCornerShape(
-                        topStart = 22.dp,
-                        topEnd = 22.dp,
-                        bottomStart = 22.dp,
-                        bottomEnd = 6.dp
+                        topStart = 24.dp,
+                        topEnd = 24.dp,
+                        bottomStart = 24.dp,
+                        bottomEnd = 8.dp
                     ),
                     color = palette.brand,
                     modifier = Modifier
@@ -1385,18 +1421,18 @@ private fun ChatMessageItem(
                     val bubbleMaxWidth = maxWidth * 0.88f
                     Surface(
                         shape = RoundedCornerShape(
-                            topStart = 6.dp,
-                            topEnd = 20.dp,
-                            bottomStart = 20.dp,
-                            bottomEnd = 20.dp
+                            topStart = 8.dp,
+                            topEnd = 24.dp,
+                            bottomStart = 24.dp,
+                            bottomEnd = 24.dp
                         ),
-                        color = palette.s1,
-                        border = BorderStroke(1.dp, palette.s3),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 1.dp,
                         modifier = Modifier
                             .widthIn(max = bubbleMaxWidth)
                             .testTag("assistant_chat_bubble")
                     ) {
-                        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                             if (message.isStreaming) {
                                 LiveStreamingMarkdownText(
                                     streamingText = message.text,
@@ -2068,9 +2104,9 @@ private fun PulsingThinkingIndicator(
     isSpanish: Boolean = LocalConfiguration.current.locales[0].language.startsWith("es", ignoreCase = true)
 ) {
     Surface(
-        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 22.dp),
-        color = palette.s1,
-        border = BorderStroke(1.dp, palette.s3),
+        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 1.dp,
         modifier = Modifier.testTag("assistant_thinking_indicator")
     ) {
         Row(
@@ -2279,18 +2315,33 @@ private fun parseMarkdownToAnnotatedString(input: String): AnnotatedString {
         }
     }
     val processedText = lines.joinToString("\n")
+    // Safely close any dangling "**" bold marker while streaming so stray asterisks never flash on screen
+    val safeText = run {
+        var working = processedText
+        val markerCount = Regex("\\*\\*").findAll(working).count()
+        if (markerCount % 2 == 1) {
+            val lastIdx = working.lastIndexOf("**")
+            val tailAfter = working.substring(lastIdx + 2)
+            working = if (tailAfter.isBlank()) {
+                working.removeRange(lastIdx, lastIdx + 2)
+            } else {
+                "$working**"
+            }
+        }
+        working
+    }
 
     return buildAnnotatedString {
         var cursor = 0
         val pattern = Pattern.compile("(\\*\\*(.*?)\\*\\*)|((?<!\\*)\\*([^*]+)\\*(?!\\*))|(`(.*?)`)")
-        val matcher = pattern.matcher(processedText)
+        val matcher = pattern.matcher(safeText)
 
         while (matcher.find()) {
             val start = matcher.start()
             val end = matcher.end()
 
             if (start > cursor) {
-                append(processedText.substring(cursor, start))
+                append(safeText.substring(cursor, start).replace("**", ""))
             }
 
             val boldGroup = matcher.group(2)
@@ -2322,8 +2373,8 @@ private fun parseMarkdownToAnnotatedString(input: String): AnnotatedString {
             cursor = end
         }
 
-        if (cursor < processedText.length) {
-            append(processedText.substring(cursor))
+        if (cursor < safeText.length) {
+            append(safeText.substring(cursor).replace("**", ""))
         }
     }
 }

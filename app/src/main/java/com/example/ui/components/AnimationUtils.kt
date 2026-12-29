@@ -664,52 +664,82 @@ fun ExpressiveOriginDialog(
     onDismissFinished: () -> Unit,
     contentAlignment: Alignment = Alignment.Center,
     contentPadding: Dp = 16.dp,
+    clipShape: Shape = RoundedCornerShape(32.dp),
     content: @Composable BoxScope.(progress: Float, requestClose: () -> Unit) -> Unit
 ) {
     val animationsEnabled = rememberSystemAnimationsEnabled()
     val progress = remember { Animatable(if (animationsEnabled) 0f else 1f) }
+    val exitAlpha = remember { Animatable(if (animationsEnabled) 0f else 1f) }
     var isClosing by remember { mutableStateOf(false) }
+    var hasDismissed by remember { mutableStateOf(false) }
     var destBounds by remember { mutableStateOf<Rect?>(null) }
 
     fun requestClose() {
-        if (isClosing) return
+        if (isClosing || hasDismissed) return
+        if (!animationsEnabled) {
+            hasDismissed = true
+            onDismissFinished()
+            return
+        }
         isClosing = true
     }
 
     LaunchedEffect(visible, animationsEnabled) {
         if (!visible) return@LaunchedEffect
         isClosing = false
+        hasDismissed = false
         if (!animationsEnabled) {
             progress.snapTo(1f)
+            exitAlpha.snapTo(1f)
         } else {
             progress.snapTo(0f)
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.72f,
-                    stiffness = 300f
+            exitAlpha.snapTo(0f)
+            launch {
+                exitAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
                 )
-            )
+            }
+            launch {
+                progress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.74f,
+                        stiffness = 320f
+                    )
+                )
+            }
         }
     }
 
     LaunchedEffect(isClosing, animationsEnabled) {
-        if (!isClosing) return@LaunchedEffect
+        if (!isClosing || hasDismissed) return@LaunchedEffect
         if (!animationsEnabled) {
             progress.snapTo(0f)
+            exitAlpha.snapTo(0f)
         } else {
-            progress.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = 0.88f,
-                    stiffness = 440f
+            val fadeJob = launch {
+                exitAlpha.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
                 )
-            )
+            }
+            val shrinkJob = launch {
+                progress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 145, easing = FastOutSlowInEasing)
+                )
+            }
+            fadeJob.join()
+            shrinkJob.join()
         }
-        onDismissFinished()
+        if (!hasDismissed) {
+            hasDismissed = true
+            onDismissFinished()
+        }
     }
 
-    if (!visible) return
+    if (!visible || hasDismissed) return
 
     Dialog(
         onDismissRequest = {
@@ -725,11 +755,13 @@ fun ExpressiveOriginDialog(
     ) {
         val p = progress.value
         val clampedP = p.coerceIn(0f, 1f)
+        val a = exitAlpha.value.coerceIn(0f, 1f)
+        val visualProgress = (clampedP * a).coerceIn(0f, 1f)
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(scrimColor.copy(alpha = scrimColor.alpha * clampedP))
+                .background(scrimColor.copy(alpha = scrimColor.alpha * a))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -757,22 +789,26 @@ fun ExpressiveOriginDialog(
                         .graphicsLayer {
                             val dest = destBounds
                             val src = originBounds
+                            clip = true
+                            shape = clipShape
                             if (animationsEnabled && src != null && dest != null && dest.width > 1f && dest.height > 1f) {
                                 val inv = 1f - p
                                 translationX = (src.center.x - dest.center.x) * inv
                                 translationY = (src.center.y - dest.center.y) * inv
-                                val sx = (src.width / dest.width).coerceIn(0.20f, 1f)
-                                val sy = (src.height / dest.height).coerceIn(0.20f, 1f)
+                                val sx = (src.width / dest.width).coerceIn(0.28f, 1f)
+                                val sy = (src.height / dest.height).coerceIn(0.28f, 1f)
                                 scaleX = sx + (1f - sx) * p
                                 scaleY = sy + (1f - sy) * p
                                 transformOrigin = TransformOrigin.Center
-                                alpha = (0.20f + 0.80f * clampedP).coerceIn(0f, 1f)
+                                alpha = a
                             } else if (animationsEnabled) {
-                                val s = 0.88f + 0.12f * p
+                                val s = 0.90f + 0.10f * p
                                 scaleX = s
                                 scaleY = s
-                                translationY = (1f - p) * 44f
-                                alpha = clampedP
+                                translationY = (1f - p) * 32f
+                                alpha = a
+                            } else {
+                                alpha = if (hasDismissed) 0f else 1f
                             }
                         }
                         .clickable(
@@ -780,7 +816,7 @@ fun ExpressiveOriginDialog(
                             indication = null
                         ) { /* consume clicks inside modal card */ }
                 ) {
-                    content(clampedP, ::requestClose)
+                    content(visualProgress, ::requestClose)
                 }
             }
         }

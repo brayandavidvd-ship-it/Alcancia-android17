@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -143,7 +144,7 @@ fun AppLockScreen(
             return@LaunchedEffect
         }
         showErrorDiamonds = true
-        delay(650L)
+        delay(850L)
         showErrorDiamonds = false
     }
 
@@ -304,14 +305,17 @@ fun AppLockScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 20.dp, vertical = 28.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 380.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            Spacer(modifier = Modifier.weight(0.55f))
             if (lockMode != LockScreenMode.VERIFY_PIN) {
                 Surface(
                     shape = ExpressiveCornerShapes.AsymmetricBadge,
@@ -365,11 +369,12 @@ fun AppLockScreen(
 
             Spacer(modifier = Modifier.height(30.dp))
 
-            // 4-state Expressive PIN Indicators: Idle hollow circle / Filling tilted organic pill / Error red diamonds + shake / Success income stagger
+            // 4-state Expressive PIN Indicators (Plate 3):
+            // Idle hollow circle / Filling tilted organic leaf / Error red diamonds + shake / Success income stagger
             if ((settings.isPinEnabled && settings.pinCode.isNotEmpty()) || lockMode != LockScreenMode.VERIFY_PIN) {
                 Row(
-                    modifier = Modifier.expressiveShake(triggerCount = errorShakeCount, amplitudeDp = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.expressiveShake(triggerCount = errorShakeCount, amplitudeDp = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     for (i in 0 until 4) {
@@ -379,9 +384,9 @@ fun AppLockScreen(
 
                         val dotScale by animateFloatAsState(
                             targetValue = when {
-                                isSuccessDot -> 1.28f
-                                isErrorState -> 1.06f
-                                isFilled -> 1.15f
+                                isSuccessDot -> 1.30f
+                                isErrorState -> 1.10f
+                                isFilled -> 1.18f
                                 else -> 1f
                             },
                             animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialBouncy,
@@ -391,7 +396,7 @@ fun AppLockScreen(
                             targetValue = when {
                                 isErrorState -> 45f
                                 isSuccessDot -> 0f
-                                isFilled -> -12f
+                                isFilled -> -22f
                                 else -> 0f
                             },
                             animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialFast,
@@ -399,20 +404,20 @@ fun AppLockScreen(
                         )
                         val dotWidth by animateDpAsState(
                             targetValue = when {
-                                isErrorState -> 16.dp
-                                isSuccessDot -> 20.dp
-                                isFilled -> 22.dp
-                                else -> 16.dp
+                                isErrorState -> 22.dp
+                                isSuccessDot -> 24.dp
+                                isFilled -> 28.dp
+                                else -> 20.dp
                             },
                             animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
                             label = "pin_dot_w_$i"
                         )
                         val dotHeight by animateDpAsState(
                             targetValue = when {
-                                isErrorState -> 16.dp
-                                isSuccessDot -> 20.dp
-                                isFilled -> 16.dp
-                                else -> 16.dp
+                                isErrorState -> 22.dp
+                                isSuccessDot -> 24.dp
+                                isFilled -> 22.dp
+                                else -> 20.dp
                             },
                             animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
                             label = "pin_dot_h_$i"
@@ -437,7 +442,7 @@ fun AppLockScreen(
                             label = "pin_dot_border_$i"
                         )
                         val dotShape = when {
-                            isErrorState -> RoundedCornerShape(4.dp)
+                            isErrorState -> RoundedCornerShape(5.dp)
                             isFilled && !isSuccessDot -> ExpressiveCornerShapes.AsymmetricPill
                             else -> CircleShape
                         }
@@ -453,7 +458,7 @@ fun AppLockScreen(
                                 .clip(dotShape)
                                 .background(dotFillColor)
                                 .border(
-                                    width = if (isFilled || isErrorState || isSuccessDot) 0.dp else 1.8.dp,
+                                    width = if (isFilled || isErrorState || isSuccessDot) 0.dp else 2.2.dp,
                                     color = dotBorderColor,
                                     shape = dotShape
                                 )
@@ -520,9 +525,9 @@ fun AppLockScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.weight(0.55f))
 
-                // Keypad (3x4) — Plate 3 organic asymmetric keys (row 4 = empty | 0 | DEL)
+                // Keypad (3x4) — Plate 3 bold full-width organic asymmetric petal keys (row 4 = empty | 0 | DEL)
                 val keypadButtons = listOf(
                     listOf("1", "2", "3"),
                     listOf("4", "5", "6"),
@@ -531,18 +536,24 @@ fun AppLockScreen(
                 )
 
                 Column(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     for (row in keypadButtons) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             for (key in row) {
                                 when (key) {
                                     "" -> {
-                                        Spacer(modifier = Modifier.size(width = 72.dp, height = 64.dp))
+                                        Spacer(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(72.dp)
+                                        )
                                     }
                                     "DEL" -> {
                                         KeypadIconButton(
@@ -554,13 +565,14 @@ fun AppLockScreen(
                                                     viewModel.vibrateDevice("LOW")
                                                 }
                                             },
-                                            animationsEnabled = animationsEnabled
+                                            animationsEnabled = animationsEnabled,
+                                            modifier = Modifier.weight(1f)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.Backspace,
                                                 contentDescription = stringResource(R.string.action_delete),
-                                                tint = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(24.dp)
+                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.size(26.dp)
                                             )
                                         }
                                     }
@@ -568,6 +580,7 @@ fun AppLockScreen(
                                         KeypadDigitButton(
                                             digit = key,
                                             animationsEnabled = animationsEnabled,
+                                            modifier = Modifier.weight(1f),
                                             onClick = {
                                                 if (!isLockedOut && !isUnlockSuccess && pinEntered.length < 4) {
                                                     showErrorDiamonds = false
@@ -644,17 +657,18 @@ fun AppLockScreen(
 
                 // Bottom full-width biometrics pill (Plate 3)
                 if (settings.isFingerprintEnabled && lockMode == LockScreenMode.VERIFY_PIN) {
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
                     val bioInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = { authenticateWithBiometrics() },
                         interactionSource = bioInteraction,
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(32.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        tonalElevation = 2.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .height(56.dp)
                             .expressivePress(bioInteraction, pressedScale = 0.96f)
                             .testTag("lock_biometric_pill_btn")
                     ) {
@@ -675,8 +689,9 @@ fun AppLockScreen(
                             Text(
                                 text = stringResource(R.string.lock_fp_hint),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
                             )
                         }
                     }
@@ -713,6 +728,7 @@ fun AppLockScreen(
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
+                Spacer(modifier = Modifier.weight(0.55f))
             }
         }
     }
@@ -722,56 +738,58 @@ fun AppLockScreen(
 private fun KeypadDigitButton(
     digit: String,
     animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val cornerRadiusTopStart by animateDpAsState(
-        targetValue = if (isPressed) 14.dp else 28.dp,
+    val cornerRadiusMajor by animateDpAsState(
+        targetValue = if (isPressed) 16.dp else 36.dp,
         animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
-        label = "pin_digit_ts"
+        label = "pin_digit_major"
     )
-    val cornerRadiusTopEnd by animateDpAsState(
-        targetValue = if (isPressed) 14.dp else 18.dp,
+    val cornerRadiusMinor by animateDpAsState(
+        targetValue = if (isPressed) 16.dp else 16.dp,
         animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
-        label = "pin_digit_te"
+        label = "pin_digit_minor"
     )
     val bgColor by animateColorAsState(
-        targetValue = if (isPressed) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 80),
+        targetValue = if (isPressed) cs.primaryContainer else cs.surfaceContainerHigh,
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 85),
         label = "pin_digit_bg"
     )
+    val borderColor by animateColorAsState(
+        targetValue = if (isPressed) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.22f),
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 85),
+        label = "pin_digit_border"
+    )
     val keyShape = RoundedCornerShape(
-        topStart = cornerRadiusTopStart,
-        topEnd = cornerRadiusTopEnd,
-        bottomStart = cornerRadiusTopEnd,
-        bottomEnd = cornerRadiusTopStart
+        topStart = cornerRadiusMajor,
+        topEnd = cornerRadiusMinor,
+        bottomStart = cornerRadiusMinor,
+        bottomEnd = cornerRadiusMajor
     )
 
     Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
         shape = keyShape,
         color = bgColor,
-        modifier = Modifier
-            .size(width = 72.dp, height = 64.dp)
+        tonalElevation = if (isPressed) 0.dp else 3.dp,
+        shadowElevation = if (isPressed) 0.dp else 1.dp,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .height(72.dp)
             .expressivePress(interactionSource, pressedScale = 0.88f)
-            .clip(keyShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = digit,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                fontSize = 24.sp,
-                color = if (isPressed) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 28.sp,
+                color = if (isPressed) cs.onPrimaryContainer else cs.onSurface
             )
         }
     }
@@ -781,38 +799,50 @@ private fun KeypadDigitButton(
 private fun KeypadIconButton(
     onClick: () -> Unit,
     animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed) 14.dp else 24.dp,
+    val cornerRadiusMajor by animateDpAsState(
+        targetValue = if (isPressed) 16.dp else 36.dp,
         animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
-        label = "pin_icon_corner"
+        label = "pin_icon_major"
+    )
+    val cornerRadiusMinor by animateDpAsState(
+        targetValue = if (isPressed) 16.dp else 16.dp,
+        animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
+        label = "pin_icon_minor"
     )
     val bgColor by animateColorAsState(
-        targetValue = if (isPressed) {
-            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.90f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
-        },
-        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 80),
+        targetValue = if (isPressed) cs.primaryContainer else cs.secondaryContainer,
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 85),
         label = "pin_icon_bg"
     )
-    val keyShape = RoundedCornerShape(cornerRadius)
+    val borderColor by animateColorAsState(
+        targetValue = if (isPressed) cs.primary.copy(alpha = 0.50f) else cs.outlineVariant.copy(alpha = 0.22f),
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 85),
+        label = "pin_icon_border"
+    )
+    val keyShape = RoundedCornerShape(
+        topStart = cornerRadiusMajor,
+        topEnd = cornerRadiusMinor,
+        bottomStart = cornerRadiusMinor,
+        bottomEnd = cornerRadiusMajor
+    )
 
     Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
         shape = keyShape,
         color = bgColor,
-        modifier = Modifier
-            .size(width = 72.dp, height = 64.dp)
+        tonalElevation = if (isPressed) 0.dp else 3.dp,
+        shadowElevation = if (isPressed) 0.dp else 1.dp,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .height(72.dp)
             .expressivePress(interactionSource, pressedScale = 0.88f)
-            .clip(keyShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
     ) {
         Box(contentAlignment = Alignment.Center) {
             content()

@@ -1645,7 +1645,7 @@ fun InicioScreen(
             contentAlignment = Alignment.BottomCenter,
             contentPadding = 16.dp
         ) { progress, requestClose ->
-            val borderAlpha = (0.14f + (1f - progress) * 0.28f).coerceIn(0.10f, 0.45f)
+            val borderAlpha = (0.22f * progress).coerceIn(0f, 0.24f)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1653,7 +1653,7 @@ fun InicioScreen(
                 shape = RoundedCornerShape(32.dp),
                 color = palette.s1,
                 border = BorderStroke(1.dp, typeColor.copy(alpha = borderAlpha)),
-                shadowElevation = 14.dp
+                shadowElevation = (12f * progress).dp
             ) {
                 Column(
                     modifier = Modifier
@@ -1932,13 +1932,13 @@ fun InicioScreen(
             },
             contentAlignment = Alignment.Center,
             contentPadding = 20.dp
-        ) { _, requestClose ->
+        ) { progress, requestClose ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(32.dp),
                 color = palette.s1,
-                border = BorderStroke(1.5.dp, palette.gasto.copy(alpha = 0.72f)),
-                shadowElevation = 14.dp
+                border = BorderStroke(1.5.dp, palette.gasto.copy(alpha = 0.72f * progress)),
+                shadowElevation = (12f * progress).dp
             ) {
                 Column(
                     modifier = Modifier
@@ -2093,13 +2093,13 @@ fun InicioScreen(
             },
             contentAlignment = Alignment.Center,
             contentPadding = 20.dp
-        ) { _, requestClose ->
+        ) { progress, requestClose ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(32.dp),
                 color = palette.s1,
-                border = BorderStroke(1.5.dp, palette.gasto.copy(alpha = 0.72f)),
-                shadowElevation = 14.dp
+                border = BorderStroke(1.5.dp, palette.gasto.copy(alpha = 0.72f * progress)),
+                shadowElevation = (12f * progress).dp
             ) {
                 Column(
                     modifier = Modifier

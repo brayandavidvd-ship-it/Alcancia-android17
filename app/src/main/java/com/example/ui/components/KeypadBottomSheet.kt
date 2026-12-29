@@ -21,7 +21,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,13 +45,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import android.widget.Toast
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Savings
@@ -241,8 +241,8 @@ fun AddTransactionBottomSheet(
     AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -260,47 +260,117 @@ fun AddTransactionBottomSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 36.dp)
         ) {
-            // Header with title
+            val cs = MaterialTheme.colorScheme
+            val headerTitle = when {
+                initialTransaction != null -> stringResource(R.string.keypad_edit_movement)
+                mainTab == "INCOME" -> if (languageCode == "es") "Nuevo ingreso" else "New income"
+                mainTab == "SAVINGS" -> stringResource(R.string.label_saving)
+                else -> if (languageCode == "es") "Nuevo gasto" else "New expense"
+            }
+
+            // Header (Plate 2): tonal circular close button on the left + dynamic bold title
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Surface(
+                    shape = CircleShape,
+                    color = cs.surfaceContainerHigh,
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(activeColor)
-                    )
-                    Text(
-                        text = stringResource(if (initialTransaction != null) R.string.keypad_edit_movement else R.string.keypad_new_movement),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    AlcanciaIconButton(
+                        onClick = {
+                            alcanciaHaptics.tick()
+                            onDismiss()
+                        },
+                        gesture = IconGesture.Rotate90,
+                        visualSize = 48.dp
+                    ) { iconModifier ->
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = cs.onSurface,
+                            modifier = iconModifier.size(20.dp)
+                        )
+                    }
                 }
-                AlcanciaIconButton(
-                    onClick = {
-                        alcanciaHaptics.tick()
-                        onDismiss()
+                AnimatedContent(
+                    targetState = headerTitle,
+                    transitionSpec = {
+                        if (!animationsEnabled) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            (fadeIn(tween(120)) + slideInVertically(tween(140)) { it / 3 }) togetherWith
+                                fadeOut(tween(80))
+                        }
                     },
-                    gesture = IconGesture.Rotate90,
-                    visualSize = 40.dp
-                ) { iconModifier ->
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.action_close),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = iconModifier
+                    label = "keypad_header_title",
+                    modifier = Modifier.weight(1f)
+                ) { titleText ->
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Hero Amount Display (Plate 2): displayLarge bold, right below header
+            val prefixSign = when (mainTab) {
+                "INCOME" -> "+"
+                "SAVINGS" -> if (savingSubtype == "WITHDRAW") "+" else "-"
+                else -> "-"
+            }
+            AnimatedContent(
+                targetState = "$prefixSign$currencySymbol$amountString",
+                transitionSpec = {
+                    if (!animationsEnabled) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(110)) +
+                            slideInVertically(
+                                animationSpec = spring(
+                                    dampingRatio = 0.65f,
+                                    stiffness = 460f
+                                )
+                            ) { it / 3 } +
+                            scaleIn(
+                                animationSpec = spring(
+                                    dampingRatio = 0.62f,
+                                    stiffness = 420f
+                                ),
+                                initialScale = 0.90f
+                            )) togetherWith fadeOut(tween(70))
+                    }
+                },
+                label = "keypad_amount_anim",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("keypad_amount_display")
+            ) { displayed ->
+                Text(
+                    text = displayed,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = numberFont,
+                        fontSize = 54.sp,
+                        lineHeight = 60.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = activeColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             // 3-way Connected ToggleButton Group (draggable + tappable): Gasto | Ingreso | Ahorro
             val tabKeys = remember { listOf("EXPENSE", "INCOME", "SAVINGS") }
@@ -311,7 +381,6 @@ fun AddTransactionBottomSheet(
             )
             val currentMainTabState by rememberUpdatedState(mainTab)
             val hapticsState by rememberUpdatedState(alcanciaHaptics)
-            val cs = MaterialTheme.colorScheme
 
             @OptIn(ExperimentalMaterial3ExpressiveApi::class)
             Row(
@@ -344,62 +413,81 @@ fun AddTransactionBottomSheet(
                             onDragCancel = { lastDragIdx = -1 }
                         )
                     },
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                tabItems.forEachIndexed { index, (key, label, icon) ->
+                tabItems.forEach { (key, label, icon) ->
                     val isSelected = mainTab == key
                     val semanticColor = when (key) {
                         "INCOME" -> incomeColor
                         "SAVINGS" -> savingsColor
                         else -> expenseColor
                     }
-                    val onSemanticColor = contrastingSchemeContentColor(semanticColor)
+                    val onSemanticColor = expressiveContrastTextColor(
+                        background = semanticColor,
+                        preferred = cs.onPrimary
+                    )
                     val interactionSource = remember(key) { MutableInteractionSource() }
-                    val shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        tabItems.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    }
-                    ToggleButton(
-                        checked = isSelected,
-                        onCheckedChange = {
+                    val pillRadius by animateDpAsState(
+                        targetValue = if (isSelected) 28.dp else 18.dp,
+                        animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
+                        label = "tab_pill_radius_$key"
+                    )
+                    val containerColor by animateColorAsState(
+                        targetValue = if (isSelected) semanticColor else cs.surfaceContainerHigh,
+                        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 160),
+                        label = "tab_pill_bg_$key"
+                    )
+                    val contentColor by animateColorAsState(
+                        targetValue = if (isSelected) onSemanticColor else cs.onSurfaceVariant,
+                        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 160),
+                        label = "tab_pill_fg_$key"
+                    )
+
+                    Surface(
+                        onClick = {
                             if (!isSelected) {
                                 alcanciaHaptics.tick()
                                 mainTab = key
                             }
                         },
-                        shapes = shapes,
-                        colors = ToggleButtonDefaults.colors(
-                            containerColor = cs.surfaceContainerHigh,
-                            contentColor = cs.onSurfaceVariant,
-                            checkedContainerColor = semanticColor,
-                            checkedContentColor = onSemanticColor
-                        ),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                         interactionSource = interactionSource,
+                        shape = RoundedCornerShape(pillRadius),
+                        color = containerColor,
+                        tonalElevation = if (isSelected) 3.dp else 1.dp,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                             .expressivePress(interactionSource, pressedScale = 0.92f)
                     ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = contentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = contentColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
 
-            // If Ahorro: Sub-toggle (Aporte vs Retiro) and Goal Picker
+            // If Ahorro: Sub-toggle (Aporte vs Retiro) and Goal Picker (FlowRow)
             if (mainTab == "SAVINGS") {
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
@@ -409,7 +497,7 @@ fun AddTransactionBottomSheet(
                     SavingsSubtypePill(
                         label = stringResource(R.string.keypad_deposit_pill),
                         selected = savingSubtype == "DEPOSIT",
-                        accentColor = savingsColor,
+                        accentColor = cs.primary,
                         onClick = {
                             if (savingSubtype != "DEPOSIT") {
                                 alcanciaHaptics.tick()
@@ -421,7 +509,7 @@ fun AddTransactionBottomSheet(
                     SavingsSubtypePill(
                         label = stringResource(R.string.keypad_withdraw_pill),
                         selected = savingSubtype == "WITHDRAW",
-                        accentColor = savingsColor,
+                        accentColor = cs.primary,
                         onClick = {
                             if (savingSubtype != "WITHDRAW") {
                                 alcanciaHaptics.tick()
@@ -436,8 +524,8 @@ fun AddTransactionBottomSheet(
 
                 if (goals.isEmpty()) {
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceContainerHigh,
+                        shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -448,7 +536,7 @@ fun AddTransactionBottomSheet(
                                 text = stringResource(R.string.keypad_no_goals),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = cs.onSurface
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             if (onCreateGoal != null) {
@@ -459,7 +547,8 @@ fun AddTransactionBottomSheet(
                                         onCreateGoal()
                                     },
                                     interactionSource = createGoalInteraction,
-                                    shape = RoundedCornerShape(14.dp)
+                                    shape = RoundedCornerShape(20.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Add,
@@ -477,15 +566,15 @@ fun AddTransactionBottomSheet(
                 } else {
                     Text(
                         text = stringResource(R.string.keypad_select_goal),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         for (g in goals) {
                             val isGoalSelected = selectedGoal?.id == g.id
@@ -497,118 +586,135 @@ fun AddTransactionBottomSheet(
                                     selectedGoal = g
                                 },
                                 interactionSource = goalChipInteraction,
+                                leadingIcon = if (isGoalSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
                                 label = {
-                                    Text("${g.emoji} ${g.name}", fontWeight = if (isGoalSelected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false)
+                                    Text(
+                                        "${g.emoji} ${g.name}",
+                                        fontWeight = if (isGoalSelected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                border = null,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = savingsColor.copy(alpha = 0.2f),
-                                    selectedLabelColor = savingsColor
+                                    containerColor = cs.surfaceContainerHigh,
+                                    labelColor = cs.onSurface,
+                                    selectedContainerColor = cs.primary,
+                                    selectedLabelColor = cs.onPrimary,
+                                    selectedLeadingIconColor = cs.onPrimary
                                 ),
-                                modifier = Modifier.expressivePress(goalChipInteraction, pressedScale = 0.90f)
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .expressivePress(goalChipInteraction, pressedScale = 0.90f)
+                            )
+                        }
+                        if (onCreateGoal != null) {
+                            val addGoalInteraction = remember { MutableInteractionSource() }
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    alcanciaHaptics.tick()
+                                    onDismiss()
+                                    onCreateGoal()
+                                },
+                                interactionSource = addGoalInteraction,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = if (languageCode == "es") "Meta" else "Goal",
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                },
+                                shape = RoundedCornerShape(20.dp),
+                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = cs.surfaceContainer,
+                                    labelColor = cs.onSurfaceVariant,
+                                    iconColor = cs.primary
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .expressivePress(addGoalInteraction, pressedScale = 0.90f)
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Large Amount Display
-            val prefixSign = when (mainTab) {
-                "INCOME" -> "+"
-                "SAVINGS" -> if (savingSubtype == "WITHDRAW") "+" else "-"
-                else -> "-"
-            }
-            AnimatedContent(
-                targetState = "$prefixSign$currencySymbol$amountString",
-                transitionSpec = {
-                    if (!animationsEnabled) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        (fadeIn(tween(110)) + slideInVertically(tween(120)) { it / 4 } + scaleIn(tween(120), initialScale = 0.96f)) togetherWith
-                            fadeOut(tween(80))
-                    }
-                },
-                label = "keypad_amount_anim",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("keypad_amount_display")
-            ) { displayed ->
-                Text(
-                    text = displayed,
-                    style = MaterialTheme.typography.displayLarge.copy(fontFamily = numberFont),
-                    fontWeight = FontWeight.Bold,
-                    color = activeColor,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Numeric Keypad
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth()
+            // Organic Elevated Numeric Keypad (Plate 2): floating directly on sheet background, NO outer box
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val keyRows = listOf(
-                        listOf("1", "2", "3"),
-                        listOf("4", "5", "6"),
-                        listOf("7", "8", "9"),
-                        listOf(".", "0", "DEL")
-                    )
+                val keyRows = listOf(
+                    listOf("1", "2", "3"),
+                    listOf("4", "5", "6"),
+                    listOf("7", "8", "9"),
+                    listOf(".", "0", "DEL")
+                )
 
-                    for (row in keyRows) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            for (key in row) {
-                                ElasticKeypadKey(
-                                    keyLabel = key,
-                                    numberFont = numberFont,
-                                    accentColor = activeColor,
-                                    animationsEnabled = animationsEnabled,
-                                    onClick = {
-                                        alcanciaHaptics.tick()
-                                        when (key) {
-                                            "DEL" -> {
-                                                amountString = if (amountString.length > 1) {
-                                                    amountString.dropLast(1)
-                                                } else {
-                                                    "0"
-                                                }
+                for (row in keyRows) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        row.forEachIndexed { colIndex, key ->
+                            ElasticKeypadKey(
+                                keyLabel = key,
+                                numberFont = numberFont,
+                                accentColor = activeColor,
+                                columnIndex = colIndex,
+                                animationsEnabled = animationsEnabled,
+                                onClick = {
+                                    alcanciaHaptics.tick()
+                                    when (key) {
+                                        "DEL" -> {
+                                            amountString = if (amountString.length > 1) {
+                                                amountString.dropLast(1)
+                                            } else {
+                                                "0"
                                             }
-                                            "." -> {
-                                                if (!amountString.contains(".")) {
-                                                    amountString += "."
-                                                }
+                                        }
+                                        "." -> {
+                                            if (!amountString.contains(".")) {
+                                                amountString += "."
                                             }
-                                            else -> {
-                                                if (amountString == "0") {
-                                                    amountString = key
-                                                } else {
-                                                    val parts = amountString.split(".")
-                                                    if (parts.size <= 1 || parts[1].length < 2) {
-                                                        amountString += key
-                                                    }
+                                        }
+                                        else -> {
+                                            if (amountString == "0") {
+                                                amountString = key
+                                            } else {
+                                                val parts = amountString.split(".")
+                                                if (parts.size <= 1 || parts[1].length < 2) {
+                                                    amountString += key
                                                 }
                                             }
                                         }
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("keypad_$key")
-                                )
-                            }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("keypad_$key")
+                            )
                         }
                     }
                 }
@@ -677,6 +783,15 @@ fun AddTransactionBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 val todayChipInteraction = remember { MutableInteractionSource() }
+                val tonalChipColors = FilterChipDefaults.filterChipColors(
+                    containerColor = cs.surfaceContainerHigh,
+                    labelColor = cs.onSurface,
+                    iconColor = cs.onSurfaceVariant,
+                    selectedContainerColor = cs.primary,
+                    selectedLabelColor = cs.onPrimary,
+                    selectedLeadingIconColor = cs.onPrimary,
+                    selectedTrailingIconColor = cs.onPrimary
+                )
                 FilterChip(
                     selected = isToday,
                     onClick = {
@@ -689,9 +804,29 @@ fun AddTransactionBottomSheet(
                         selectedDateMillis = todayCal.timeInMillis
                     },
                     interactionSource = todayChipInteraction,
-                    label = { Text(stringResource(R.string.action_today), maxLines = 1, softWrap = false) },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(todayChipInteraction, pressedScale = 0.90f)
+                    leadingIcon = if (isToday) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    } else null,
+                    label = {
+                        Text(
+                            stringResource(R.string.action_today),
+                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    border = null,
+                    colors = tonalChipColors,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .expressivePress(todayChipInteraction, pressedScale = 0.90f)
                 )
 
                 val yesterdayChipInteraction = remember { MutableInteractionSource() }
@@ -708,9 +843,29 @@ fun AddTransactionBottomSheet(
                         selectedDateMillis = yestCal.timeInMillis
                     },
                     interactionSource = yesterdayChipInteraction,
-                    label = { Text(stringResource(R.string.action_yesterday), maxLines = 1, softWrap = false) },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(yesterdayChipInteraction, pressedScale = 0.90f)
+                    leadingIcon = if (isYesterday) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    } else null,
+                    label = {
+                        Text(
+                            stringResource(R.string.action_yesterday),
+                            fontWeight = if (isYesterday) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    border = null,
+                    colors = tonalChipColors,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .expressivePress(yesterdayChipInteraction, pressedScale = 0.90f)
                 )
 
                 val otherDateChipInteraction = remember { MutableInteractionSource() }
@@ -723,7 +878,7 @@ fun AddTransactionBottomSheet(
                     interactionSource = otherDateChipInteraction,
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.CalendarMonth,
+                            imageVector = if (isCustomDate) Icons.Default.Check else Icons.Default.CalendarMonth,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -734,10 +889,18 @@ fun AddTransactionBottomSheet(
                         } else {
                             stringResource(R.string.keypad_other_date)
                         }
-                        Text(labelText, maxLines = 1, softWrap = false)
+                        Text(
+                            labelText,
+                            fontWeight = if (isCustomDate) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    border = null,
+                    colors = tonalChipColors,
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .onGloballyPositioned { dateChipBounds = it.boundsInRoot() }
                         .expressivePress(otherDateChipInteraction, pressedScale = 0.90f)
                 )
@@ -753,7 +916,7 @@ fun AddTransactionBottomSheet(
                     interactionSource = timeChipInteraction,
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Schedule,
+                            imageVector = if (selectedTimeString != null) Icons.Default.Check else Icons.Default.Schedule,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -785,12 +948,16 @@ fun AddTransactionBottomSheet(
                             } else {
                                 stringResource(R.string.keypad_time_optional)
                             },
+                            fontWeight = if (selectedTimeString != null) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false
                         )
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    border = null,
+                    colors = tonalChipColors,
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .onGloballyPositioned { timeChipBounds = it.boundsInRoot() }
                         .expressivePress(timeChipInteraction, pressedScale = 0.90f)
                 )
@@ -816,6 +983,14 @@ fun AddTransactionBottomSheet(
                     "CUSTOM" to stringResource(R.string.keypad_repeat_custom)
                 )
 
+                val repeatChipColors = FilterChipDefaults.filterChipColors(
+                    containerColor = cs.surfaceContainerHigh,
+                    labelColor = cs.onSurface,
+                    selectedContainerColor = cs.primary,
+                    selectedLabelColor = cs.onPrimary,
+                    selectedLeadingIconColor = cs.onPrimary
+                )
+
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -831,9 +1006,29 @@ fun AddTransactionBottomSheet(
                                 repeatOption = key
                             },
                             interactionSource = repeatChipInteraction,
-                            label = { Text(title, maxLines = 1, softWrap = false) },
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.expressivePress(repeatChipInteraction, pressedScale = 0.90f)
+                            leadingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
+                            label = {
+                                Text(
+                                    title,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            },
+                            shape = RoundedCornerShape(20.dp),
+                            border = null,
+                            colors = repeatChipColors,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .expressivePress(repeatChipInteraction, pressedScale = 0.90f)
                         )
                     }
                 }
@@ -889,21 +1084,23 @@ fun AddTransactionBottomSheet(
                 },
                 enabled = isSaveEnabled,
                 shapes = ButtonDefaults.shapes(
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(32.dp),
                     pressedShape = RoundedCornerShape(16.dp)
                 ),
                 interactionSource = saveInteraction,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
-                    .expressivePress(saveInteraction, pressedScale = 0.90f)
+                    .height(56.dp)
+                    .expressivePress(saveInteraction, pressedScale = 0.92f)
                     .testTag("save_transaction_button"),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = activeColor,
                     contentColor = expressiveContrastTextColor(
                         background = activeColor,
-                        preferred = MaterialTheme.colorScheme.onPrimary
-                    )
+                        preferred = cs.onPrimary
+                    ),
+                    disabledContainerColor = activeColor.copy(alpha = 0.34f),
+                    disabledContentColor = cs.onSurface.copy(alpha = 0.68f)
                 )
             ) {
                 val buttonLabel = when {
@@ -1059,64 +1256,69 @@ private fun SavingsSubtypePill(
     modifier: Modifier = Modifier
 ) {
     val animationsEnabled = rememberSystemAnimationsEnabled()
+    val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val cornerRadius by animateDpAsState(
-        targetValue = if (selected) 24.dp else 14.dp,
+        targetValue = when {
+            isPressed -> 14.dp
+            selected -> 26.dp
+            else -> 20.dp
+        },
         animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
         label = "savings_subtype_corner"
     )
     val containerColor by animateColorAsState(
         targetValue = when {
-            selected && isPressed -> accentColor.copy(alpha = 0.28f)
-            selected -> accentColor.copy(alpha = 0.20f)
-            isPressed -> MaterialTheme.colorScheme.surfaceContainerHighest
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            selected -> accentColor
+            isPressed -> cs.surfaceContainerHighest
+            else -> cs.surfaceContainerHigh
         },
-        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 140),
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 150),
         label = "savings_subtype_bg"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 140),
-        label = "savings_subtype_border"
-    )
+    val onSelectedColor = expressiveContrastTextColor(background = accentColor, preferred = cs.onPrimary)
     val labelColor by animateColorAsState(
-        targetValue = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 140),
+        targetValue = if (selected) onSelectedColor else cs.onSurface,
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 150),
         label = "savings_subtype_fg"
     )
 
-    Box(
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(cornerRadius),
+        color = containerColor,
+        tonalElevation = if (selected) 3.dp else 1.dp,
         modifier = modifier
             .height(48.dp)
             .expressivePress(interactionSource, pressedScale = 0.92f)
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(containerColor)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(cornerRadius),
-            color = Color.Transparent,
-            border = BorderStroke(1.dp, borderColor)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = labelColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 8.dp)
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = labelColor,
+                    modifier = Modifier.size(16.dp)
                 )
+                Spacer(modifier = Modifier.width(6.dp))
             }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = labelColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1126,57 +1328,134 @@ private fun ElasticKeypadKey(
     keyLabel: String,
     numberFont: androidx.compose.ui.text.font.FontFamily,
     accentColor: Color = MaterialTheme.colorScheme.primary,
+    columnIndex: Int = 1,
     animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed) 12.dp else 24.dp,
+    val isDot = keyLabel == "."
+    val isBackspace = keyLabel == "DEL"
+
+    // Organic asymmetric corner radii resting (24–28.dp major corners, contrasting 16–18.dp minor corners)
+    val restTopStart = when (columnIndex) {
+        0 -> 28.dp
+        2 -> 18.dp
+        else -> 26.dp
+    }
+    val restTopEnd = when (columnIndex) {
+        0 -> 18.dp
+        2 -> 28.dp
+        else -> 18.dp
+    }
+    val restBottomStart = when (columnIndex) {
+        0 -> 18.dp
+        2 -> 26.dp
+        else -> 18.dp
+    }
+    val restBottomEnd = when (columnIndex) {
+        0 -> 26.dp
+        2 -> 18.dp
+        else -> 28.dp
+    }
+
+    val topStart by animateDpAsState(
+        targetValue = if (isPressed) 12.dp else restTopStart,
         animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
-        label = "keypad_key_corner"
+        label = "keypad_ts_$keyLabel"
     )
-    val keyBg by animateColorAsState(
-        targetValue = if (isPressed) {
-            accentColor.copy(alpha = 0.16f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 90),
-        label = "keypad_key_bg"
+    val topEnd by animateDpAsState(
+        targetValue = if (isPressed) 12.dp else restTopEnd,
+        animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
+        label = "keypad_te_$keyLabel"
+    )
+    val bottomStart by animateDpAsState(
+        targetValue = if (isPressed) 12.dp else restBottomStart,
+        animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
+        label = "keypad_bs_$keyLabel"
+    )
+    val bottomEnd by animateDpAsState(
+        targetValue = if (isPressed) 12.dp else restBottomEnd,
+        animationSpec = if (!animationsEnabled) snap() else ExpressiveSpringDp,
+        label = "keypad_be_$keyLabel"
     )
 
-    Box(
+    val restBg = when {
+        isBackspace -> cs.secondaryContainer
+        isDot -> cs.surfaceContainer
+        else -> cs.surfaceContainerHigh
+    }
+    val keyBg by animateColorAsState(
+        targetValue = if (isPressed) accentColor.copy(alpha = 0.24f) else restBg,
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 85),
+        label = "keypad_key_bg_$keyLabel"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isPressed) accentColor.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.24f),
+        animationSpec = if (!animationsEnabled) snap() else tween(durationMillis = 85),
+        label = "keypad_key_border_$keyLabel"
+    )
+    val keyShape = RoundedCornerShape(
+        topStart = topStart,
+        topEnd = topEnd,
+        bottomStart = bottomStart,
+        bottomEnd = bottomEnd
+    )
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = keyShape,
+        color = keyBg,
+        tonalElevation = if (isPressed) 0.dp else if (isDot) 2.dp else 3.dp,
+        shadowElevation = if (isPressed) 0.dp else 1.dp,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
-            .height(54.dp)
+            .height(60.dp)
             .expressivePress(interactionSource, pressedScale = 0.88f)
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(keyBg)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
     ) {
-        if (keyLabel == "DEL") {
-            Icon(
-                imageVector = Icons.Default.Backspace,
-                contentDescription = stringResource(R.string.action_delete),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp)
-            )
-        } else {
-            Text(
-                text = keyLabel,
-                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = numberFont),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+        Box(contentAlignment = Alignment.Center) {
+            when {
+                isBackspace -> {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                        contentDescription = stringResource(R.string.action_delete),
+                        tint = if (isPressed) cs.onSurface else cs.onSecondaryContainer,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                isDot -> {
+                    Text(
+                        text = keyLabel,
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontFamily = numberFont,
+                            fontSize = 30.sp
+                        ),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = activeOrDefaultDotColor(accentColor, isPressed, cs.onSurface)
+                    )
+                }
+                else -> {
+                    Text(
+                        text = keyLabel,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontFamily = numberFont,
+                            fontSize = 26.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface
+                    )
+                }
+            }
         }
     }
 }
+
+private fun activeOrDefaultDotColor(accentColor: Color, isPressed: Boolean, fallback: Color): Color =
+    if (isPressed) fallback else accentColor
 
 /**
  * Month grid with weekdays (L, M, M, J, V, S, D) to select multiple days for custom monthly recurrence
@@ -1316,8 +1595,8 @@ fun RegisterShoppingExpenseSheet(
     AlcanciaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -1517,6 +1796,16 @@ fun RegisterShoppingExpenseSheet(
             val isYesterday = dayFormat.format(Date(selectedDateMillis)) == dayFormat.format(Date(yesterdayMillis))
             val isCustomDate = !isToday && !isYesterday
 
+            val shopChipColors = FilterChipDefaults.filterChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                labelColor = MaterialTheme.colorScheme.onSurface,
+                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
+            )
+
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1535,9 +1824,25 @@ fun RegisterShoppingExpenseSheet(
                         selectedDateMillis = todayCal.timeInMillis
                     },
                     interactionSource = shopTodayInteraction,
-                    label = { Text(stringResource(R.string.action_today), maxLines = 1, softWrap = false) },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(shopTodayInteraction, pressedScale = 0.90f)
+                    leadingIcon = if (isToday) {
+                        {
+                            Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    } else null,
+                    label = {
+                        Text(
+                            stringResource(R.string.action_today),
+                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    border = null,
+                    colors = shopChipColors,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .expressivePress(shopTodayInteraction, pressedScale = 0.90f)
                 )
 
                 val shopYesterdayInteraction = remember { MutableInteractionSource() }
@@ -1554,9 +1859,25 @@ fun RegisterShoppingExpenseSheet(
                         selectedDateMillis = yestCal.timeInMillis
                     },
                     interactionSource = shopYesterdayInteraction,
-                    label = { Text(stringResource(R.string.action_yesterday), maxLines = 1, softWrap = false) },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.expressivePress(shopYesterdayInteraction, pressedScale = 0.90f)
+                    leadingIcon = if (isYesterday) {
+                        {
+                            Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    } else null,
+                    label = {
+                        Text(
+                            stringResource(R.string.action_yesterday),
+                            fontWeight = if (isYesterday) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    border = null,
+                    colors = shopChipColors,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .expressivePress(shopYesterdayInteraction, pressedScale = 0.90f)
                 )
 
                 val shopPickerPalette = keypadPickerPalette()
@@ -1574,7 +1895,11 @@ fun RegisterShoppingExpenseSheet(
                     },
                     interactionSource = shopOtherDateInteraction,
                     leadingIcon = {
-                        Icon(imageVector = Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(
+                            imageVector = if (isCustomDate) Icons.Default.Check else Icons.Default.CalendarMonth,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
                     },
                     label = {
                         val labelText = if (isCustomDate) {
@@ -1582,10 +1907,18 @@ fun RegisterShoppingExpenseSheet(
                         } else {
                             stringResource(R.string.keypad_other_date)
                         }
-                        Text(labelText, maxLines = 1, softWrap = false)
+                        Text(
+                            labelText,
+                            fontWeight = if (isCustomDate) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    border = null,
+                    colors = shopChipColors,
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .onGloballyPositioned { shopDateChipBounds = it.boundsInRoot() }
                         .expressivePress(shopOtherDateInteraction, pressedScale = 0.90f)
                 )
@@ -1601,7 +1934,7 @@ fun RegisterShoppingExpenseSheet(
                     interactionSource = shopTimeInteraction,
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Schedule,
+                            imageVector = if (selectedTimeString != null) Icons.Default.Check else Icons.Default.Schedule,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -1633,12 +1966,16 @@ fun RegisterShoppingExpenseSheet(
                             } else {
                                 stringResource(R.string.keypad_time_optional)
                             },
+                            fontWeight = if (selectedTimeString != null) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false
                         )
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    border = null,
+                    colors = shopChipColors,
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .onGloballyPositioned { shopTimeChipBounds = it.boundsInRoot() }
                         .expressivePress(shopTimeInteraction, pressedScale = 0.90f)
                 )
@@ -1700,30 +2037,36 @@ fun RegisterShoppingExpenseSheet(
                 background = expenseColor,
                 preferred = MaterialTheme.colorScheme.onPrimary
             )
+            val shopSaveEnabled = amountToRegister > 0.0
+            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
             Button(
                 onClick = {
-                    if (amountToRegister > 0.0) {
+                    if (shopSaveEnabled) {
                         alcanciaHaptics.confirm()
                         onSave(amountToRegister, null, noteText, selectedDateMillis, repeatOption, selectedTimeString)
                     }
                 },
-                enabled = amountToRegister > 0.0,
+                enabled = shopSaveEnabled,
                 interactionSource = shopSaveInteraction,
+                shapes = ButtonDefaults.shapes(
+                    shape = RoundedCornerShape(32.dp),
+                    pressedShape = RoundedCornerShape(16.dp)
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
-                    .expressivePress(shopSaveInteraction, pressedScale = 0.90f),
-                shape = RoundedCornerShape(50),
+                    .height(56.dp)
+                    .expressivePress(shopSaveInteraction, pressedScale = 0.92f),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = expenseColor,
-                    contentColor = shopSaveContentColor
+                    contentColor = shopSaveContentColor,
+                    disabledContainerColor = expenseColor.copy(alpha = 0.34f),
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
                 )
             ) {
                 Text(
                     text = stringResource(R.string.shopping_register_expense),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = shopSaveContentColor,
                     maxLines = 1,
                     softWrap = false
                 )

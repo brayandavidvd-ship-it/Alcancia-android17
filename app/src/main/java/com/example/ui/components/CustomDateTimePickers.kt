@@ -252,13 +252,13 @@ fun CustomTimePickerSheet(
         },
         contentAlignment = Alignment.Center,
         contentPadding = 20.dp
-    ) { _, requestClose ->
+    ) { progress, requestClose ->
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(32.dp),
             color = palette.s1,
-            border = BorderStroke(1.dp, palette.s3),
-            shadowElevation = 14.dp
+            border = BorderStroke(1.dp, palette.s3.copy(alpha = palette.s3.alpha * progress)),
+            shadowElevation = (12f * progress).dp
         ) {
             Column(
                 modifier = Modifier
@@ -765,13 +765,13 @@ fun CustomDatePickerSheet(
         },
         contentAlignment = Alignment.Center,
         contentPadding = 18.dp
-    ) { _, requestClose ->
+    ) { progress, requestClose ->
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(32.dp),
             color = palette.s1,
-            border = BorderStroke(1.dp, palette.s3),
-            shadowElevation = 14.dp
+            border = BorderStroke(1.dp, palette.s3.copy(alpha = palette.s3.alpha * progress)),
+            shadowElevation = (12f * progress).dp
         ) {
             Column(
                 modifier = Modifier
