@@ -59,6 +59,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Job
@@ -892,4 +906,162 @@ fun ExpressiveThinkingDots(
         }
     }
 }
+
+/**
+ * Shared borderless destructive confirmation dialog matching Inicio's "¿Borrar este movimiento?"
+ * animation and layout: asymmetric "!" badge, large title, summary card slot, large error confirm
+ * button, and cancel button below. Separated strictly by surface elevation and dimmed scrim.
+ */
+@Composable
+fun ExpressiveDeleteConfirmDialog(
+    title: String,
+    body: String,
+    confirmLabel: String,
+    cancelLabel: String,
+    containerColor: Color,
+    summaryCardColor: Color,
+    scrimColor: Color,
+    titleColor: Color,
+    bodyColor: Color,
+    cancelColor: Color,
+    errorColor: Color,
+    errorContentColor: Color,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    originBounds: Rect? = null,
+    confirmTestTag: String? = null,
+    cancelTestTag: String? = null,
+    onBeforeConfirm: () -> Unit = {},
+    onBeforeCancel: () -> Unit = {},
+    summaryContent: @Composable () -> Unit
+) {
+    var pendingDeleteConfirm by remember { mutableStateOf(false) }
+
+    ExpressiveOriginDialog(
+        visible = true,
+        originBounds = originBounds,
+        scrimColor = scrimColor,
+        onDismissRequest = { pendingDeleteConfirm = false },
+        onDismissFinished = {
+            val shouldDelete = pendingDeleteConfirm
+            pendingDeleteConfirm = false
+            if (shouldDelete) {
+                onConfirm()
+            } else {
+                onDismiss()
+            }
+        },
+        contentAlignment = Alignment.Center,
+        contentPadding = 20.dp
+    ) { progress, requestClose ->
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(32.dp),
+            color = containerColor,
+            shadowElevation = (12f * progress).dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(ExpressiveCornerShapes.AsymmetricBadge)
+                        .background(errorColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "!",
+                        color = errorContentColor,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                Text(
+                    text = title,
+                    fontSize = 26.sp,
+                    lineHeight = 31.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = titleColor
+                )
+
+                Text(
+                    text = body,
+                    fontSize = 14.sp,
+                    color = bodyColor
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(summaryCardColor)
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
+                ) {
+                    summaryContent()
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                val confirmInteraction = remember { MutableInteractionSource() }
+                Button(
+                    onClick = {
+                        onBeforeConfirm()
+                        pendingDeleteConfirm = true
+                        requestClose()
+                    },
+                    interactionSource = confirmInteraction,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = errorColor,
+                        contentColor = errorContentColor
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .expressivePress(confirmInteraction, pressedScale = 0.95f)
+                        .then(if (confirmTestTag != null) Modifier.testTag(confirmTestTag) else Modifier)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = null,
+                        tint = errorContentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = confirmLabel,
+                        color = errorContentColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                }
+
+                TextButton(
+                    onClick = {
+                        onBeforeCancel()
+                        pendingDeleteConfirm = false
+                        requestClose()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .then(if (cancelTestTag != null) Modifier.testTag(cancelTestTag) else Modifier)
+                ) {
+                    Text(
+                        text = cancelLabel,
+                        color = cancelColor,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
 

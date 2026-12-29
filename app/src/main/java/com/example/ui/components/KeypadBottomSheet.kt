@@ -242,7 +242,7 @@ fun AddTransactionBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -660,65 +660,40 @@ fun AddTransactionBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Organic Elevated Numeric Keypad (Plate 2): floating directly on sheet background, NO outer box
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                val keyRows = listOf(
-                    listOf("1", "2", "3"),
-                    listOf("4", "5", "6"),
-                    listOf("7", "8", "9"),
-                    listOf(".", "0", "DEL")
-                )
-
-                for (row in keyRows) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        row.forEachIndexed { colIndex, key ->
-                            ElasticKeypadKey(
-                                keyLabel = key,
-                                numberFont = numberFont,
-                                accentColor = activeColor,
-                                columnIndex = colIndex,
-                                animationsEnabled = animationsEnabled,
-                                onClick = {
-                                    alcanciaHaptics.tick()
-                                    when (key) {
-                                        "DEL" -> {
-                                            amountString = if (amountString.length > 1) {
-                                                amountString.dropLast(1)
-                                            } else {
-                                                "0"
-                                            }
-                                        }
-                                        "." -> {
-                                            if (!amountString.contains(".")) {
-                                                amountString += "."
-                                            }
-                                        }
-                                        else -> {
-                                            if (amountString == "0") {
-                                                amountString = key
-                                            } else {
-                                                val parts = amountString.split(".")
-                                                if (parts.size <= 1 || parts[1].length < 2) {
-                                                    amountString += key
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("keypad_$key")
-                            )
+            // Shared Organic Elevated Numeric Keypad (unified across Inicio & Metas)
+            AlcanciaNumericKeypad(
+                numberFont = numberFont,
+                accentColor = activeColor,
+                animationsEnabled = animationsEnabled,
+                keyTestTagPrefix = "keypad_",
+                onKeyPress = { key ->
+                    alcanciaHaptics.tick()
+                    when (key) {
+                        "DEL" -> {
+                            amountString = if (amountString.length > 1) {
+                                amountString.dropLast(1)
+                            } else {
+                                "0"
+                            }
+                        }
+                        "." -> {
+                            if (!amountString.contains(".")) {
+                                amountString += "."
+                            }
+                        }
+                        else -> {
+                            if (amountString == "0") {
+                                amountString = key
+                            } else {
+                                val parts = amountString.split(".")
+                                if (parts.size <= 1 || parts[1].length < 2) {
+                                    amountString += key
+                                }
+                            }
                         }
                     }
                 }
-            }
+            )
             Spacer(modifier = Modifier.height(16.dp))
 
             // Nota (opcional)
@@ -1319,6 +1294,61 @@ private fun SavingsSubtypePill(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+/**
+ * Shared 3x4 organic asymmetric numeric keypad used by both the main movement sheet
+ * ("Nuevo ingreso/gasto/ahorro") and Metas ("Aportar" / "Retirar").
+ * Keeps identical key geometry, MaterialTheme color roles, delete key emphasis,
+ * typography sizes, and spring press animation while each caller owns its input rules.
+ */
+@Composable
+internal fun AlcanciaNumericKeypad(
+    numberFont: androidx.compose.ui.text.font.FontFamily,
+    accentColor: Color,
+    animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
+    keyTestTagPrefix: String? = null,
+    onKeyPress: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val keyRows = listOf(
+        listOf("1", "2", "3"),
+        listOf("4", "5", "6"),
+        listOf("7", "8", "9"),
+        listOf(".", "0", "DEL")
+    )
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        for (row in keyRows) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                row.forEachIndexed { colIndex, key ->
+                    ElasticKeypadKey(
+                        keyLabel = key,
+                        numberFont = numberFont,
+                        accentColor = accentColor,
+                        columnIndex = colIndex,
+                        animationsEnabled = animationsEnabled,
+                        onClick = { onKeyPress(key) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(
+                                if (keyTestTagPrefix != null) {
+                                    Modifier.testTag("$keyTestTagPrefix$key")
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    )
+                }
+            }
         }
     }
 }

@@ -149,6 +149,8 @@ import com.example.data.model.ShoppingItemEntity
 import com.example.data.model.ShoppingListEntity
 import com.example.ui.components.AlcanciaModalBottomSheet
 import com.example.ui.components.CurrencyUtils
+import com.example.ui.components.ExpressiveCornerShapes
+import com.example.ui.components.ExpressiveDeleteConfirmDialog
 import com.example.ui.components.ExpressiveOriginDialog
 import com.example.ui.components.IconGesture
 import com.example.ui.components.InteractiveEmptyShape
@@ -737,37 +739,71 @@ fun ComprasScreen(
         )
     }
 
-    // Confirmación para eliminar lista (lógica y comportamiento existentes intactos)
+    // Confirmación para eliminar lista (mismo componente y animación que Inicio, sin borde)
     if (listToDelete != null) {
         val target = listToDelete!!
-        AlertDialog(
-            onDismissRequest = { listToDelete = null },
+        val count = listItemCounts[target.id] ?: 0
+        val countLabel = pluralStringResource(R.plurals.shopping_item_count, count, count)
+
+        ExpressiveDeleteConfirmDialog(
+            title = stringResource(R.string.shopping_delete_list_title),
+            body = stringResource(R.string.shopping_delete_list_body_fmt, target.name),
+            confirmLabel = stringResource(R.string.action_remove),
+            cancelLabel = stringResource(R.string.action_cancel),
             containerColor = cs.surfaceContainerHigh,
-            titleContentColor = cs.onSurface,
-            textContentColor = cs.onSurfaceVariant,
-            title = { Text(stringResource(R.string.shopping_delete_list_title)) },
-            text = { Text(stringResource(R.string.shopping_delete_list_body_fmt, target.name)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteShoppingList(target)
-                        listToDelete = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
-                        contentColor = cs.onError
-                    ),
-                    shape = CircleShape
-                ) {
-                    Text(stringResource(R.string.action_remove), fontWeight = FontWeight.Medium)
-                }
+            summaryCardColor = cs.surfaceContainerHighest,
+            scrimColor = cs.scrim.copy(alpha = 0.56f),
+            titleColor = cs.onSurface,
+            bodyColor = cs.onSurfaceVariant,
+            cancelColor = cs.onSurface,
+            errorColor = cs.error,
+            errorContentColor = cs.onError,
+            onBeforeConfirm = { alcanciaHaptics.confirm() },
+            onBeforeCancel = { alcanciaHaptics.tick() },
+            onConfirm = {
+                viewModel.deleteShoppingList(target)
+                listToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { listToDelete = null }) {
-                    Text(stringResource(R.string.action_cancel), color = cs.onSurfaceVariant)
+            onDismiss = { listToDelete = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(ExpressiveCornerShapes.AsymmetricBadge)
+                        .background(cs.secondaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ShoppingCart,
+                        contentDescription = null,
+                        tint = cs.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = target.name,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = countLabel,
+                        fontSize = 12.sp,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
-        )
+        }
     }
 
     // Menú contextual por pulsación larga en producto: Editar, Duplicar, Eliminar (preservado)

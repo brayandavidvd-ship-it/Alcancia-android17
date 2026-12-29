@@ -153,8 +153,11 @@ import com.example.R
 import com.example.data.model.GoalEntity
 import com.example.data.model.TransactionEntity
 import com.example.ui.components.AlcanciaModalBottomSheet
+import com.example.ui.components.AlcanciaNumericKeypad
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.CustomDatePickerSheet
+import com.example.ui.components.ExpressiveCornerShapes
+import com.example.ui.components.ExpressiveDeleteConfirmDialog
 import com.example.ui.components.ExpressiveMotion
 import com.example.ui.components.GoalCompletionCelebrationOverlay
 import com.example.ui.components.IconGesture
@@ -982,45 +985,94 @@ fun MetasScreen(
         )
     }
 
-    // Delete Goal Confirmation Dialog
+    // Delete Goal Confirmation Dialog (shared borderless Expressive dialog from Inicio)
     val deleteTarget = goalToDelete
     if (deleteTarget != null) {
-        AlertDialog(
-            onDismissRequest = { goalToDelete = null },
+        val deleteGoalProgress = remember(deleteTarget.id, goalsWithProgress) {
+            goalsWithProgress.find { it.goal.id == deleteTarget.id }
+        }
+        val savedAmount = deleteGoalProgress?.savedAmount ?: 0.0
+        val savedFormatted = CurrencyUtils.formatAmount(savedAmount, settings.currencySymbol)
+        val targetFormatted = CurrencyUtils.formatCompact(deleteTarget.targetAmount, settings.currencySymbol)
+
+        ExpressiveDeleteConfirmDialog(
+            title = stringResource(R.string.goals_delete_dialog_title_fmt, deleteTarget.name),
+            body = stringResource(R.string.goals_delete_dialog_body),
+            confirmLabel = stringResource(R.string.action_remove),
+            cancelLabel = stringResource(R.string.action_cancel),
             containerColor = cs.surfaceContainerHigh,
-            titleContentColor = cs.onSurface,
-            textContentColor = cs.onSurfaceVariant,
-            title = {
-                Text(
-                    text = stringResource(R.string.goals_delete_dialog_title_fmt, deleteTarget.name),
-                    fontWeight = FontWeight.Bold
-                )
+            summaryCardColor = cs.surfaceContainerHighest,
+            scrimColor = cs.scrim.copy(alpha = 0.56f),
+            titleColor = cs.onSurface,
+            bodyColor = cs.onSurfaceVariant,
+            cancelColor = cs.onSurface,
+            errorColor = cs.error,
+            errorContentColor = cs.onError,
+            onBeforeConfirm = { alcanciaHaptics.confirm() },
+            onBeforeCancel = { alcanciaHaptics.tick() },
+            onConfirm = {
+                viewModel.deleteGoal(deleteTarget)
+                if (selectedGoalId == deleteTarget.id) {
+                    viewModel.selectMetasGoal(null)
+                }
+                goalToDelete = null
             },
-            text = { Text(stringResource(R.string.goals_delete_dialog_body)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        alcanciaHaptics.confirm()
-                        viewModel.deleteGoal(deleteTarget)
-                        if (selectedGoalId == deleteTarget.id) {
-                            viewModel.selectMetasGoal(null)
-                        }
-                        goalToDelete = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
-                        contentColor = cs.onError
-                    )
+            onDismiss = { goalToDelete = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(stringResource(R.string.action_remove), fontWeight = FontWeight.Bold)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(ExpressiveCornerShapes.AsymmetricBadge)
+                            .background(cs.secondaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = deleteTarget.emoji.ifBlank { "🎯" },
+                            fontSize = 18.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = deleteTarget.name,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.goals_target_subtitle_fmt, targetFormatted),
+                            fontSize = 12.sp,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { goalToDelete = null }) {
-                    Text(stringResource(R.string.action_cancel), color = cs.onSurfaceVariant)
-                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = savedFormatted,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFeatureSettings = "tnum"
+                    )
+                )
             }
-        )
+        }
     }
 }
 
@@ -2871,105 +2923,41 @@ private fun GoalKeypadBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 3x4 Organic Morphing Numeric Keypad
-            val keyRows = listOf(
-                listOf("1", "2", "3"),
-                listOf("4", "5", "6"),
-                listOf("7", "8", "9"),
-                listOf(".", "0", "DEL")
-            )
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                for (row in keyRows) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        for (key in row) {
-                            val keyInteraction = remember { MutableInteractionSource() }
-                            val keyPressed by keyInteraction.collectIsPressedAsState()
-                            val keyCorner by animateDpAsState(
-                                targetValue = if (keyPressed) 14.dp else 28.dp,
-                                animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 0.46f, stiffness = 420f),
-                                label = "goal_key_corner"
-                            )
-                            val keyBg by animateColorAsState(
-                                targetValue = if (keyPressed) cs.surfaceContainerHighest else cs.surfaceContainer,
-                                animationSpec = if (!animationsEnabled) snap() else tween(80),
-                                label = "goal_key_bg"
-                            )
-                            val keyDesc = if (key == "DEL") stringResource(R.string.action_delete) else key
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(54.dp)
-                                    .semantics { contentDescription = keyDesc }
-                                    .expressivePress(keyInteraction, pressedScale = 0.88f)
-                                    .clip(RoundedCornerShape(keyCorner))
-                                    .clickable(
-                                        interactionSource = keyInteraction,
-                                        indication = null,
-                                        role = Role.Button
-                                    ) {
-                                        alcanciaHaptics.tick()
-                                        when (key) {
-                                            "DEL" -> {
-                                                amountString = if (amountString.length > 1) {
-                                                    amountString.dropLast(1)
-                                                } else {
-                                                    "0"
-                                                }
-                                            }
-                                            "." -> {
-                                                if (!amountString.contains(".")) {
-                                                    amountString += "."
-                                                }
-                                            }
-                                            else -> {
-                                                if (amountString == "0") {
-                                                    amountString = key
-                                                } else {
-                                                    val dotIdx = amountString.indexOf('.')
-                                                    if (dotIdx == -1 || amountString.length - dotIdx <= 2) {
-                                                        if (amountString.length < 9) {
-                                                            amountString += key
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    },
-                                shape = RoundedCornerShape(keyCorner),
-                                color = keyBg
-                            ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (key == "DEL") {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                            contentDescription = null,
-                                            tint = cs.onSurface,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    } else {
-                                        Text(
-                                            text = key,
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = cs.onSurface
-                                        )
+            // Shared 3x4 Organic Asymmetric Numeric Keypad (unified with main keypad)
+            AlcanciaNumericKeypad(
+                numberFont = numberFont,
+                accentColor = modeAccentColor,
+                animationsEnabled = animationsEnabled,
+                onKeyPress = { key ->
+                    alcanciaHaptics.tick()
+                    when (key) {
+                        "DEL" -> {
+                            amountString = if (amountString.length > 1) {
+                                amountString.dropLast(1)
+                            } else {
+                                "0"
+                            }
+                        }
+                        "." -> {
+                            if (!amountString.contains(".")) {
+                                amountString += "."
+                            }
+                        }
+                        else -> {
+                            if (amountString == "0") {
+                                amountString = key
+                            } else {
+                                val dotIdx = amountString.indexOf('.')
+                                if (dotIdx == -1 || amountString.length - dotIdx <= 2) {
+                                    if (amountString.length < 9) {
+                                        amountString += key
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
 

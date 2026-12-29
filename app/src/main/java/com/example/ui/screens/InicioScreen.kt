@@ -128,6 +128,7 @@ import com.example.ui.components.BalanceHeroSection
 import com.example.ui.components.CurrencyUtils
 import com.example.ui.components.ExpressiveCornerShapes
 import com.example.ui.components.ExpressiveMotion
+import com.example.ui.components.ExpressiveDeleteConfirmDialog
 import com.example.ui.components.ExpressiveOriginDialog
 import com.example.ui.components.GoalShapeProgress
 import com.example.ui.components.IconGesture
@@ -1645,14 +1646,12 @@ fun InicioScreen(
             contentAlignment = Alignment.BottomCenter,
             contentPadding = 16.dp
         ) { progress, requestClose ->
-            val borderAlpha = (0.22f * progress).coerceIn(0f, 0.24f)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp),
                 shape = RoundedCornerShape(32.dp),
-                color = palette.s1,
-                border = BorderStroke(1.dp, typeColor.copy(alpha = borderAlpha)),
+                color = palette.s2,
                 shadowElevation = (12f * progress).dp
             ) {
                 Column(
@@ -1666,7 +1665,7 @@ fun InicioScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
-                            .background(palette.s2)
+                            .background(palette.s3)
                             .padding(horizontal = 14.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -1936,8 +1935,7 @@ fun InicioScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(32.dp),
-                color = palette.s1,
-                border = BorderStroke(1.5.dp, palette.gasto.copy(alpha = 0.72f * progress)),
+                color = palette.s2,
                 shadowElevation = (12f * progress).dp
             ) {
                 Column(
@@ -2008,7 +2006,7 @@ fun InicioScreen(
                         },
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.s2,
+                            containerColor = palette.s3,
                             contentColor = palette.t1
                         ),
                         modifier = Modifier
@@ -2076,182 +2074,84 @@ fun InicioScreen(
         val sign = if (isIncome || isWithdraw) "+" else "-"
         val signedAmount = "$sign${CurrencyUtils.formatAmount(tx.amount, settings.currencySymbol)}"
 
-        var pendingDeleteConfirm by remember(tx.id) { mutableStateOf(false) }
-
-        ExpressiveOriginDialog(
-            visible = true,
-            originBounds = deleteDialogOriginBounds,
+        ExpressiveDeleteConfirmDialog(
+            title = stringResource(R.string.inicio_delete_tx_title),
+            body = stringResource(R.string.chat_proposal_irreversible),
+            confirmLabel = stringResource(R.string.action_delete),
+            cancelLabel = stringResource(R.string.action_cancel),
+            containerColor = palette.s2,
+            summaryCardColor = palette.s3,
             scrimColor = palette.bg.copy(alpha = 0.72f),
-            onDismissRequest = { pendingDeleteConfirm = false },
-            onDismissFinished = {
-                val shouldDelete = pendingDeleteConfirm
-                pendingDeleteConfirm = false
+            titleColor = palette.t1,
+            bodyColor = palette.t2,
+            cancelColor = palette.t1,
+            errorColor = palette.gasto,
+            errorContentColor = deleteContentColor,
+            originBounds = deleteDialogOriginBounds,
+            confirmTestTag = "confirm_delete_tx_button",
+            cancelTestTag = "cancel_delete_tx_button",
+            onBeforeConfirm = { alcanciaHaptics.confirm() },
+            onBeforeCancel = { alcanciaHaptics.tick() },
+            onConfirm = {
                 transactionToDelete = null
-                if (shouldDelete) {
-                    viewModel.deleteTransaction(tx)
-                }
+                viewModel.deleteTransaction(tx)
             },
-            contentAlignment = Alignment.Center,
-            contentPadding = 20.dp
-        ) { progress, requestClose ->
-            Surface(
+            onDismiss = { transactionToDelete = null }
+        ) {
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(32.dp),
-                color = palette.s1,
-                border = BorderStroke(1.5.dp, palette.gasto.copy(alpha = 0.72f * progress)),
-                shadowElevation = (12f * progress).dp
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(40.dp)
                             .clip(ExpressiveCornerShapes.AsymmetricBadge)
-                            .background(palette.gasto),
+                            .background(typeColor),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "!",
-                            color = deleteContentColor,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.inicio_delete_tx_title),
-                        fontSize = 26.sp,
-                        lineHeight = 31.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = palette.t1
-                    )
-
-                    Text(
-                        text = stringResource(R.string.chat_proposal_irreversible),
-                        fontSize = 14.sp,
-                        color = palette.t2
-                    )
-
-                    // Embedded summary card
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(palette.s2)
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(ExpressiveCornerShapes.AsymmetricBadge)
-                                    .background(typeColor),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = typeIcon,
-                                    contentDescription = null,
-                                    tint = badgeContentColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = descStr,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.t1,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = typeLabel,
-                                    fontSize = 12.sp,
-                                    color = palette.t2,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = signedAmount,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = typeColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFeatureSettings = "tnum"
-                            )
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    val confirmInteraction = remember { MutableInteractionSource() }
-                    Button(
-                        onClick = {
-                            alcanciaHaptics.confirm()
-                            pendingDeleteConfirm = true
-                            requestClose()
-                        },
-                        interactionSource = confirmInteraction,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.gasto,
-                            contentColor = deleteContentColor
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .expressivePress(confirmInteraction, pressedScale = 0.95f)
-                            .testTag("confirm_delete_tx_button")
-                    ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = typeIcon,
                             contentDescription = null,
-                            tint = deleteContentColor,
+                            tint = badgeContentColor,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.action_delete),
-                            color = deleteContentColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
                     }
-
-                    TextButton(
-                        onClick = {
-                            alcanciaHaptics.tick()
-                            pendingDeleteConfirm = false
-                            requestClose()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("cancel_delete_tx_button")
-                    ) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.action_cancel),
+                            text = descStr,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
                             color = palette.t1,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = typeLabel,
+                            fontSize = 12.sp,
+                            color = palette.t2,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = signedAmount,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = typeColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFeatureSettings = "tnum"
+                    )
+                )
             }
         }
     }
