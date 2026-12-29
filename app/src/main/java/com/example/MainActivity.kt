@@ -265,6 +265,27 @@ object BottomNavMetrics {
     val NavBarTotalOffset = NavBarCapsuleHeight + NavBarBottomSpacing
 }
 
+private const val NAV_ACTIVE_WEIGHT = 1.9f
+private const val NAV_INACTIVE_WEIGHT = 1f
+
+private fun navSegmentIndexForX(
+    x: Float,
+    width: Float,
+    activeIndex: Int,
+    tabCount: Int
+): Int {
+    val safeWidth = width.coerceAtLeast(1f)
+    val clampedX = x.coerceIn(0f, safeWidth)
+    val totalWeight = NAV_ACTIVE_WEIGHT + NAV_INACTIVE_WEIGHT * (tabCount - 1)
+    var cursor = 0f
+    for (i in 0 until tabCount) {
+        val w = if (i == activeIndex) NAV_ACTIVE_WEIGHT else NAV_INACTIVE_WEIGHT
+        cursor += (w / totalWeight) * safeWidth
+        if (clampedX <= cursor) return i
+    }
+    return (tabCount - 1).coerceAtLeast(0)
+}
+
 @Composable
 fun AlcanciaBottomNavigation(
     currentTab: AppTab,
@@ -309,9 +330,14 @@ fun AlcanciaBottomNavigation(
                         var lastIndex = -1
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
-                                val width = size.width.toFloat().coerceAtLeast(1f)
-                                val idx = ((offset.x / width) * tabs.size).toInt().coerceIn(0, tabs.lastIndex)
-                                lastIndex = tabs.indexOf(currentTabState).coerceAtLeast(0)
+                                val currentIdx = tabs.indexOf(currentTabState).coerceAtLeast(0)
+                                val idx = navSegmentIndexForX(
+                                    x = offset.x,
+                                    width = size.width.toFloat(),
+                                    activeIndex = currentIdx,
+                                    tabCount = tabs.size
+                                )
+                                lastIndex = currentIdx
                                 if (idx != lastIndex) {
                                     lastIndex = idx
                                     hapticsState.tick()
@@ -320,8 +346,13 @@ fun AlcanciaBottomNavigation(
                             },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
-                                val width = size.width.toFloat().coerceAtLeast(1f)
-                                val idx = ((change.position.x / width) * tabs.size).toInt().coerceIn(0, tabs.lastIndex)
+                                val currentIdx = tabs.indexOf(currentTabState).coerceAtLeast(0)
+                                val idx = navSegmentIndexForX(
+                                    x = change.position.x,
+                                    width = size.width.toFloat(),
+                                    activeIndex = currentIdx,
+                                    tabCount = tabs.size
+                                )
                                 if (idx != lastIndex) {
                                     lastIndex = idx
                                     hapticsState.tick()
@@ -335,19 +366,23 @@ fun AlcanciaBottomNavigation(
             ) {
                 val animationsEnabled = rememberSystemAnimationsEnabled()
                 val activeIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
-                val activeWeight = 1.9f
-                val inactiveWeight = 1f
-                val totalWeight = activeWeight + inactiveWeight * (tabs.size - 1)
+                val totalWeight = NAV_ACTIVE_WEIGHT + NAV_INACTIVE_WEIGHT * (tabs.size - 1)
                 val unitWidth = maxWidth / totalWeight
 
-                val targetPillWidth = (unitWidth * activeWeight).coerceAtLeast(88.dp)
-                val targetPillOffsetX = unitWidth * inactiveWeight * activeIndex
+                val targetPillWidth = (unitWidth * NAV_ACTIVE_WEIGHT).coerceAtLeast(88.dp).coerceAtMost(maxWidth)
+                val maxPillOffsetX = (maxWidth - targetPillWidth).coerceAtLeast(0.dp)
+                val targetPillOffsetX = (unitWidth * NAV_INACTIVE_WEIGHT * activeIndex).coerceIn(0.dp, maxPillOffsetX)
                 val indicatorHeight = 48.dp
 
                 val pillSpec = if (!animationsEnabled) {
                     snap<androidx.compose.ui.unit.Dp>()
                 } else {
-                    ExpressiveMotion.SpatialDpDefault
+                    spring(dampingRatio = 0.80f, stiffness = 320f)
+                }
+                val tabWeightSpec = if (!animationsEnabled) {
+                    snap<Float>()
+                } else {
+                    spring(dampingRatio = 0.80f, stiffness = 320f)
                 }
                 val indicatorOffsetX by animateDpAsState(
                     targetValue = targetPillOffsetX,
@@ -365,10 +400,10 @@ fun AlcanciaBottomNavigation(
                         pillBounce.snapTo(1f)
                         return@LaunchedEffect
                     }
-                    pillBounce.snapTo(0.92f)
+                    pillBounce.snapTo(0.955f)
                     pillBounce.animateTo(
                         targetValue = 1f,
-                        animationSpec = ExpressiveMotion.SpatialBouncy
+                        animationSpec = spring(dampingRatio = 0.52f, stiffness = 380f)
                     )
                 }
 
@@ -378,16 +413,22 @@ fun AlcanciaBottomNavigation(
                     preferred = palette.onBrand
                 )
 
+                val clampedIndicatorWidth = indicatorWidth.coerceIn(0.dp, maxWidth)
+                val clampedIndicatorOffsetX = indicatorOffsetX.coerceIn(
+                    0.dp,
+                    (maxWidth - clampedIndicatorWidth).coerceAtLeast(0.dp)
+                )
+
                 // Traveling expandable active pill behind the 4 tab items
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .offset(x = indicatorOffsetX)
+                        .offset(x = clampedIndicatorOffsetX)
                         .graphicsLayer {
-                            scaleX = 1f + (1f - pillBounce.value) * 0.45f
-                            scaleY = pillBounce.value
+                            scaleX = (1f + (1f - pillBounce.value) * 0.20f).coerceIn(0.98f, 1.02f)
+                            scaleY = pillBounce.value.coerceIn(0.94f, 1.04f)
                         }
-                        .size(width = indicatorWidth, height = indicatorHeight)
+                        .size(width = clampedIndicatorWidth, height = indicatorHeight)
                         .clip(RoundedCornerShape(24.dp))
                         .background(pillColor)
                 )
@@ -408,8 +449,8 @@ fun AlcanciaBottomNavigation(
                         val (selectedIcon, unselectedIcon) = icons
                         val isSelected = currentTab == tab
                         val tabWeight by animateFloatAsState(
-                            targetValue = if (isSelected) activeWeight else inactiveWeight,
-                            animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialDefault,
+                            targetValue = if (isSelected) NAV_ACTIVE_WEIGHT else NAV_INACTIVE_WEIGHT,
+                            animationSpec = tabWeightSpec,
                             label = "nav_tab_weight_$tag"
                         )
                         Box(

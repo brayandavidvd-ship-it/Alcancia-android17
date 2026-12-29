@@ -136,7 +136,6 @@ fun BalanceHeroSection(
     var morphFromIndex by remember { mutableIntStateOf(0) }
     var morphToIndex by remember { mutableIntStateOf(0) }
     val morphProgress = remember { Animatable(1f) }
-    var activeMorphJob by remember { mutableStateOf<Job?>(null) }
 
     val effectiveTargetShapeIndex = when (heroState) {
         HeroBalanceState.NEGATIVE -> HERO_NEGATIVE_SHAPE_INDEX
@@ -144,25 +143,24 @@ fun BalanceHeroSection(
         else -> selectedShapeIndex
     }
 
-    // Morph smoothly whenever state forces a silhouette switch (e.g. negative cushion or hidden cookie)
+    // Single source of truth for morphing whenever the target silhouette changes (tap or state switch)
     LaunchedEffect(effectiveTargetShapeIndex, animationsEnabled) {
-        if (effectiveTargetShapeIndex == morphToIndex && morphProgress.value >= 0.999f) {
-            return@LaunchedEffect
-        }
-        activeMorphJob?.cancel()
         if (!animationsEnabled) {
             morphFromIndex = effectiveTargetShapeIndex
             morphToIndex = effectiveTargetShapeIndex
             morphProgress.snapTo(1f)
-        } else {
-            morphFromIndex = morphToIndex
-            morphToIndex = effectiveTargetShapeIndex
-            morphProgress.snapTo(0f)
-            morphProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = ExpressiveMotion.SpatialSlow
-            )
+            return@LaunchedEffect
         }
+        if (effectiveTargetShapeIndex == morphToIndex) {
+            return@LaunchedEffect
+        }
+        morphFromIndex = morphToIndex
+        morphToIndex = effectiveTargetShapeIndex
+        morphProgress.snapTo(0f)
+        morphProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = ExpressiveMotion.SpatialSlow
+        )
     }
 
     val activeMorph = remember(morphFromIndex, morphToIndex, shapes, morphs) {
@@ -410,25 +408,7 @@ fun BalanceHeroSection(
                             }
                             if (isBalanceHidden) return@combinedClickable
                             if (heroState == HeroBalanceState.NEGATIVE) return@combinedClickable
-                            val nextIdx = (selectedShapeIndex + 1) % shapes.size
-                            selectedShapeIndex = nextIdx
-                            val prevJob = activeMorphJob
-                            activeMorphJob = scope.launch {
-                                prevJob?.cancel()
-                                if (!animationsEnabled) {
-                                    morphFromIndex = nextIdx
-                                    morphToIndex = nextIdx
-                                    morphProgress.snapTo(1f)
-                                } else {
-                                    morphFromIndex = morphToIndex
-                                    morphToIndex = nextIdx
-                                    morphProgress.snapTo(0f)
-                                    morphProgress.animateTo(
-                                        targetValue = 1f,
-                                        animationSpec = ExpressiveMotion.SpatialSlow
-                                    )
-                                }
-                            }
+                            selectedShapeIndex = (selectedShapeIndex + 1) % shapes.size
                         }
                     )
                     .testTag("balance_hero_shape"),

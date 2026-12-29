@@ -460,7 +460,7 @@ fun InicioScreen(
                 top = statusBarTop + 8.dp,
                 bottom = 136.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.Top
         ) {
             // 4.1 Encabezado expresivo (una sola fila, 48.dp)
             item(key = "header_row") {
@@ -468,6 +468,7 @@ fun InicioScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(bottom = 12.dp)
                         .height(48.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -482,14 +483,21 @@ fun InicioScreen(
                         softWrap = false
                     )
 
-                    // Cápsula de mes (altura 40.dp, s2, borde sutil s3)
-                    Surface(
-                        shape = CircleShape,
-                        color = palette.s2,
-                        border = BorderStroke(1.dp, palette.s3)
+                    // Cápsula de mes: apariencia 40.dp con áreas táctiles reales de 48.dp
+                    Box(
+                        modifier = Modifier.height(48.dp),
+                        contentAlignment = Alignment.Center
                     ) {
+                        Surface(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .padding(vertical = 4.dp),
+                            shape = CircleShape,
+                            color = palette.s2,
+                            border = BorderStroke(1.dp, palette.s3)
+                        ) {}
                         Row(
-                            modifier = Modifier.height(40.dp),
+                            modifier = Modifier.height(48.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AlcanciaIconButton(
@@ -500,7 +508,7 @@ fun InicioScreen(
                                 },
                                 gesture = IconGesture.NudgeLeft,
                                 visualSize = 40.dp,
-                                enforceMinTouchTarget = false,
+                                enforceMinTouchTarget = true,
                                 modifier = Modifier.testTag("prev_month_btn")
                             ) { iconModifier ->
                                 Icon(
@@ -565,7 +573,7 @@ fun InicioScreen(
                                 },
                                 gesture = IconGesture.NudgeRight,
                                 visualSize = 40.dp,
-                                enforceMinTouchTarget = false,
+                                enforceMinTouchTarget = true,
                                 modifier = Modifier.testTag("next_month_btn")
                             ) { iconModifier ->
                                 Icon(
@@ -612,7 +620,7 @@ fun InicioScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = if (summary.totalSavingsMonth > 0.0) 10.dp else 2.dp),
+                        .padding(top = 4.dp, bottom = if (summary.totalSavingsMonth > 0.0) 22.dp else 14.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     BalanceHeroSection(
@@ -691,6 +699,7 @@ fun InicioScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(bottom = 12.dp)
                         .height(IntrinsicSize.Min)
                         .heightIn(min = 178.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -967,6 +976,7 @@ fun InicioScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = 12.dp)
                             .heightIn(min = 60.dp)
                             .expressiveStaggeredEntrance(stepIndex = 3)
                             .testTag("offline_bar_inicio"),
@@ -1025,9 +1035,15 @@ fun InicioScreen(
                         animationSpec = if (!animationsEnabled) snap() else ExpressiveMotion.SpatialFast,
                         label = "ai_sparkle_rotation"
                     )
+                    val aiBorderWidth by animateDpAsState(
+                        targetValue = if (isAiPressed && animationsEnabled) 2.2.dp else 1.5.dp,
+                        animationSpec = if (!animationsEnabled) snap() else spring(dampingRatio = 1f, stiffness = 520f),
+                        label = "ai_border_width"
+                    )
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = 12.dp)
                             .heightIn(min = 64.dp)
                             .expressiveStaggeredEntrance(stepIndex = 3)
                             .expressivePress(aiBarInteraction, pressedScale = 0.975f)
@@ -1035,7 +1051,7 @@ fun InicioScreen(
                         shape = RoundedCornerShape(40.dp),
                         color = palette.bg,
                         border = BorderStroke(
-                            width = if (isAiPressed && animationsEnabled) 2.2.dp else 1.5.dp,
+                            width = aiBorderWidth,
                             brush = Brush.horizontalGradient(InicioPalette.AiGradient)
                         ),
                         interactionSource = aiBarInteraction,
@@ -1150,6 +1166,7 @@ fun InicioScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = 12.dp)
                             .expressiveStaggeredEntrance(stepIndex = 4),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -1199,7 +1216,9 @@ fun InicioScreen(
             // 4.6 Movimientos: título y selector animado Lista / Mosaico
             item(key = "movements_header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1293,7 +1312,10 @@ fun InicioScreen(
                 }
             } else {
                 var globalCardStep = 4
+                var isFirstGroup = true
                 for (group in summary.groupedTransactions) {
+                    val firstGroup = isFirstGroup
+                    isFirstGroup = false
                     if (isGridView) {
                         val groupStep = globalCardStep
                         globalCardStep += 1
@@ -1301,6 +1323,7 @@ fun InicioScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .padding(bottom = 12.dp)
                                     .animateItem(
                                         fadeInSpec = if (animationsEnabled) ExpressiveMotion.EffectsDefault else null,
                                         placementSpec = if (animationsEnabled) itemPlacementSpring else null,
@@ -1470,45 +1493,50 @@ fun InicioScreen(
                     } else {
                         val groupStartStep = globalCardStep
                         globalCardStep += 1
-                        item(key = "day_group_list_${group.dateMillis}") {
-                            Column(
+                        item(key = "day_header_list_${group.dateMillis}") {
+                            Text(
+                                text = LocaleDateHelper.formatDayGroupHeader(group.dateMillis, appLanguage),
+                                fontSize = 16.sp,
+                                color = palette.t1,
+                                fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .animateItem(
                                         fadeInSpec = if (animationsEnabled) ExpressiveMotion.EffectsDefault else null,
                                         placementSpec = if (animationsEnabled) itemPlacementSpring else null,
                                         fadeOutSpec = if (animationsEnabled) ExpressiveMotion.EffectsFast else null
-                                    ),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = LocaleDateHelper.formatDayGroupHeader(group.dateMillis, appLanguage),
-                                    fontSize = 16.sp,
-                                    color = palette.t1,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-                                )
-                                val transactions = group.transactions
-                                transactions.forEachIndexed { index, tx ->
-                                    val shape = when {
-                                        transactions.size == 1 -> RoundedCornerShape(28.dp)
-                                        index == 0 -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
-                                        index == transactions.size - 1 -> RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 28.dp, bottomEnd = 28.dp)
-                                        else -> RoundedCornerShape(8.dp)
-                                    }
-                                    InicioListTransactionRow(
-                                        transaction = tx,
-                                        currencySymbol = settings.currencySymbol,
-                                        palette = palette,
-                                        shape = shape,
-                                        modifier = Modifier.expressiveStaggeredEntrance(stepIndex = groupStartStep + index),
-                                        onClick = { contextMenuTransaction = tx },
-                                        onLongClick = {
-                                            alcanciaHaptics.longPress()
-                                            contextMenuTransaction = tx
-                                        }
                                     )
-                                }
+                                    .padding(top = if (firstGroup) 4.dp else 16.dp, bottom = 8.dp)
+                            )
+                        }
+                        val transactions = group.transactions
+                        transactions.forEachIndexed { index, tx ->
+                            val shape = when {
+                                transactions.size == 1 -> RoundedCornerShape(28.dp)
+                                index == 0 -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
+                                index == transactions.size - 1 -> RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 28.dp, bottomEnd = 28.dp)
+                                else -> RoundedCornerShape(8.dp)
+                            }
+                            item(key = "tx_list_${tx.id}") {
+                                InicioListTransactionRow(
+                                    transaction = tx,
+                                    currencySymbol = settings.currencySymbol,
+                                    palette = palette,
+                                    shape = shape,
+                                    modifier = Modifier
+                                        .padding(bottom = if (index < transactions.lastIndex) 4.dp else 0.dp)
+                                        .animateItem(
+                                            fadeInSpec = if (animationsEnabled) ExpressiveMotion.EffectsDefault else null,
+                                            placementSpec = if (animationsEnabled) itemPlacementSpring else null,
+                                            fadeOutSpec = if (animationsEnabled) ExpressiveMotion.EffectsFast else null
+                                        )
+                                        .expressiveStaggeredEntrance(stepIndex = groupStartStep + index),
+                                    onClick = { contextMenuTransaction = tx },
+                                    onLongClick = {
+                                        alcanciaHaptics.longPress()
+                                        contextMenuTransaction = tx
+                                    }
+                                )
                             }
                         }
                     }
@@ -2172,7 +2200,7 @@ private fun QuickMonthPickerSheet(
                                         color = if (isSelected) palette.accent else palette.t1,
                                         maxLines = 1
                                     )
-                                    if (hasMovements && summary != null) {
+                                    if (summary != null && summary.hasMovements) {
                                         Text(
                                             text = "+${CurrencyUtils.formatCompact(summary.income, currencySymbol)}",
                                             fontSize = 10.sp,
